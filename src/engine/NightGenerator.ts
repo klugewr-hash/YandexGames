@@ -2,14 +2,17 @@ import anomaliesJson from '../config/anomalies.json';
 import dialogueJson from '../config/dialogue.json';
 import nightsJson from '../config/nights.json';
 import storyJson from '../config/story.json';
+import upgradesJson from '../config/upgrades.json';
 import type {
   AnomalyConfig,
   AnomalyId,
   CarEncounter,
   DialogueConfig,
+  DriverAppearance,
   NightConfig,
   PassedLogEntry,
   StoryConfig,
+  UpgradeConfig,
   VehicleColorId,
   VehicleInfo,
   VehicleType
@@ -19,6 +22,76 @@ export const ANOMALIES: AnomalyConfig[] = anomaliesJson as AnomalyConfig[];
 export const NIGHTS: NightConfig[] = nightsJson as NightConfig[];
 export const DIALOGUE: DialogueConfig = dialogueJson as DialogueConfig;
 export const STORY: StoryConfig = storyJson as StoryConfig;
+export const UPGRADES: UpgradeConfig[] = upgradesJson as UpgradeConfig[];
+
+export const DRIVER_PERSONAS: DriverAppearance[] = [
+  {
+    personaId: 'trucker',
+    roleLabel: 'Дальнобойщик',
+    skinHex: '#938e7f',
+    coatHex: '#1d2429',
+    collarHex: '#594836',
+    hatStyle: 'ushanka',
+    hatHex: '#352b22',
+    hasGlasses: false,
+    facialHair: 'beard'
+  },
+  {
+    personaId: 'engineer',
+    roleLabel: 'Инженер смены',
+    skinHex: '#9c9688',
+    coatHex: '#233238',
+    collarHex: '#7c8e94',
+    hatStyle: 'helmet',
+    hatHex: '#c28b2c',
+    hasGlasses: true,
+    facialHair: 'none'
+  },
+  {
+    personaId: 'medic',
+    roleLabel: 'Фельдшер сектора',
+    skinHex: '#a39c8e',
+    coatHex: '#334040',
+    collarHex: '#9cb0ab',
+    hatStyle: 'scarf',
+    hatHex: '#5c3333',
+    hasGlasses: false,
+    facialHair: 'none'
+  },
+  {
+    personaId: 'courier',
+    roleLabel: 'Ночной курьер',
+    skinHex: '#8d8b80',
+    coatHex: '#262b22',
+    collarHex: '#5a6650',
+    hatStyle: 'hood',
+    hatHex: '#2b3326',
+    hasGlasses: false,
+    facialHair: 'none'
+  },
+  {
+    personaId: 'veteran',
+    roleLabel: 'Мастер подстанции',
+    skinHex: '#968f82',
+    coatHex: '#2c2520',
+    collarHex: '#736557',
+    hatStyle: 'cap',
+    hatHex: '#181e22',
+    hasGlasses: true,
+    facialHair: 'mustache'
+  },
+  {
+    personaId: 'inspector',
+    roleLabel: 'Техник линии',
+    skinHex: '#8f9288',
+    coatHex: '#1c262e',
+    collarHex: '#4f6573',
+    hatStyle: 'beanie',
+    hatHex: '#263842',
+    hasGlasses: false,
+    facialHair: 'none'
+  }
+];
 
 export const ENDLESS_NIGHT_CONFIG: NightConfig = {
   nightNumber: 5,
@@ -287,6 +360,8 @@ export function generateNightEncounters(
     slotToAnomaly.set(slot, orderedAnomalies[idx]);
   });
 
+  // Shuffle driver personas so each car in a night gets a distinct character!
+  const personaOrder = shuffle(DRIVER_PERSONAS, rng);
   const usedPlates = new Set<string>();
   const cars: CarEncounter[] = [];
 
@@ -304,11 +379,13 @@ export function generateNightEncounters(
       }
       const sourceCar = pickRandom(earlierSafeCars, rng);
       const vehicle: VehicleInfo = { ...sourceCar.vehicle };
+      const driver: DriverAppearance = { ...sourceCar.driver };
       cars.push({
         index,
         id: `n${night.nightNumber}-c${index + 1}`,
         plate: sourceCar.plate,
         vehicle,
+        driver,
         pass: {
           plate: sourceCar.plate,
           vehicleLabel: formatVehicleLabel(vehicle),
@@ -317,7 +394,8 @@ export function generateNightEncounters(
           shiftDate: night.shiftDate,
           hasStamp: true,
           authorizedOccupants: 1,
-          driverCode: sourceCar.pass.driverCode
+          driverCode: sourceCar.pass.driverCode,
+          driverRole: driver.roleLabel
         },
         headlightsOn: true,
         handprintOnGlass: false,
@@ -337,6 +415,7 @@ export function generateNightEncounters(
       pickRandom(VEHICLE_TYPES, rng),
       pickRandom(VEHICLE_COLORS, rng)
     );
+    const driver: DriverAppearance = { ...personaOrder[index % personaOrder.length] };
     const plate = generateUniquePlate(usedPlates, rng);
     const driverCode = `Д-${10 + night.nightNumber}${index + 1}`;
 
@@ -345,6 +424,7 @@ export function generateNightEncounters(
       id: `n${night.nightNumber}-c${index + 1}`,
       plate,
       vehicle,
+      driver,
       pass: {
         plate,
         vehicleLabel: formatVehicleLabel(vehicle),
@@ -353,7 +433,8 @@ export function generateNightEncounters(
         shiftDate: night.shiftDate,
         hasStamp: true,
         authorizedOccupants: 1,
-        driverCode
+        driverCode,
+        driverRole: driver.roleLabel
       },
       headlightsOn: true,
       handprintOnGlass: false,
@@ -405,11 +486,13 @@ export function generateEndlessCar(
     const vehicle = sourceCar
       ? { ...sourceCar.vehicle }
       : buildVehicle(VEHICLE_TYPES[0], VEHICLE_COLORS[0]);
+    const driver = sourceCar ? { ...sourceCar.driver } : { ...DRIVER_PERSONAS[0] };
     return {
       index,
       id: `endless-c${index + 1}`,
       plate: sourceLog.plate,
       vehicle,
+      driver,
       pass: {
         plate: sourceLog.plate,
         vehicleLabel: formatVehicleLabel(vehicle),
@@ -418,7 +501,8 @@ export function generateEndlessCar(
         shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
         hasStamp: true,
         authorizedOccupants: 1,
-        driverCode: sourceCar?.pass.driverCode ?? `Б-${index + 1}`
+        driverCode: sourceCar?.pass.driverCode ?? `Б-${index + 1}`,
+        driverRole: driver.roleLabel
       },
       headlightsOn: true,
       handprintOnGlass: false,
@@ -437,12 +521,14 @@ export function generateEndlessCar(
     pickRandom(VEHICLE_TYPES, rng),
     pickRandom(VEHICLE_COLORS, rng)
   );
+  const driver: DriverAppearance = { ...pickRandom(DRIVER_PERSONAS, rng) };
   const plate = generateUniquePlate(usedPlates, rng);
   const car: CarEncounter = {
     index,
     id: `endless-c${index + 1}`,
     plate,
     vehicle,
+    driver,
     pass: {
       plate,
       vehicleLabel: formatVehicleLabel(vehicle),
@@ -451,7 +537,8 @@ export function generateEndlessCar(
       shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
       hasStamp: true,
       authorizedOccupants: 1,
-      driverCode: `Б-${10 + (index % 89)}`
+      driverCode: `Б-${10 + (index % 89)}`,
+      driverRole: driver.roleLabel
     },
     headlightsOn: true,
     handprintOnGlass: false,

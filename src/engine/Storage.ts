@@ -1,4 +1,4 @@
-import type { AnomalyId, DifficultyMode, EndingId, SaveData } from './types';
+import type { AnomalyId, DifficultyMode, EndingId, SaveData, UpgradeId } from './types';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -34,12 +34,22 @@ const VALID_ANOMALIES: ReadonlySet<string> = new Set([
   'radio_static'
 ]);
 
+const VALID_UPGRADES: ReadonlySet<string> = new Set([
+  'cooler',
+  'thermos',
+  'scanner',
+  'stabilizer'
+]);
+
 export function createDefaultSaveData(): SaveData {
   return {
     unlockedNight: 1,
     completedNights: [],
     unlockedEndings: [],
     discoveredAnomalies: [],
+    anomalyCatchCounts: {},
+    credits: 0,
+    upgrades: [],
     endlessBestStreak: 0,
     totalChecked: 0,
     totalCorrect: 0,
@@ -102,6 +112,30 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ) as AnomalyId[])
     : [];
 
+  const anomalyCatchCounts: Partial<Record<AnomalyId, number>> = {};
+  if (raw.anomalyCatchCounts && typeof raw.anomalyCatchCounts === 'object') {
+    for (const [key, val] of Object.entries(raw.anomalyCatchCounts)) {
+      if (VALID_ANOMALIES.has(key) && typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        anomalyCatchCounts[key as AnomalyId] = Math.floor(val);
+      }
+    }
+  }
+
+  const credits =
+    typeof raw.credits === 'number' && Number.isFinite(raw.credits)
+      ? Math.max(0, Math.floor(raw.credits))
+      : 0;
+
+  const upgrades = Array.isArray(raw.upgrades)
+    ? (Array.from(
+        new Set(
+          raw.upgrades.filter(
+            (id): id is UpgradeId => typeof id === 'string' && VALID_UPGRADES.has(id)
+          )
+        )
+      ) as UpgradeId[])
+    : [];
+
   const endlessBestStreak =
     typeof raw.endlessBestStreak === 'number' && Number.isFinite(raw.endlessBestStreak)
       ? Math.max(0, Math.floor(raw.endlessBestStreak))
@@ -129,6 +163,9 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     completedNights,
     unlockedEndings,
     discoveredAnomalies,
+    anomalyCatchCounts,
+    credits,
+    upgrades,
     endlessBestStreak,
     totalChecked,
     totalCorrect,
@@ -183,6 +220,13 @@ export class GameStorage {
       const remoteRaw = await this.cloud.loadCloudData();
       if (!remoteRaw) return local;
       const remote = sanitizeSaveData(remoteRaw);
+      const mergedCounts: Partial<Record<AnomalyId, number>> = { ...local.anomalyCatchCounts };
+      for (const [k, v] of Object.entries(remote.anomalyCatchCounts)) {
+        const key = k as AnomalyId;
+        if (typeof v === 'number') {
+          mergedCounts[key] = Math.max(mergedCounts[key] ?? 0, v);
+        }
+      }
       const merged: SaveData = {
         unlockedNight: Math.max(local.unlockedNight, remote.unlockedNight),
         completedNights: Array.from(
@@ -194,6 +238,9 @@ export class GameStorage {
         discoveredAnomalies: Array.from(
           new Set([...local.discoveredAnomalies, ...remote.discoveredAnomalies])
         ),
+        anomalyCatchCounts: mergedCounts,
+        credits: Math.max(local.credits, remote.credits),
+        upgrades: Array.from(new Set([...local.upgrades, ...remote.upgrades])),
         endlessBestStreak: Math.max(local.endlessBestStreak, remote.endlessBestStreak),
         totalChecked: Math.max(local.totalChecked, remote.totalChecked),
         totalCorrect: Math.max(local.totalCorrect, remote.totalCorrect),

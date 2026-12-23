@@ -31,13 +31,13 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       sound.playClick();
       clearAutoAdvance();
-      state.startNight(nightNumber, undefined, { showBriefing: true });
+      state.startNight(nightNumber, undefined, { showBriefing: true, manualStart: true });
     },
     onStartEndless() {
       sound.unlock();
       sound.playClick();
       clearAutoAdvance();
-      state.startEndlessShift(undefined, { showBriefing: true });
+      state.startEndlessShift(undefined, { showBriefing: true, manualStart: true });
     },
     onConfirmBriefing() {
       sound.unlock();
@@ -45,10 +45,25 @@ async function bootstrap(): Promise<void> {
       state.confirmBriefing();
       sdk.gameplayStart();
     },
+    onCallNextCar() {
+      sound.unlock();
+      sound.playClick();
+      if (state.callNextCar()) {
+        sound.playEngineArrive();
+      }
+    },
+    onSetWorkspaceView(viewMode) {
+      sound.unlock();
+      sound.playClick();
+      state.setWorkspaceView(viewMode);
+    },
     onSwitchCamera(camera) {
       sound.unlock();
       sound.playCamSwitch();
-      state.setCamera(camera);
+      const events = state.setCamera(camera);
+      if (events.includes('hallucination')) {
+        sound.playHallucinationCue();
+      }
     },
     onToggleSpotlight() {
       sound.unlock();
@@ -75,6 +90,19 @@ async function bootstrap(): Promise<void> {
       sound.playPaper();
       state.setDossierOpen(open);
     },
+    onToggleShop(open) {
+      sound.unlock();
+      sound.playClick();
+      state.setShopOpen(open);
+    },
+    onBuyUpgrade(id) {
+      sound.unlock();
+      if (state.buyUpgrade(id)) {
+        sound.playCashChime();
+      } else {
+        sound.playError();
+      }
+    },
     onSetDifficulty(difficulty) {
       sound.unlock();
       sound.playClick();
@@ -90,13 +118,17 @@ async function bootstrap(): Promise<void> {
         } else {
           sound.playGateClose();
         }
+        window.setTimeout(() => sound.playEngineDepart(), 220);
         clearAutoAdvance();
         autoAdvanceTimer = window.setTimeout(() => {
           autoAdvanceTimer = null;
           if (state.getSnapshot().screen === 'feedback') {
             state.advanceAfterFeedback();
+            if (state.getSnapshot().shiftPhase === 'arriving') {
+              sound.playEngineArrive();
+            }
           }
-        }, 1250);
+        }, 1450);
       } else {
         sound.playError();
       }
@@ -106,6 +138,9 @@ async function bootstrap(): Promise<void> {
       sound.playClick();
       clearAutoAdvance();
       state.advanceAfterFeedback();
+      if (state.getSnapshot().shiftPhase === 'arriving') {
+        sound.playEngineArrive();
+      }
     },
     async onRequestHint() {
       sound.unlock();
@@ -190,7 +225,7 @@ async function bootstrap(): Promise<void> {
         onClose: () => {
           state.resume('ad');
           sound.setSuspended(document.hidden);
-          state.startNight(nextNight, undefined, { showBriefing: true });
+          state.startNight(nextNight, undefined, { showBriefing: true, manualStart: true });
         }
       });
     },
@@ -207,6 +242,8 @@ async function bootstrap(): Promise<void> {
     view.render(snapshot);
     const shouldPlayStatic =
       snapshot.screen === 'playing' &&
+      snapshot.shiftPhase === 'inspecting' &&
+      snapshot.workspaceView === 'monitor' &&
       !snapshot.paused &&
       Boolean(snapshot.currentCar?.radioStatic);
     sound.setRadioStatic(shouldPlayStatic);
@@ -223,7 +260,6 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  // 10Hz real-time tick for spotlight heat, patience pressure, and late-night storm lightning
   window.setInterval(() => {
     const events = state.tick(0.1);
     if (events.length === 0) return;
@@ -244,6 +280,8 @@ async function bootstrap(): Promise<void> {
       } else if (ev === 'lightning') {
         view.triggerLightningFlash();
         window.setTimeout(() => sound.playThunder(), 320);
+      } else if (ev === 'hallucination') {
+        sound.playHallucinationCue();
       }
     }
   }, 100);
@@ -280,18 +318,30 @@ async function bootstrap(): Promise<void> {
     if (event.code === 'Digit1') {
       sound.unlock();
       sound.playCamSwitch();
-      state.setCamera('cam1');
+      if (state.setCamera('cam1').includes('hallucination')) sound.playHallucinationCue();
     } else if (event.code === 'Digit2') {
       sound.unlock();
       sound.playCamSwitch();
-      state.setCamera('cam2');
+      if (state.setCamera('cam2').includes('hallucination')) sound.playHallucinationCue();
     } else if (event.code === 'Digit3') {
       sound.unlock();
       sound.playCamSwitch();
-      state.setCamera('cam3');
+      if (state.setCamera('cam3').includes('hallucination')) sound.playHallucinationCue();
+    } else if (event.code === 'Digit4') {
+      sound.unlock();
+      sound.playCamSwitch();
+      if (state.setCamera('cam4').includes('hallucination')) sound.playHallucinationCue();
+    } else if (event.code === 'KeyE') {
+      sound.unlock();
+      sound.playClick();
+      state.setWorkspaceView(snap.workspaceView === 'desk' ? 'monitor' : 'desk');
     } else if (event.code === 'Space' && !snap.passOpen && !snap.journalOpen) {
       event.preventDefault();
       sound.unlock();
+      if (snap.shiftPhase === 'idle_empty') {
+        if (state.callNextCar()) sound.playEngineArrive();
+        return;
+      }
       const before = state.getSnapshot();
       const changed = state.toggleSpotlight();
       if (changed) {

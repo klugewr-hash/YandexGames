@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { GameState, MAX_LIVES } from '../src/engine/GameState';
+import {
+  GameState,
+  MAX_LIVES,
+  PENALTY_PER_MISTAKE,
+  PERFECT_NIGHT_BONUS,
+  REWARD_PER_CAR
+} from '../src/engine/GameState';
 import {
   ANOMALIES,
+  DRIVER_PERSONAS,
   NIGHTS,
+  UPGRADES,
   createAnomalyMap,
   formatVehicleLabel,
   generateNightEncounters,
@@ -163,8 +171,10 @@ describe('3. RuleEngine evaluation for all 12 anomalies and clean cars', () => {
         shiftDate: night5.shiftDate,
         hasStamp: true,
         authorizedOccupants: 1,
-        driverCode: 'Д-11'
+        driverCode: 'Д-11',
+        driverRole: DRIVER_PERSONAS[0].roleLabel
       },
+      driver: { ...DRIVER_PERSONAS[0] },
       headlightsOn: true,
       handprintOnGlass: false,
       forestEyes: false,
@@ -613,3 +623,169 @@ describe('6. Psychological horror & tension mechanics: overheat, patience, Dossi
     expect(reloaded.unlockedEndings).toContain('paranoia_master');
   });
 });
+
+describe('7. Expansion: manual shift start, arrival/departure phases, Desk view, CAM-4 queue, 6 personas, Credits/Shop, and Hallucinations', () => {
+  it('starts in idle_empty with manualStart, transitions through arriving -> inspecting, and updates CAM-4 queue count', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+
+    game.startNight(1, 3030, { manualStart: true });
+    let snap = game.getSnapshot();
+    expect(snap.screen).toBe('playing');
+    expect(snap.shiftPhase).toBe('idle_empty');
+    expect(snap.currentCar).toBeNull();
+    expect(snap.remainingQueueCount).toBe(5);
+    expect(snap.patienceActive).toBe(false);
+
+    // Cannot submit decision before calling first car
+    expect(game.submitDecision('allow')).toBeNull();
+
+    // Switch to CAM-4 while road is empty
+    game.setCamera('cam4');
+    expect(game.getSnapshot().activeCamera).toBe('cam4');
+
+    // Call first car -> switches to cam1 & arriving phase
+    expect(game.callNextCar()).toBe(true);
+    snap = game.getSnapshot();
+    expect(snap.shiftPhase).toBe('arriving');
+    expect(snap.activeCamera).toBe('cam1');
+    expect(snap.currentCar).not.toBeNull();
+    expect(snap.remainingQueueCount).toBe(4);
+
+    // Tick 1.0s (2x0.5s) -> completes arrival
+    const evs1 = game.tick(0.5);
+    expect(evs1).not.toContain('car_arrived');
+    const evs2 = game.tick(0.5);
+    expect(evs2).toContain('car_arrived');
+    expect(game.getSnapshot().shiftPhase).toBe('inspecting');
+
+    // Correct allow sets departing_allow, advance moves next car into arriving
+    game.submitDecision('allow');
+    expect(game.getSnapshot().shiftPhase).toBe('departing_allow');
+    game.advanceAfterFeedback();
+    expect(game.getSnapshot().shiftPhase).toBe('arriving');
+    expect(game.getSnapshot().remainingQueueCount).toBe(3);
+  });
+
+  it('assigns distinct driver personas per night and faithfully copies persona on duplicate_car', () => {
+    expect(DRIVER_PERSONAS).toHaveLength(6);
+    const night3 = getNightConfig(3);
+    const cars = generateNightEncounters(night3, 8888);
+
+    const nonDupPersonas = new Set(
+      cars.filter((c) => c.anomalyId !== 'duplicate_car').map((c) => c.driver.personaId)
+    );
+    expect(nonDupPersonas.size).toBeGreaterThanOrEqual(4);
+
+    for (const car of cars) {
+      expect(car.pass.driverRole).toBe(car.driver.roleLabel);
+      if (car.anomalyId === 'duplicate_car' && car.duplicateOfIndex !== null) {
+        const src = cars[car.duplicateOfIndex];
+        expect(car.driver.personaId).toBe(src.driver.personaId);
+        expect(car.pass.driverRole).toBe(src.pass.driverRole);
+      }
+    }
+  });
+
+  it('supports stepping away from monitor to desk (pausing patience & turning off spotlight) and returning', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+
+    game.startNight(2, 4444);
+    expect(game.getSnapshot().workspaceView).toBe('monitor');
+    expect(game.getSnapshot().patienceActive).toBe(true);
+    expect(game.toggleSpotlight()).toBe(true);
+
+    game.setWorkspaceView('desk');
+    let snap = game.getSnapshot();
+    expect(snap.workspaceView).toBe('desk');
+    expect(snap.spotlightOn).toBe(false);
+    expect(snap.patienceActive).toBe(false);
+
+    // Ticking while at desk does not advance patience
+    for (let i = 0; i < 20; i += 1) {
+      game.tick(0.5);
+    }
+    expect(game.getSnapshot().patienceRatio).toBe(0);
+    expect(game.getSnapshot().screen).toBe('playing');
+
+    // Return to monitor resumes patience tracking
+    game.setWorkspaceView('monitor');
+    expect(game.getSnapshot().workspaceView).toBe('monitor');
+    expect(game.getSnapshot().patienceActive).toBe(true);
+  });
+
+  it('awards credits, deducts mistake penalties, grants perfect night bonus, persists catch counts, and applies shop upgrades', () => {
+    const backend = createMemoryStorage();
+    const storage = new GameStorage(backend);
+    const game = new GameState({ storage });
+
+    expect(UPGRADES).toHaveLength(4);
+
+    // Complete Night 1 cleanly (5 cars * 50₽ + 150₽ perfect bonus = 400₽)
+    game.startNight(1, 1234);
+    while (game.getSnapshot().screen === 'playing') {
+      const car = game.getSnapshot().currentCar!;
+      game.submitDecision(car.anomalyId ? 'deny' : 'allow');
+      game.advanceAfterFeedback();
+    }
+
+    let snap = game.getSnapshot();
+    expect(snap.screen).toBe('night_complete');
+    expect(snap.nightStats.earnedCredits).toBe(5 * REWARD_PER_CAR.standard);
+    expect(snap.nightStats.perfectBonus).toBe(PERFECT_NIGHT_BONUS);
+    expect(snap.save.credits).toBe(5 * REWARD_PER_CAR.standard + PERFECT_NIGHT_BONUS);
+    const totalCatches = Object.values(snap.save.anomalyCatchCounts).reduce((a, b) => a + b, 0);
+    expect(totalCatches).toBe(2);
+
+    // Purchase stabilizer (380₽) -> leaves 20₽, grants 3 maxLives on next night
+    expect(game.buyUpgrade('stabilizer')).toBe(true);
+    expect(game.buyUpgrade('stabilizer')).toBe(false); // no duplicate buy
+    expect(game.buyUpgrade('cooler')).toBe(false); // insufficient funds (20₽ < 180₽)
+    expect(game.getSnapshot().save.credits).toBe(20);
+    expect(game.getSnapshot().maxLives).toBe(MAX_LIVES + 1);
+
+    game.startNight(2, 2222);
+    expect(game.getSnapshot().lives).toBe(3);
+
+    // Mistake deducts up to PENALTY_PER_MISTAKE (clamped at 0)
+    const car = game.getSnapshot().currentCar!;
+    game.submitDecision(car.anomalyId ? 'allow' : 'deny');
+    expect(game.getSnapshot().save.credits).toBe(0);
+    expect(game.getSnapshot().feedback?.creditsDelta).toBe(-Math.min(20, PENALTY_PER_MISTAKE));
+
+    // Persistence check across reload
+    const reloaded = new GameStorage(backend).load();
+    expect(reloaded.upgrades).toContain('stabilizer');
+    expect(Object.values(reloaded.anomalyCatchCounts).reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
+  it('spawns non-jumpscare CAM-4 watcher hallucination after cooldown, auto-clears it, and never alters rule outcomes', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+
+    // Start Night 2 and tick past initial 12s hallucination cooldown
+    game.startNight(2, 7070);
+    for (let i = 0; i < 26; i += 1) {
+      game.tick(0.5);
+    }
+
+    const camEvents = game.setCamera('cam4');
+    expect(camEvents).toContain('hallucination');
+    let snap = game.getSnapshot();
+    expect(snap.activeHallucination?.kind).toBe('cam4_watcher');
+    expect(snap.activeHallucination?.camera).toBe('cam4');
+
+    // Auto-clears after its ~2.6s duration
+    for (let i = 0; i < 6; i += 1) {
+      game.tick(0.5);
+    }
+    expect(game.getSnapshot().activeHallucination).toBeNull();
+
+    // Verify RuleEngine decision on current car is completely unaffected by hallucinations
+    const car = game.getSnapshot().currentCar!;
+    const res = game.submitDecision(car.anomalyId ? 'deny' : 'allow');
+    expect(res?.correct).toBe(true);
+  });
+});
+

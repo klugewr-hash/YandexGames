@@ -3,6 +3,7 @@ import {
   ENDLESS_NIGHT_CONFIG,
   NIGHTS,
   STORY,
+  UPGRADES,
   createAnomalyMap,
   formatVehicleLabel,
   generateEndlessCar,
@@ -12,6 +13,7 @@ import {
 import { evaluateDecision, getRadioHintForCar } from './RuleEngine';
 import { GameStorage } from './Storage';
 import type {
+  ActiveHallucination,
   ActiveHint,
   AnomalyConfig,
   AnomalyId,
@@ -31,7 +33,10 @@ import type {
   PauseReason,
   PlayerDecision,
   SaveData,
-  TensionLevel
+  ShiftPhase,
+  TensionLevel,
+  UpgradeId,
+  WorkspaceView
 } from './types';
 
 export const MAX_LIVES = 2;
@@ -48,6 +53,15 @@ const PATIENCE_DURATION: Record<DifficultyMode, number> = {
   paranoia: 28
 };
 
+const ARRIVAL_DURATION_SEC = 0.95;
+
+export const REWARD_PER_CAR: Record<DifficultyMode, number> = {
+  standard: 50,
+  paranoia: 75
+};
+export const PENALTY_PER_MISTAKE = 40;
+export const PERFECT_NIGHT_BONUS = 150;
+
 export const PARANORMAL_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
   'distorted_driver',
   'empty_driver_seat',
@@ -61,12 +75,16 @@ export type TickEvent =
   | 'tension_impatient'
   | 'tension_critical'
   | 'timeout'
-  | 'lightning';
+  | 'lightning'
+  | 'car_arrived'
+  | 'hallucination';
 
 export interface GameSnapshot {
   screen: GameScreen;
   mode: GameMode;
   difficulty: DifficultyMode;
+  workspaceView: WorkspaceView;
+  shiftPhase: ShiftPhase;
   nightNumber: number;
   nightConfig: NightConfig;
   briefing: BriefingConfig | null;
@@ -74,7 +92,9 @@ export interface GameSnapshot {
   cars: CarEncounter[];
   currentCarIndex: number;
   currentCar: CarEncounter | null;
+  remainingQueueCount: number;
   activeCamera: CameraId;
+  activeHallucination: ActiveHallucination | null;
   forestInspectCount: number;
   endlessStreak: number;
   lives: number;
@@ -89,6 +109,7 @@ export interface GameSnapshot {
   passOpen: boolean;
   journalOpen: boolean;
   dossierOpen: boolean;
+  shopOpen: boolean;
   paused: boolean;
   pauseReasons: PauseReason[];
   passedLog: PassedLogEntry[];
@@ -110,6 +131,10 @@ export class GameState {
   private screen: GameScreen = 'menu';
   private mode: GameMode = 'story';
   private difficulty: DifficultyMode = 'standard';
+  private workspaceView: WorkspaceView = 'monitor';
+  private shiftPhase: ShiftPhase = 'inspecting';
+  private arrivalTimer = 0;
+  private animatedTransitions = false;
   private nightNumber = 1;
   private nightConfig: NightConfig;
   private briefing: BriefingConfig | null = null;
@@ -117,6 +142,9 @@ export class GameState {
   private cars: CarEncounter[] = [];
   private currentCarIndex = 0;
   private activeCamera: CameraId = 'cam1';
+  private activeHallucination: ActiveHallucination | null = null;
+  private hallucinationCooldown = 14;
+  private hallucinationCounter = 0;
   private forestInspectCount = 0;
   private endlessSeed = 9001;
   private endlessStreak = 0;
@@ -130,11 +158,18 @@ export class GameState {
   private passOpen = false;
   private journalOpen = false;
   private dossierOpen = false;
+  private shopOpen = false;
   private pauseReasons = new Set<PauseReason>();
   private passedLog: PassedLogEntry[] = [];
   private activeHint: ActiveHint | null = null;
   private feedback: FeedbackState | null = null;
-  private nightStats: NightStats = { checked: 0, correct: 0, mistakes: 0 };
+  private nightStats: NightStats = {
+    checked: 0,
+    correct: 0,
+    mistakes: 0,
+    earnedCredits: 0,
+    perfectBonus: 0
+  };
   private save: SaveData;
 
   constructor(options?: {
@@ -160,24 +195,50 @@ export class GameState {
     };
   }
 
+  hasUpgrade(id: UpgradeId): boolean {
+    return this.save.upgrades.includes(id);
+  }
+
+  private getMaxLives(): number {
+    return this.hasUpgrade('stabilizer') ? MAX_LIVES + 1 : MAX_LIVES;
+  }
+
+  private getPatienceLimit(): number {
+    const base = PATIENCE_DURATION[this.difficulty];
+    return this.hasUpgrade('thermos') ? base + 10 : base;
+  }
+
   private isPatienceEnabled(): boolean {
-    if (this.screen !== 'playing') return false;
-    // Keep Night 1 Car 1 tutorial relaxed and untimed
+    if (this.screen !== 'playing' || this.shiftPhase !== 'inspecting') return false;
+    if (this.workspaceView === 'desk') return false;
     if (this.mode === 'story' && this.nightNumber === 1 && this.currentCarIndex === 0) {
       return false;
     }
     return true;
   }
 
+  private computeRemainingQueue(): number {
+    if (this.mode === 'endless') {
+      return 5;
+    }
+    if (this.shiftPhase === 'idle_empty') {
+      return this.cars.length;
+    }
+    return Math.max(0, this.cars.length - this.currentCarIndex - 1);
+  }
+
   getSnapshot(): GameSnapshot {
-    const currentCar = this.cars[this.currentCarIndex] ?? null;
-    const maxPatience = PATIENCE_DURATION[this.difficulty];
+    const currentCar =
+      this.shiftPhase === 'idle_empty' ? null : (this.cars[this.currentCarIndex] ?? null);
+    const maxPatience = this.getPatienceLimit();
     const patienceActive = this.isPatienceEnabled();
     const patienceRatio = patienceActive
       ? Math.min(1, Math.max(0, this.patienceElapsed / maxPatience))
       : 0;
     const dreadActive = Boolean(
       this.screen === 'playing' &&
+        this.shiftPhase === 'inspecting' &&
+        this.workspaceView === 'monitor' &&
         this.pauseReasons.size === 0 &&
         currentCar?.anomalyId &&
         PARANORMAL_ANOMALIES.has(currentCar.anomalyId)
@@ -187,6 +248,8 @@ export class GameState {
       screen: this.screen,
       mode: this.mode,
       difficulty: this.difficulty,
+      workspaceView: this.workspaceView,
+      shiftPhase: this.shiftPhase,
       nightNumber: this.nightNumber,
       nightConfig: this.nightConfig,
       briefing: this.briefing,
@@ -194,11 +257,13 @@ export class GameState {
       cars: this.cars,
       currentCarIndex: this.currentCarIndex,
       currentCar,
+      remainingQueueCount: this.computeRemainingQueue(),
       activeCamera: this.activeCamera,
+      activeHallucination: this.activeHallucination ? { ...this.activeHallucination } : null,
       forestInspectCount: this.forestInspectCount,
       endlessStreak: this.endlessStreak,
       lives: this.lives,
-      maxLives: MAX_LIVES,
+      maxLives: this.getMaxLives(),
       spotlightOn: this.spotlightOn,
       spotlightHeat: Math.round(this.spotlightHeat),
       spotlightOverheated: this.spotlightOverheated,
@@ -209,6 +274,7 @@ export class GameState {
       passOpen: this.passOpen,
       journalOpen: this.journalOpen,
       dossierOpen: this.dossierOpen,
+      shopOpen: this.shopOpen,
       paused: this.pauseReasons.size > 0,
       pauseReasons: Array.from(this.pauseReasons),
       passedLog: [...this.passedLog],
@@ -219,7 +285,9 @@ export class GameState {
         ...this.save,
         completedNights: [...this.save.completedNights],
         unlockedEndings: [...this.save.unlockedEndings],
-        discoveredAnomalies: [...this.save.discoveredAnomalies]
+        discoveredAnomalies: [...this.save.discoveredAnomalies],
+        anomalyCatchCounts: { ...this.save.anomalyCatchCounts },
+        upgrades: [...this.save.upgrades]
       }
     };
   }
@@ -261,17 +329,69 @@ export class GameState {
 
   setDossierOpen(open: boolean): void {
     this.dossierOpen = open;
+    if (open) {
+      this.shopOpen = false;
+      this.passOpen = false;
+      this.journalOpen = false;
+    }
+    this.emit();
+  }
+
+  setShopOpen(open: boolean): void {
+    this.shopOpen = open;
+    if (open) {
+      this.dossierOpen = false;
+      this.passOpen = false;
+      this.journalOpen = false;
+    }
+    this.emit();
+  }
+
+  buyUpgrade(upgradeId: UpgradeId): boolean {
+    const config = UPGRADES.find((u) => u.id === upgradeId);
+    if (!config) return false;
+    if (this.hasUpgrade(upgradeId)) return false;
+    if (this.save.credits < config.price) return false;
+
+    this.save = this.storage.save({
+      ...this.save,
+      credits: this.save.credits - config.price,
+      upgrades: [...this.save.upgrades, upgradeId]
+    });
+
+    // If stabilizer purchased before calling the first car, grant the 3rd bulb immediately
+    if (upgradeId === 'stabilizer' && this.shiftPhase === 'idle_empty') {
+      this.lives = this.getMaxLives();
+    }
+
+    this.emit();
+    return true;
+  }
+
+  setWorkspaceView(view: WorkspaceView): void {
+    if (this.screen !== 'playing' && this.screen !== 'feedback') return;
+    if (this.workspaceView === view) return;
+    this.workspaceView = view;
+    if (view === 'desk') {
+      this.spotlightOn = false;
+      this.passOpen = false;
+      this.journalOpen = false;
+    }
     this.emit();
   }
 
   goToMenu(): void {
     this.screen = 'menu';
+    this.workspaceView = 'monitor';
     this.briefing = null;
     this.activeEnding = null;
     this.passOpen = false;
     this.journalOpen = false;
+    this.dossierOpen = false;
+    this.shopOpen = false;
     this.feedback = null;
     this.activeHint = null;
+    this.activeHallucination = null;
     this.pauseReasons.delete('user');
     this.resetCarMeters();
     this.emit();
@@ -280,7 +400,7 @@ export class GameState {
   startNight(
     nightNumber: number,
     seed?: number,
-    options?: { showBriefing?: boolean }
+    options?: { showBriefing?: boolean; manualStart?: boolean }
   ): void {
     const config = getNightConfig(nightNumber, this.nights);
     const actualSeed = seed ?? Date.now() ^ (nightNumber * 7919);
@@ -291,15 +411,27 @@ export class GameState {
     this.cars = generateNightEncounters(config, actualSeed, this.anomalies, deceptive);
     this.currentCarIndex = 0;
     this.endlessStreak = 0;
-    this.lives = MAX_LIVES;
+    this.lives = this.getMaxLives();
     this.passOpen = false;
     this.journalOpen = false;
     this.dossierOpen = false;
+    this.shopOpen = false;
     this.pauseReasons.delete('user');
     this.passedLog = [];
     this.feedback = null;
     this.activeEnding = null;
-    this.nightStats = { checked: 0, correct: 0, mistakes: 0 };
+    this.nightStats = {
+      checked: 0,
+      correct: 0,
+      mistakes: 0,
+      earnedCredits: 0,
+      perfectBonus: 0
+    };
+    this.animatedTransitions = Boolean(options?.manualStart);
+    this.workspaceView = 'monitor';
+    this.shiftPhase = options?.manualStart ? 'idle_empty' : 'inspecting';
+    this.arrivalTimer = 0;
+    this.hallucinationCooldown = this.hasUpgrade('thermos') ? 20 : 12;
     this.resetCarMeters();
     this.activeHint = config.firstCarTutorialHint
       ? { text: config.firstCarTutorialHint, zone: null }
@@ -316,7 +448,10 @@ export class GameState {
     this.emit();
   }
 
-  startEndlessShift(seed?: number, options?: { showBriefing?: boolean }): void {
+  startEndlessShift(
+    seed?: number,
+    options?: { showBriefing?: boolean; manualStart?: boolean }
+  ): void {
     const deceptive = this.difficulty === 'paranoia';
     this.mode = 'endless';
     this.nightNumber = 5;
@@ -328,17 +463,29 @@ export class GameState {
     ];
     this.currentCarIndex = 0;
     this.endlessStreak = 0;
-    this.lives = MAX_LIVES;
+    this.lives = this.getMaxLives();
     this.passOpen = false;
     this.journalOpen = false;
     this.dossierOpen = false;
+    this.shopOpen = false;
     this.pauseReasons.delete('user');
     this.feedback = null;
     this.activeEnding = null;
-    this.nightStats = { checked: 0, correct: 0, mistakes: 0 };
+    this.nightStats = {
+      checked: 0,
+      correct: 0,
+      mistakes: 0,
+      earnedCredits: 0,
+      perfectBonus: 0
+    };
+    this.animatedTransitions = Boolean(options?.manualStart);
+    this.workspaceView = 'monitor';
+    this.shiftPhase = options?.manualStart ? 'idle_empty' : 'inspecting';
+    this.arrivalTimer = 0;
+    this.hallucinationCooldown = this.hasUpgrade('thermos') ? 18 : 10;
     this.resetCarMeters();
     this.activeHint = {
-      text: 'Бесконечная смена: активны все 12 аномалий и все 3 камеры.',
+      text: 'Бесконечная смена: активны все 12 аномалий и все 4 камеры.',
       zone: null
     };
 
@@ -360,26 +507,103 @@ export class GameState {
     this.emit();
   }
 
+  callNextCar(): boolean {
+    if (this.screen !== 'playing' || this.shiftPhase !== 'idle_empty') return false;
+    this.workspaceView = 'monitor';
+    this.activeCamera = 'cam1';
+    this.shiftPhase = 'arriving';
+    this.arrivalTimer = ARRIVAL_DURATION_SEC;
+    this.emit();
+    return true;
+  }
+
   restartNight(seed?: number): void {
+    const manual = this.animatedTransitions;
     if (this.mode === 'endless') {
-      this.startEndlessShift(seed, { showBriefing: false });
+      this.startEndlessShift(seed, { showBriefing: false, manualStart: manual });
     } else {
-      this.startNight(this.nightNumber, seed, { showBriefing: false });
+      this.startNight(this.nightNumber, seed, { showBriefing: false, manualStart: manual });
     }
   }
 
-  setCamera(camera: CameraId): void {
-    if (this.screen !== 'playing' || this.pauseReasons.size > 0) return;
-    if (this.activeCamera === camera) return;
+  setCamera(camera: CameraId): TickEvent[] {
+    if (this.screen !== 'playing' || this.pauseReasons.size > 0) return [];
+    if (this.activeCamera === camera) return [];
     this.activeCamera = camera;
-    if (camera === 'cam2') {
+    this.workspaceView = 'monitor';
+
+    const events: TickEvent[] = [];
+    if (camera === 'cam2' && this.shiftPhase === 'inspecting') {
       this.forestInspectCount += 1;
     }
+
+    // Dismiss hallucination if switching away from its camera
+    if (this.activeHallucination && this.activeHallucination.camera !== camera) {
+      this.activeHallucination = null;
+    }
+
+    // Possibly spawn an eerie non-jumpscare hallucination watching directly into the camera!
+    const spawned = this.maybeTriggerHallucination(camera);
+    if (spawned) {
+      events.push('hallucination');
+    }
+
     this.emit();
+    return events;
+  }
+
+  private maybeTriggerHallucination(camera: CameraId): boolean {
+    if (this.shiftPhase !== 'inspecting' || this.activeHallucination) return false;
+    if (this.hallucinationCooldown > 0) return false;
+    // Keep Night 1 Standard gentle unless Paranoia mode is enabled
+    if (this.mode === 'story' && this.nightNumber === 1 && this.difficulty !== 'paranoia') {
+      return false;
+    }
+    const car = this.cars[this.currentCarIndex];
+    if (!car) return false;
+
+    // Never spawn a cam2 hallucination when real forest_eyes anomaly is active!
+    if (camera === 'cam2' && car.forestEyes) return false;
+
+    if (camera === 'cam4') {
+      this.activeHallucination = {
+        kind: 'cam4_watcher',
+        camera: 'cam4',
+        remainingSec: 2.6,
+        caption: 'КТО-ТО СТОИТ ПРЯМО ПЕРЕД ОБЪЕКТИВОМ CAM-04...'
+      };
+    } else if (camera === 'cam2') {
+      this.activeHallucination = {
+        kind: 'cam2_stare',
+        camera: 'cam2',
+        remainingSec: 2.0,
+        caption: 'СБОЙ КАНАЛА CAM-02 · СИЛУЭТ У ОБЪЕКТИВА'
+      };
+    } else if (camera === 'cam1' && this.hallucinationCounter % 2 === 1) {
+      this.activeHallucination = {
+        kind: 'cam1_booth_shadow',
+        camera: 'cam1',
+        remainingSec: 2.2,
+        caption: 'В ОКНЕ СТАРОЙ БУДКИ СПРАВА КТО-ТО СМОТРИТ...'
+      };
+    } else {
+      return false;
+    }
+
+    this.hallucinationCounter += 1;
+    this.hallucinationCooldown = this.hasUpgrade('thermos') ? 26 : 14;
+    return true;
   }
 
   toggleSpotlight(): boolean {
-    if (this.screen !== 'playing' || this.pauseReasons.size > 0) return false;
+    if (
+      this.screen !== 'playing' ||
+      this.shiftPhase !== 'inspecting' ||
+      this.workspaceView !== 'monitor' ||
+      this.pauseReasons.size > 0
+    ) {
+      return false;
+    }
     if (!this.spotlightOn && this.spotlightOverheated) {
       return false;
     }
@@ -389,11 +613,15 @@ export class GameState {
   }
 
   setPassOpen(open: boolean): void {
-    if (this.screen !== 'playing') {
+    if (this.screen !== 'playing' || this.shiftPhase !== 'inspecting') {
       this.passOpen = false;
     } else {
       this.passOpen = open;
-      if (open) this.journalOpen = false;
+      if (open) {
+        this.journalOpen = false;
+        this.dossierOpen = false;
+        this.shopOpen = false;
+      }
     }
     this.emit();
   }
@@ -403,13 +631,17 @@ export class GameState {
       this.journalOpen = false;
     } else {
       this.journalOpen = open;
-      if (open) this.passOpen = false;
+      if (open) {
+        this.passOpen = false;
+        this.dossierOpen = false;
+        this.shopOpen = false;
+      }
     }
     this.emit();
   }
 
   requestRadioHint(): ActiveHint | null {
-    if (this.screen !== 'playing') return null;
+    if (this.screen !== 'playing' || this.shiftPhase !== 'inspecting') return null;
     const car = this.cars[this.currentCarIndex];
     if (!car) return null;
     const hint = getRadioHintForCar(
@@ -419,6 +651,7 @@ export class GameState {
       this.anomalyMap
     );
     this.activeHint = hint;
+    this.workspaceView = 'monitor';
     if (hint.zone === 'forest') {
       this.activeCamera = 'cam2';
       this.forestInspectCount += 1;
@@ -431,10 +664,6 @@ export class GameState {
     return hint;
   }
 
-  /**
-   * Advances real-time tension, spotlight heat/cooling, and late-night storm lightning.
-   * Returns discrete events so the audio/UI layer can fire crisp feedback once per transition.
-   */
   tick(dtSeconds: number): TickEvent[] {
     if (this.screen !== 'playing' || this.pauseReasons.size > 0 || dtSeconds <= 0) {
       return [];
@@ -444,10 +673,42 @@ export class GameState {
     const events: TickEvent[] = [];
     let changed = false;
 
+    // 0. Vehicle arrival animation phase
+    if (this.shiftPhase === 'arriving') {
+      this.arrivalTimer -= dt;
+      if (this.arrivalTimer <= 0) {
+        this.arrivalTimer = 0;
+        this.shiftPhase = 'inspecting';
+        events.push('car_arrived');
+        changed = true;
+      }
+      if (changed) this.emit();
+      return events;
+    }
+
+    if (this.shiftPhase === 'idle_empty') {
+      return [];
+    }
+
+    // Hallucination countdown & cooldown
+    if (this.hallucinationCooldown > 0) {
+      this.hallucinationCooldown = Math.max(0, this.hallucinationCooldown - dt);
+    }
+    if (this.activeHallucination) {
+      this.activeHallucination.remainingSec -= dt;
+      if (this.activeHallucination.remainingSec <= 0) {
+        this.activeHallucination = null;
+        changed = true;
+      }
+    }
+
     // 1. Spotlight heat & overheat recovery
     const prevHeatRounded = Math.round(this.spotlightHeat);
+    const coolerMult = this.hasUpgrade('cooler') ? 0.65 : 1;
+    const coolSpeed = this.hasUpgrade('cooler') ? SPOTLIGHT_COOL_RATE * 1.35 : SPOTLIGHT_COOL_RATE;
+
     if (this.spotlightOn) {
-      const rate = SPOTLIGHT_HEAT_RATE[this.difficulty];
+      const rate = SPOTLIGHT_HEAT_RATE[this.difficulty] * coolerMult;
       this.spotlightHeat = Math.min(100, this.spotlightHeat + rate * dt);
       if (this.spotlightHeat >= 100) {
         this.spotlightOn = false;
@@ -456,7 +717,7 @@ export class GameState {
         changed = true;
       }
     } else if (this.spotlightHeat > 0) {
-      this.spotlightHeat = Math.max(0, this.spotlightHeat - SPOTLIGHT_COOL_RATE * dt);
+      this.spotlightHeat = Math.max(0, this.spotlightHeat - coolSpeed * dt);
       if (this.spotlightOverheated && this.spotlightHeat <= SPOTLIGHT_RECOVERY_THRESHOLD) {
         this.spotlightOverheated = false;
         changed = true;
@@ -466,9 +727,9 @@ export class GameState {
       changed = true;
     }
 
-    // 2. Patience tension pressure (disabled on Night 1 Car 1 tutorial)
+    // 2. Patience tension pressure
     if (this.isPatienceEnabled()) {
-      const maxPatience = PATIENCE_DURATION[this.difficulty];
+      const maxPatience = this.getPatienceLimit();
       const prevRatioPct = Math.floor((this.patienceElapsed / maxPatience) * 100);
       this.patienceElapsed += dt;
       const ratio = this.patienceElapsed / maxPatience;
@@ -513,7 +774,13 @@ export class GameState {
   }
 
   submitDecision(decision: PlayerDecision): DecisionResult | null {
-    if (this.screen !== 'playing' || this.pauseReasons.size > 0) return null;
+    if (
+      this.screen !== 'playing' ||
+      this.shiftPhase !== 'inspecting' ||
+      this.pauseReasons.size > 0
+    ) {
+      return null;
+    }
     const car = this.cars[this.currentCarIndex];
     if (!car) return null;
 
@@ -528,36 +795,49 @@ export class GameState {
     this.passOpen = false;
     this.journalOpen = false;
     this.activeCamera = 'cam1';
+    this.workspaceView = 'monitor';
     this.spotlightOn = false;
+    this.activeHallucination = null;
 
     const willFailNight = !result.correct && this.lives - 1 <= 0;
 
     if (result.correct) {
+      const reward = REWARD_PER_CAR[this.difficulty];
       this.nightStats.checked += 1;
       this.nightStats.correct += 1;
+      this.nightStats.earnedCredits += reward;
+      this.shiftPhase = decision === 'allow' ? 'departing_allow' : 'departing_deny';
+
       if (result.carPassed) {
         this.recordPassedCar(car);
       }
 
-      // Record caught anomaly in permanent Dossier (12/12)
       let discovered = this.save.discoveredAnomalies;
-      if (result.anomalyId && !discovered.includes(result.anomalyId)) {
-        discovered = [...discovered, result.anomalyId];
+      const catchCounts = { ...this.save.anomalyCatchCounts };
+      if (result.anomalyId) {
+        if (!discovered.includes(result.anomalyId)) {
+          discovered = [...discovered, result.anomalyId];
+        }
+        catchCounts[result.anomalyId] = (catchCounts[result.anomalyId] ?? 0) + 1;
       }
 
       if (this.mode === 'endless') {
         this.endlessStreak += 1;
         this.save = this.storage.save({
           ...this.save,
+          credits: this.save.credits + reward,
           discoveredAnomalies: discovered,
+          anomalyCatchCounts: catchCounts,
           endlessBestStreak: Math.max(this.save.endlessBestStreak, this.endlessStreak),
           totalChecked: this.save.totalChecked + 1,
           totalCorrect: this.save.totalCorrect + 1
         });
-      } else if (discovered !== this.save.discoveredAnomalies) {
+      } else {
         this.save = this.storage.save({
           ...this.save,
-          discoveredAnomalies: discovered
+          credits: this.save.credits + reward,
+          discoveredAnomalies: discovered,
+          anomalyCatchCounts: catchCounts
         });
       }
 
@@ -567,24 +847,30 @@ export class GameState {
         actionAnimation: decision === 'allow' ? 'barrier_up' : 'gate_close',
         headline:
           decision === 'allow'
-            ? 'ПРОПУЩЕНО · ШЛАГБАУМ ПОДНЯТ'
-            : 'ШЛЮЗ ЗАКРЫТ · УГРОЗА ОТСЕЧЕНА',
+            ? `ПРОПУЩЕНО · +${reward} ₽`
+            : `ШЛЮЗ ЗАКРЫТ · +${reward} ₽`,
         reason: result.reason,
-        carIndex: this.currentCarIndex
+        carIndex: this.currentCarIndex,
+        creditsDelta: reward
       };
     } else {
       this.lives = Math.max(0, this.lives - 1);
       this.nightStats.mistakes += 1;
+      const penalty = Math.min(this.save.credits, PENALTY_PER_MISTAKE);
+      this.nightStats.earnedCredits -= penalty;
+      this.save = this.storage.save({
+        ...this.save,
+        credits: Math.max(0, this.save.credits - PENALTY_PER_MISTAKE),
+        totalChecked:
+          this.mode === 'endless' && !willFailNight
+            ? this.save.totalChecked + 1
+            : this.save.totalChecked
+      });
+
       if (!willFailNight) {
         this.nightStats.checked += 1;
         if (result.carPassed) {
           this.recordPassedCar(car);
-        }
-        if (this.mode === 'endless') {
-          this.save = this.storage.save({
-            ...this.save,
-            totalChecked: this.save.totalChecked + 1
-          });
         }
       }
       this.feedback = {
@@ -593,9 +879,10 @@ export class GameState {
         actionAnimation: 'error_flash',
         headline: willFailNight
           ? 'СМЕНА ПРОВАЛЕНА · 0 ЖИЗНЕЙ'
-          : 'ОШИБКА ДЕЖУРНОГО · −1 ЖИЗНЬ',
+          : `ОШИБКА · −1 ЖИЗНЬ${penalty > 0 ? ` (−${penalty} ₽)` : ''}`,
         reason: result.reason,
-        carIndex: this.currentCarIndex
+        carIndex: this.currentCarIndex,
+        creditsDelta: -penalty
       };
     }
 
@@ -611,19 +898,25 @@ export class GameState {
     this.journalOpen = false;
     this.activeCamera = 'cam1';
     this.spotlightOn = false;
+    this.activeHallucination = null;
 
     this.lives = Math.max(0, this.lives - 1);
     this.nightStats.mistakes += 1;
+    const penalty = Math.min(this.save.credits, PENALTY_PER_MISTAKE);
+    this.nightStats.earnedCredits -= penalty;
+    this.save = this.storage.save({
+      ...this.save,
+      credits: Math.max(0, this.save.credits - PENALTY_PER_MISTAKE),
+      totalChecked:
+        this.mode === 'endless' && !willFailNight
+          ? this.save.totalChecked + 1
+          : this.save.totalChecked
+    });
+
     if (!willFailNight && car) {
       this.nightStats.checked += 1;
       if (!car.anomalyId) {
         this.recordPassedCar(car);
-      }
-      if (this.mode === 'endless') {
-        this.save = this.storage.save({
-          ...this.save,
-          totalChecked: this.save.totalChecked + 1
-        });
       }
     }
 
@@ -636,7 +929,8 @@ export class GameState {
         : 'МЕДЛЕННАЯ ПРОВЕРКА · −1 ЖИЗНЬ',
       reason:
         'Превышено время ожидания у шлагбаума — ситуация вышла из-под контроля.',
-      carIndex: this.currentCarIndex
+      carIndex: this.currentCarIndex,
+      creditsDelta: -penalty
     };
     this.screen = 'feedback';
     this.emit();
@@ -668,6 +962,8 @@ export class GameState {
       this.activeHint = null;
       this.feedback = null;
       this.resetCarMeters();
+      this.shiftPhase = this.animatedTransitions ? 'arriving' : 'inspecting';
+      this.arrivalTimer = this.animatedTransitions ? ARRIVAL_DURATION_SEC : 0;
       this.screen = 'playing';
       this.emit();
       return;
@@ -685,6 +981,8 @@ export class GameState {
     this.activeHint = null;
     this.feedback = null;
     this.resetCarMeters();
+    this.shiftPhase = this.animatedTransitions ? 'arriving' : 'inspecting';
+    this.arrivalTimer = this.animatedTransitions ? ARRIVAL_DURATION_SEC : 0;
     this.screen = 'playing';
     this.emit();
   }
@@ -696,6 +994,8 @@ export class GameState {
     this.journalOpen = false;
     this.feedback = null;
     this.resetCarMeters();
+    this.shiftPhase = 'inspecting';
+    this.arrivalTimer = 0;
     this.activeHint = {
       text: 'Связь восстановлена. Перепроверь эту машину по всем камерам.',
       zone: null
@@ -722,6 +1022,7 @@ export class GameState {
 
   private resetCarMeters(): void {
     this.activeCamera = 'cam1';
+    this.activeHallucination = null;
     this.forestInspectCount = 0;
     this.spotlightOn = false;
     this.spotlightHeat = 0;
@@ -775,6 +1076,9 @@ export class GameState {
         ? Math.round((this.nightStats.correct / this.nightStats.checked) * 100)
         : 100;
 
+    const perfectBonus = this.nightStats.mistakes === 0 ? PERFECT_NIGHT_BONUS : 0;
+    this.nightStats.perfectBonus = perfectBonus;
+
     const isVictory = this.nightNumber >= this.nights.length;
     const endingsSet = new Set<EndingId>(this.save.unlockedEndings);
 
@@ -788,6 +1092,7 @@ export class GameState {
 
     this.save = this.storage.save({
       ...this.save,
+      credits: this.save.credits + perfectBonus,
       unlockedNight: nextUnlocked,
       completedNights: Array.from(completedSet).sort((a, b) => a - b),
       unlockedEndings: Array.from(endingsSet),
@@ -798,6 +1103,7 @@ export class GameState {
 
     this.feedback = null;
     this.activeHint = null;
+    this.activeHallucination = null;
     this.screen = isVictory ? 'victory' : 'night_complete';
     this.emit();
   }

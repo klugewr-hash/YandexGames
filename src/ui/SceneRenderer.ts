@@ -1,13 +1,26 @@
-import type { CameraId, CarEncounter, FeedbackState, HighlightZone } from '../engine/types';
+import type {
+  ActiveHallucination,
+  CameraId,
+  CarEncounter,
+  DriverAppearance,
+  FeedbackState,
+  GameMode,
+  HighlightZone,
+  ShiftPhase
+} from '../engine/types';
 
 export interface SceneRenderOptions {
-  car: CarEncounter;
+  car: CarEncounter | null;
   camera: CameraId;
+  mode: GameMode;
+  shiftPhase: ShiftPhase;
+  remainingQueueCount: number;
   spotlightOn: boolean;
   feedback: FeedbackState | null;
   highlightZone: HighlightZone | null;
   forestClose?: boolean;
   criticalTension?: boolean;
+  hallucination?: ActiveHallucination | null;
 }
 
 function renderPixelVehicle(car: CarEncounter): string {
@@ -132,29 +145,85 @@ function renderPixelVehicle(car: CarEncounter): string {
   `;
 }
 
+function renderMiniDriverHat(driver: DriverAppearance, spotlightOn: boolean): string {
+  const fill = spotlightOn ? driver.hatHex : '#10161a';
+  if (driver.hatStyle === 'ushanka') {
+    return `
+      <rect x="176" y="79" width="12" height="4" fill="${fill}" />
+      <rect x="175" y="82" width="2" height="7" fill="${fill}" />
+      <rect x="187" y="82" width="2" height="7" fill="${fill}" />
+    `;
+  }
+  if (driver.hatStyle === 'helmet') {
+    return `
+      <rect x="176" y="78" width="12" height="5" fill="${fill}" />
+      <rect x="174" y="82" width="16" height="2" fill="${fill}" />
+    `;
+  }
+  if (driver.hatStyle === 'scarf') {
+    return `
+      <rect x="176" y="80" width="12" height="4" fill="${fill}" />
+      <rect x="175" y="83" width="2" height="9" fill="${fill}" />
+      <rect x="187" y="83" width="2" height="9" fill="${fill}" />
+    `;
+  }
+  if (driver.hatStyle === 'hood') {
+    return `
+      <rect x="175" y="79" width="14" height="4" fill="${fill}" />
+      <rect x="174" y="82" width="3" height="11" fill="${fill}" />
+      <rect x="187" y="82" width="3" height="11" fill="${fill}" />
+    `;
+  }
+  if (driver.hatStyle === 'beanie') {
+    return `
+      <rect x="177" y="79" width="10" height="4" fill="${fill}" />
+      <rect x="176" y="82" width="12" height="2" fill="${spotlightOn ? '#3f5a69' : '#151c20'}" />
+    `;
+  }
+  return `
+    <rect x="176" y="79" width="12" height="4" fill="${fill}" />
+    <rect x="175" y="82" width="14" height="2" fill="#1a2429" />
+  `;
+}
+
 function renderPixelCabin(car: CarEncounter, spotlightOn: boolean): string {
   const op = spotlightOn ? '1' : '0.18';
   const backOp = spotlightOn ? '0.96' : '0';
+  const d = car.driver;
 
   let driverSvg = '';
   if (car.driverState === 'normal') {
     driverSvg = `
       <g opacity="${op}">
-        <rect x="168" y="93" width="28" height="7" fill="#12181c" />
-        <rect x="171" y="91" width="22" height="3" fill="#182126" />
+        <rect x="168" y="93" width="28" height="7" fill="${spotlightOn ? d.coatHex : '#12181c'}" />
+        <rect x="171" y="91" width="22" height="3" fill="${spotlightOn ? d.coatHex : '#182126'}" />
         ${spotlightOn ? `<rect x="171" y="91" width="22" height="1" fill="#6e8690" />` : ''}
-        <rect x="178" y="92" width="8" height="4" fill="${spotlightOn ? '#5d727a' : '#182126'}" />
-        <rect x="177" y="82" width="10" height="10" fill="${spotlightOn ? '#7e867c' : '#151d21'}" />
-        <rect x="178" y="91" width="8" height="2" fill="${spotlightOn ? '#646c63' : '#151d21'}" />
-        <rect x="176" y="79" width="12" height="4" fill="#10161a" />
-        <rect x="175" y="82" width="14" height="2" fill="#1a2429" />
+        <rect x="178" y="92" width="8" height="4" fill="${spotlightOn ? d.collarHex : '#182126'}" />
+        <rect x="177" y="82" width="10" height="10" fill="${spotlightOn ? d.skinHex : '#151d21'}" />
+        <rect x="178" y="91" width="8" height="2" fill="${spotlightOn ? d.skinHex : '#151d21'}" />
+        ${renderMiniDriverHat(d, spotlightOn)}
         ${
           spotlightOn
-            ? `<rect x="178" y="85" width="3" height="1" fill="#1b2226" />
-               <rect x="183" y="85" width="3" height="1" fill="#1b2226" />
-               <rect x="179" y="86" width="1" height="1" fill="#e6f0e8" />
-               <rect x="184" y="86" width="1" height="1" fill="#e6f0e8" />
-               <rect x="180" y="89" width="4" height="1" fill="#3a423d" />`
+            ? `
+               ${
+                 d.hasGlasses
+                   ? `<rect x="177" y="85" width="4" height="3" fill="#142024" />
+                      <rect x="183" y="85" width="4" height="3" fill="#142024" />
+                      <rect x="181" y="86" width="2" height="1" fill="#142024" />
+                      <rect x="178" y="86" width="2" height="1" fill="#bfe8e2" />
+                      <rect x="184" y="86" width="2" height="1" fill="#bfe8e2" />`
+                   : `<rect x="178" y="85" width="3" height="1" fill="#1b2226" />
+                      <rect x="183" y="85" width="3" height="1" fill="#1b2226" />
+                      <rect x="179" y="86" width="1" height="1" fill="#e6f0e8" />
+                      <rect x="184" y="86" width="1" height="1" fill="#e6f0e8" />`
+               }
+               ${
+                 d.facialHair === 'beard'
+                   ? `<rect x="177" y="89" width="10" height="4" fill="#2e251e" />`
+                   : d.facialHair === 'mustache'
+                     ? `<rect x="179" y="88" width="6" height="2" fill="#3a332c" />`
+                     : `<rect x="180" y="89" width="4" height="1" fill="#3a423d" />`
+               }`
             : ''
         }
       </g>
@@ -229,17 +298,65 @@ function renderPixelHandprint(scale = 1, tx = 0, ty = 0): string {
   `;
 }
 
+function renderZoomDriverHat(driver: DriverAppearance, spotlightOn: boolean): string {
+  const fill = spotlightOn ? driver.hatHex : '#11171b';
+  if (driver.hatStyle === 'ushanka') {
+    return `
+      <rect x="196" y="50" width="46" height="18" fill="${fill}" />
+      <rect x="200" y="52" width="38" height="4" fill="#524336" opacity="${spotlightOn ? '0.8' : '0.2'}" />
+      <rect x="193" y="64" width="9" height="26" fill="${fill}" />
+      <rect x="236" y="64" width="9" height="26" fill="${fill}" />
+    `;
+  }
+  if (driver.hatStyle === 'helmet') {
+    return `
+      <rect x="196" y="50" width="46" height="16" fill="${fill}" />
+      <rect x="202" y="47" width="34" height="5" fill="${fill}" />
+      <rect x="190" y="64" width="58" height="6" fill="${fill}" />
+      <rect x="204" y="52" width="30" height="3" fill="#ffe18c" opacity="${spotlightOn ? '0.55' : '0.1'}" />
+    `;
+  }
+  if (driver.hatStyle === 'scarf') {
+    return `
+      <rect x="196" y="54" width="46" height="14" fill="${fill}" />
+      <rect x="194" y="66" width="9" height="36" fill="${fill}" />
+      <rect x="235" y="66" width="9" height="36" fill="${fill}" />
+      <rect x="198" y="96" width="42" height="10" fill="${fill}" />
+    `;
+  }
+  if (driver.hatStyle === 'hood') {
+    return `
+      <rect x="192" y="50" width="54" height="16" fill="${fill}" />
+      <rect x="190" y="64" width="12" height="40" fill="${fill}" />
+      <rect x="236" y="64" width="12" height="40" fill="${fill}" />
+    `;
+  }
+  if (driver.hatStyle === 'beanie') {
+    return `
+      <rect x="200" y="50" width="38" height="14" fill="${fill}" />
+      <rect x="198" y="62" width="42" height="7" fill="${spotlightOn ? '#3b5666' : '#161f24'}" />
+      <rect x="204" y="64" width="30" height="2" fill="#5e7f91" opacity="${spotlightOn ? '0.6' : '0.1'}" />
+    `;
+  }
+  return `
+    <rect x="198" y="54" width="42" height="15" fill="${fill}" />
+    <rect x="194" y="66" width="50" height="5" fill="#1d272d" />
+    <rect x="200" y="56" width="38" height="2" fill="#3a4a52" />
+  `;
+}
+
 function renderCam2Forest(
-  car: CarEncounter,
+  car: CarEncounter | null,
   highlightZone: HighlightZone | null,
   forestClose: boolean,
-  criticalTension: boolean
+  criticalTension: boolean,
+  hallucination: ActiveHallucination | null
 ): string {
-  const eyesMarkup = car.forestEyes
+  const hasRealEyes = Boolean(car?.forestEyes);
+  const eyesMarkup = hasRealEyes
     ? forestClose
       ? `
         <g class="forest-eyes is-close">
-          <!-- Looming dark silhouette moved right up against the barbed-wire fence! -->
           <rect x="150" y="42" width="44" height="72" fill="#04080a" opacity="0.86" />
           <rect x="158" y="30" width="28" height="22" fill="#04080a" opacity="0.92" />
           <rect x="160" y="41" width="8" height="6" fill="#ffdf6e" opacity="0.46" />
@@ -250,7 +367,6 @@ function renderCam2Forest(
       `
       : `
         <g class="forest-eyes">
-          <!-- Distant crouching figure between pine trunks behind barbed wire -->
           <rect x="172" y="58" width="24" height="36" fill="#050a0c" opacity="0.72" />
           <rect x="176" y="52" width="16" height="12" fill="#050a0c" opacity="0.8" />
           <rect x="177" y="59" width="5" height="4" fill="#ffd966" opacity="0.38" />
@@ -261,7 +377,23 @@ function renderCam2Forest(
       `
     : '';
 
-  const motionBadge = car.forestEyes
+  // Non-jumpscare hallucination: pale staring silhouette peeking right at the lens edge!
+  const hallucinationMarkup =
+    hallucination?.kind === 'cam2_stare'
+      ? `
+        <g class="hallucination-layer" opacity="0.82">
+          <rect x="12" y="84" width="56" height="96" fill="#060a0c" />
+          <rect x="20" y="62" width="40" height="34" fill="#080d10" />
+          <rect x="26" y="75" width="8" height="4" fill="#e6f5ed" />
+          <rect x="44" y="75" width="8" height="4" fill="#e6f5ed" />
+          <rect x="29" y="76" width="2" height="2" fill="#0b1012" />
+          <rect x="47" y="76" width="2" height="2" fill="#0b1012" />
+          <rect x="0" y="92" width="320" height="2" fill="#8df5e4" opacity="0.4" />
+        </g>
+      `
+      : '';
+
+  const motionBadge = hasRealEyes
     ? `
       <rect x="10" y="156" width="${forestClose ? '146' : '124'}" height="14" fill="#5e1616" opacity="0.94" />
       <rect x="10" y="156" width="${forestClose ? '146' : '124'}" height="1" fill="#ff6666" />
@@ -281,7 +413,7 @@ function renderCam2Forest(
       : '';
 
   const glitchOverlay =
-    car.radioStatic || (criticalTension && car.anomalyId)
+    car?.radioStatic || (criticalTension && car?.anomalyId) || hallucination?.kind === 'cam2_stare'
       ? `
         <g class="cam-glitch-bars" opacity="0.58">
           <rect x="0" y="42" width="320" height="2" fill="#ff5252" />
@@ -297,10 +429,11 @@ function renderCam2Forest(
       preserveAspectRatio="xMidYMax meet"
       shape-rendering="crispEdges"
       role="img"
-      aria-label="Камера CAM-02 Обочина: ${car.forestEyes ? 'в лесу за сеткой видны светящиеся глаза' : 'лесная обочина пуста'}"
+      aria-label="Камера CAM-02 Обочина: ${hasRealEyes ? 'в лесу за сеткой видны светящиеся глаза' : 'лесная обочина пуста'}"
     >
       <rect x="0" y="0" width="320" height="180" fill="#143a33" opacity="0.16" />
       ${eyesMarkup}
+      ${hallucinationMarkup}
       ${hintRing}
       ${motionBadge}
       ${glitchOverlay}
@@ -309,42 +442,74 @@ function renderCam2Forest(
 }
 
 function renderCam3CabinZoom(
-  car: CarEncounter,
+  car: CarEncounter | null,
   spotlightOn: boolean,
   highlightZone: HighlightZone | null
 ): string {
+  if (!car) {
+    return `
+      <svg
+        class="scene-svg"
+        viewBox="0 0 320 180"
+        preserveAspectRatio="xMidYMax meet"
+        shape-rendering="crispEdges"
+        role="img"
+        aria-label="Камера CAM-03 Салон: нет автомобиля на линии осмотра"
+      >
+        <rect x="0" y="0" width="320" height="180" fill="#0d1518" />
+        <rect x="34" y="34" width="252" height="112" fill="#121e22" stroke="#2c444a" stroke-width="2" />
+        <text x="160" y="88" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="800" fill="#7aa6a0">НЕТ ОБЪЕКТА В ЗОНЕ ЗУМА</text>
+        <text x="160" y="102" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6.2" fill="#527572">ВЫЗОВИТЕ АВТОМОБИЛЬ НА CAM-01</text>
+      </svg>
+    `;
+  }
+
   const { hex, accentHex } = car.vehicle;
+  const d = car.driver;
   const op = spotlightOn ? '1' : '0.16';
 
   let driverPortrait = '';
   if (car.driverState === 'normal') {
     driverPortrait = `
       <g opacity="${op}">
-        <!-- Coat shoulders -->
-        <rect x="182" y="106" width="74" height="38" fill="#12181c" />
-        <rect x="190" y="98" width="58" height="12" fill="#172026" />
+        <rect x="182" y="106" width="74" height="38" fill="${spotlightOn ? d.coatHex : '#12181c'}" />
+        <rect x="190" y="98" width="58" height="12" fill="${spotlightOn ? d.coatHex : '#172026'}" />
         ${spotlightOn ? `<rect x="190" y="98" width="58" height="2" fill="#6f8b96" />` : ''}
-        <!-- Scarf / Collar -->
-        <rect x="206" y="102" width="26" height="14" fill="${spotlightOn ? '#566b73' : '#182126'}" />
-        <rect x="212" y="106" width="14" height="18" fill="#232c30" />
-        <!-- Pixel Face -->
-        <rect x="202" y="66" width="34" height="34" fill="${spotlightOn ? '#8b9387' : '#161f24'}" />
-        <rect x="206" y="98" width="26" height="6" fill="${spotlightOn ? '#737a6f' : '#161f24'}" />
-        <!-- Cap / Ushanka -->
-        <rect x="198" y="54" width="42" height="15" fill="#11171b" />
-        <rect x="194" y="66" width="50" height="5" fill="#1d272d" />
-        <rect x="200" y="56" width="38" height="2" fill="#3a4a52" />
+        <rect x="206" y="102" width="26" height="14" fill="${spotlightOn ? d.collarHex : '#182126'}" />
+        <rect x="212" y="106" width="14" height="18" fill="#1e262b" />
+        <rect x="202" y="66" width="34" height="34" fill="${spotlightOn ? d.skinHex : '#161f24'}" />
+        <rect x="206" y="98" width="26" height="6" fill="${spotlightOn ? d.skinHex : '#161f24'}" />
+        ${renderZoomDriverHat(d, spotlightOn)}
         ${
           spotlightOn
-            ? `<!-- Detailed solemn eyes, nose, neutral mouth -->
-               <rect x="207" y="77" width="8" height="2" fill="#1b2226" />
-               <rect x="223" y="77" width="8" height="2" fill="#1b2226" />
-               <rect x="209" y="80" width="4" height="3" fill="#e9f2ea" />
-               <rect x="210" y="81" width="2" height="2" fill="#161b1e" />
-               <rect x="225" y="80" width="4" height="3" fill="#e9f2ea" />
-               <rect x="226" y="81" width="2" height="2" fill="#161b1e" />
+            ? `
+               ${
+                 d.hasGlasses
+                   ? `<rect x="204" y="77" width="13" height="9" fill="#131e22" />
+                      <rect x="221" y="77" width="13" height="9" fill="#131e22" />
+                      <rect x="217" y="80" width="4" height="2" fill="#131e22" />
+                      <rect x="206" y="79" width="9" height="5" fill="#9bc7c2" opacity="0.72" />
+                      <rect x="223" y="79" width="9" height="5" fill="#9bc7c2" opacity="0.72" />
+                      <rect x="209" y="81" width="3" height="2" fill="#12181b" />
+                      <rect x="226" y="81" width="3" height="2" fill="#12181b" />`
+                   : `<rect x="207" y="77" width="8" height="2" fill="#1b2226" />
+                      <rect x="223" y="77" width="8" height="2" fill="#1b2226" />
+                      <rect x="209" y="80" width="4" height="3" fill="#e9f2ea" />
+                      <rect x="210" y="81" width="2" height="2" fill="#161b1e" />
+                      <rect x="225" y="80" width="4" height="3" fill="#e9f2ea" />
+                      <rect x="226" y="81" width="2" height="2" fill="#161b1e" />`
+               }
                <rect x="218" y="84" width="2" height="6" fill="#5e665c" />
-               <rect x="213" y="93" width="12" height="2" fill="#3b423c" />`
+               ${
+                 d.facialHair === 'beard'
+                   ? `<rect x="202" y="91" width="34" height="11" fill="#2c241d" />
+                      <rect x="208" y="100" width="22" height="5" fill="#2c241d" />
+                      <rect x="213" y="93" width="12" height="2" fill="#4f4338" />`
+                   : d.facialHair === 'mustache'
+                     ? `<rect x="210" y="89" width="18" height="4" fill="#3a332b" />
+                        <rect x="213" y="94" width="12" height="2" fill="#463f38" />`
+                     : `<rect x="213" y="93" width="12" height="2" fill="#3b423c" />`
+               }`
             : ''
         }
       </g>
@@ -352,7 +517,6 @@ function renderCam3CabinZoom(
   } else if (car.driverState === 'empty') {
     driverPortrait = `
       <g opacity="${spotlightOn ? '1' : '0.1'}">
-        <!-- Unmistakably empty headrest and driver seatback -->
         <rect x="198" y="68" width="42" height="24" fill="#182328" />
         <rect x="198" y="68" width="42" height="2" fill="#637c87" />
         <rect x="204" y="92" width="5" height="10" fill="#465b63" />
@@ -366,7 +530,6 @@ function renderCam3CabinZoom(
   } else if (car.driverState === 'distorted') {
     driverPortrait = `
       <g opacity="${op}" class="distorted-driver">
-        <!-- Eerie elongated neck and blank pale face pressing against roof -->
         <rect x="192" y="114" width="54" height="30" fill="#0a0e10" />
         <rect x="212" y="92" width="14" height="26" fill="#0e1417" />
         <rect x="204" y="38" width="30" height="58" fill="${spotlightOn ? '#dfe6db' : '#1a2328'}" />
@@ -385,7 +548,6 @@ function renderCam3CabinZoom(
   const backSeatPassenger = car.extraPassenger
     ? `
       <g opacity="${spotlightOn ? '0.98' : '0'}" class="extra-passenger">
-        <!-- Creepy second hooded silhouette leaning from rear seat -->
         <rect x="74" y="102" width="68" height="42" fill="#080c0f" />
         <rect x="82" y="90" width="52" height="16" fill="#0b1115" />
         <rect x="92" y="58" width="32" height="34" fill="#090e12" />
@@ -409,9 +571,9 @@ function renderCam3CabinZoom(
       <text x="160" y="165.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#ffd37a">СЛАБЫЙ СВЕТ · ВКЛЮЧИТЕ ПРОЖЕКТОР</text>
     `
     : `
-      <rect x="96" y="156" width="128" height="14" fill="#172c2a" opacity="0.9" />
-      <rect x="96" y="156" width="128" height="1" fill="#66c9be" />
-      <text x="160" y="165.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#b8f2e6">ИК-ПОДСВЕТКА САЛОНА · 2.5X</text>
+      <rect x="78" y="156" width="164" height="14" fill="#172c2a" opacity="0.9" />
+      <rect x="78" y="156" width="164" height="1" fill="#66c9be" />
+      <text x="160" y="165.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#b8f2e6">ИК-ЗУМ · ${d.roleLabel.toUpperCase()}</text>
     `;
 
   const hintRing =
@@ -428,150 +590,90 @@ function renderCam3CabinZoom(
       role="img"
       aria-label="Камера CAM-03 Салон: крупный план лобового стекла и кабины"
     >
-      <!-- Outer vehicle cabin frame in vehicle color -->
       <rect x="0" y="0" width="320" height="180" fill="${accentHex}" />
       <rect x="14" y="12" width="292" height="156" fill="${hex}" />
       <rect x="14" y="12" width="292" height="4" fill="#8bbdc7" opacity="0.28" />
-
-      <!-- Large Windshield Frame -->
       <rect x="28" y="24" width="264" height="126" fill="#0b1114" />
       <rect x="32" y="28" width="256" height="118" fill="${spotlightOn ? '#38545c' : '#0e1b21'}" />
-
-      <!-- Rearview mirror -->
       <rect x="144" y="34" width="32" height="9" fill="#0e1418" />
       <rect x="157" y="28" width="6" height="7" fill="#0e1418" />
-
-      <!-- Cabin occupants -->
       ${backSeatPassenger}
       ${driverPortrait}
-
-      <!-- Close-up Steering Wheel & Dashboard -->
       <rect x="32" y="138" width="256" height="8" fill="#0a0f12" />
       <rect x="192" y="124" width="54" height="5" fill="${spotlightOn ? '#7e97a1' : '#1e282e'}" />
       <rect x="188" y="128" width="6" height="14" fill="${spotlightOn ? '#7e97a1' : '#1e282e'}" />
       <rect x="244" y="128" width="6" height="14" fill="${spotlightOn ? '#7e97a1' : '#1e282e'}" />
       <rect x="214" y="129" width="10" height="11" fill="${spotlightOn ? '#506269' : '#172024'}" />
-
-      <!-- Large Windshield Handprint Anomaly -->
       ${largeHandprint}
-
-      <!-- Glass glare & wiper blades -->
       <rect x="44" y="36" width="18" height="4" fill="#a8e0e6" opacity="0.18" />
       <rect x="40" y="42" width="12" height="3" fill="#a8e0e6" opacity="0.14" />
       <rect x="52" y="140" width="90" height="3" fill="#090e10" />
       <rect x="176" y="140" width="90" height="3" fill="#090e10" />
-
-      <!-- Spotlight illumination wash -->
       ${spotlightOn ? `<rect x="32" y="28" width="256" height="118" fill="#fff5cc" opacity="0.1" />` : ''}
-
       ${hintRing}
       ${statusTag}
     </svg>
   `;
 }
 
-export function renderCheckpointScene(options: SceneRenderOptions): string {
-  const {
-    car,
-    camera,
-    spotlightOn,
-    feedback,
-    highlightZone,
-    forestClose = false,
-    criticalTension = false
-  } = options;
+function renderCam4Queue(
+  remainingQueueCount: number,
+  mode: GameMode,
+  hallucination: ActiveHallucination | null
+): string {
+  // Draw receding cars lined up down the foggy highway (from farthest to closest)
+  const visibleSlots = Math.min(5, remainingQueueCount);
+  const queueCars: string[] = [];
 
-  if (camera === 'cam2') {
-    return renderCam2Forest(car, highlightZone, forestClose, criticalTension);
+  for (let i = visibleSlots - 1; i >= 0; i -= 1) {
+    const t = i / 4; // 0 = nearest waiting car, 1 = farthest in mist
+    const y = Math.round(118 - t * 34);
+    const w = Math.round(44 - t * 24);
+    const h = Math.round(22 - t * 12);
+    const x = Math.round(160 - w / 2 + (i % 2 === 0 ? -4 : 4) * t);
+    const lightW = Math.max(3, Math.round(w * 0.18));
+    const lightH = Math.max(2, Math.round(h * 0.22));
+    const alpha = (0.95 - t * 0.45).toFixed(2);
+    queueCars.push(`
+      <g opacity="${alpha}">
+        <rect x="${x - 3}" y="${y + h}" width="${w + 6}" height="3" fill="#05090b" />
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#1a2429" />
+        <rect x="${x + 3}" y="${y + 2}" width="${Math.max(4, w - 6)}" height="${Math.max(3, Math.round(h * 0.4))}" fill="#0c1519" />
+        <!-- Twin warm waiting headlights + mist bloom -->
+        <rect x="${x + 1}" y="${y + h - lightH - 2}" width="${lightW + 2}" height="${lightH + 2}" fill="#ffd26a" opacity="0.35" />
+        <rect x="${x + w - lightW - 3}" y="${y + h - lightH - 2}" width="${lightW + 2}" height="${lightH + 2}" fill="#ffd26a" opacity="0.35" />
+        <rect x="${x + 2}" y="${y + h - lightH - 1}" width="${lightW}" height="${lightH}" fill="#fff4c4" />
+        <rect x="${x + w - lightW - 2}" y="${y + h - lightH - 1}" width="${lightW}" height="${lightH}" fill="#fff4c4" />
+      </g>
+    `);
   }
-  if (camera === 'cam3') {
-    return renderCam3CabinZoom(car, spotlightOn, highlightZone);
-  }
 
-  const isBarrierOpen = feedback?.actionAnimation === 'barrier_up';
-  const windshieldY = car.vehicle.type === 'van' ? 72 : 77;
-  const windshieldH = car.vehicle.type === 'van' ? 27 : 23;
-
-  const wetReflectionsSvg = car.headlightsOn
-    ? `
-      <g class="wet-reflections">
-        <polygon points="107,114 62,162 134,162" fill="#ffe194" opacity="0.14" />
-        <polygon points="213,114 186,162 258,162" fill="#ffe194" opacity="0.14" />
-        <rect x="92" y="146" width="28" height="4" fill="#ffd97a" opacity="0.22" />
-        <rect x="98" y="152" width="18" height="2" fill="#ffe8a8" opacity="0.26" />
-        <rect x="200" y="146" width="28" height="4" fill="#ffd97a" opacity="0.22" />
-        <rect x="204" y="152" width="18" height="2" fill="#ffe8a8" opacity="0.26" />
-      </g>
-    `
-    : '';
-
-  const headlightsSvg = car.headlightsOn
-    ? `
-      <g class="headlights-on">
-        <rect x="97" y="103" width="24" height="12" fill="#ffcf6b" opacity="0.26" />
-        <rect x="199" y="103" width="24" height="12" fill="#ffcf6b" opacity="0.26" />
-        <rect x="100" y="105" width="18" height="8" fill="#fff7d1" />
-        <rect x="102" y="107" width="14" height="4" fill="#ffffff" />
-        <rect x="202" y="105" width="18" height="8" fill="#fff7d1" />
-        <rect x="204" y="107" width="14" height="4" fill="#ffffff" />
-        <rect x="96" y="106" width="4" height="6" fill="#eb9224" />
-        <rect x="220" y="106" width="4" height="6" fill="#eb9224" />
-      </g>
-    `
-    : `
-      <g class="headlights-off">
-        <rect x="100" y="105" width="18" height="8" fill="#172025" />
-        <rect x="101" y="106" width="16" height="1" fill="#2c3a42" />
-        <rect x="202" y="105" width="18" height="8" fill="#172025" />
-        <rect x="203" y="106" width="16" height="1" fill="#2c3a42" />
-        <rect x="96" y="106" width="4" height="6" fill="#4a2e10" />
-        <rect x="220" y="106" width="4" height="6" fill="#4a2e10" />
-      </g>
-    `;
-
-  const forestEyesSvg = car.forestEyes
-    ? `
-      <g class="forest-eyes">
-        <rect x="74" y="92" width="4" height="4" fill="#ffd970" opacity="0.32" />
-        <rect x="81" y="92" width="4" height="4" fill="#ffd970" opacity="0.32" />
-        <rect x="75" y="93" width="2" height="2" fill="#fff8d4" />
-        <rect x="82" y="93" width="2" height="2" fill="#fff8d4" />
-      </g>
-    `
-    : '';
-
-  const spotlightBeamSvg = spotlightOn
-    ? `
-      <g class="spotlight-beam">
-        <rect x="108" y="68" width="104" height="46" fill="#dff8f2" opacity="0.14" />
-        <rect x="114" y="74" width="92" height="32" fill="#fff5cc" opacity="0.14" />
-      </g>
-    `
-    : '';
-
-  const radioClasses = ['radio-unit'];
-  if (car.radioStatic) radioClasses.push('is-static');
-  if (highlightZone === 'radio') radioClasses.push('is-highlighted');
-
-  const zoneHighlightSvg =
-    highlightZone === 'forest'
-      ? `<rect x="68" y="84" width="24" height="20" class="hint-ring" />`
-      : highlightZone === 'windshield'
-        ? `<rect x="110" y="${windshieldY - 2}" width="100" height="${windshieldH + 4}" class="hint-ring" />`
-        : highlightZone === 'scene'
-          ? `<rect x="92" y="102" width="136" height="28" class="hint-ring" />`
-          : '';
-
-  const glitchOverlaySvg =
-    car.radioStatic || (criticalTension && car.anomalyId)
+  // Eerie non-jumpscare hallucination: tall dark figure standing right in front of CAM-04 lens staring straight at you!
+  const watcherSvg =
+    hallucination?.kind === 'cam4_watcher'
       ? `
-        <g class="cam-glitch-bars" opacity="0.58">
-          <rect x="0" y="34" width="320" height="2" fill="#ff5252" />
-          <rect x="0" y="96" width="320" height="1" fill="#8df5e4" />
-          <rect x="0" y="132" width="320" height="2" fill="#ff5252" opacity="0.7" />
+        <g class="hallucination-layer">
+          <rect x="116" y="72" width="88" height="108" fill="#06090b" opacity="0.96" />
+          <rect x="132" y="34" width="56" height="48" fill="#090e11" />
+          <rect x="136" y="30" width="48" height="8" fill="#090e11" />
+          <!-- Unblinking pale eyes staring directly into the CCTV lens -->
+          <rect x="142" y="52" width="12" height="5" fill="#e8f3ec" />
+          <rect x="166" y="52" width="12" height="5" fill="#e8f3ec" />
+          <rect x="147" y="53" width="3" height="3" fill="#070a0c" />
+          <rect x="171" y="53" width="3" height="3" fill="#070a0c" />
+          <!-- Faint static interference bar -->
+          <rect x="0" y="64" width="320" height="2" fill="#8df5e4" opacity="0.45" />
+          <rect x="0" y="128" width="320" height="1" fill="#ff5c5c" opacity="0.5" />
         </g>
       `
       : '';
+
+  const queueText =
+    mode === 'endless'
+      ? 'ОЧЕРЕДЬ НА ШОССЕ: БЕСКОНЕЧНЫЙ ПОТОК'
+      : remainingQueueCount === 0
+        ? 'ОЧЕРЕДЬ НА ШОССЕ: ПОСЛЕДНЯЯ МАШИНА У ШЛАГБАУМА'
+        : `ОЧЕРЕДЬ НА ШОССЕ: ЕЩЁ ${remainingQueueCount} АВТО`;
 
   return `
     <svg
@@ -580,26 +682,172 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
       preserveAspectRatio="xMidYMax meet"
       shape-rendering="crispEdges"
       role="img"
-      aria-label="Камера CAM-01 Въезд КПП-9: автомобиль ${car.vehicle.typeLabel} ${car.vehicle.colorLabel}, номер ${car.plate}"
+      aria-label="Камера CAM-04 Очередь: ${queueText}"
     >
-      <defs>
-        <pattern id="pxBarrier" width="12" height="6" patternUnits="userSpaceOnUse">
-          <rect width="6" height="6" fill="#ebe3d0" />
-          <rect x="6" width="6" height="6" fill="#c43232" />
-        </pattern>
-        <pattern id="pxHazard" width="8" height="8" patternUnits="userSpaceOnUse">
-          <rect width="4" height="8" fill="#d4972a" />
-          <rect x="4" width="4" height="8" fill="#1d1b17" />
-        </pattern>
-      </defs>
+      <!-- Highway night mist overlay -->
+      <rect x="0" y="0" width="320" height="180" fill="#0b1a20" opacity="0.34" />
+      <!-- Waiting car line receding down the road -->
+      ${queueCars.join('')}
+      <!-- Distant queue signpost -->
+      <rect x="44" y="108" width="3" height="38" fill="#232c30" />
+      <rect x="34" y="102" width="24" height="10" fill="#182226" stroke="#53666e" stroke-width="1" />
+      <text x="46" y="109" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="4.8" font-weight="800" fill="#ffd27a">КПП-9</text>
+      <!-- Watching figure hallucination (non-jumpscare) -->
+      ${watcherSvg}
+      <!-- Bottom queue status bar -->
+      <rect x="10" y="156" width="212" height="14" fill="#101c20" opacity="0.92" />
+      <rect x="10" y="156" width="212" height="1" fill="#5aa19a" />
+      <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#c6f0e8">${queueText}</text>
+    </svg>
+  `;
+}
 
-      ${forestEyesSvg}
+export function renderCheckpointScene(options: SceneRenderOptions): string {
+  const {
+    car,
+    camera,
+    mode,
+    shiftPhase,
+    remainingQueueCount,
+    spotlightOn,
+    feedback,
+    highlightZone,
+    forestClose = false,
+    criticalTension = false,
+    hallucination = null
+  } = options;
 
+  if (camera === 'cam2') {
+    return renderCam2Forest(car, highlightZone, forestClose, criticalTension, hallucination);
+  }
+  if (camera === 'cam3') {
+    return renderCam3CabinZoom(car, spotlightOn, highlightZone);
+  }
+  if (camera === 'cam4') {
+    return renderCam4Queue(remainingQueueCount, mode, hallucination);
+  }
+
+  const isBarrierOpen =
+    feedback?.actionAnimation === 'barrier_up' || shiftPhase === 'departing_allow';
+  const vehicleMotionClass =
+    shiftPhase === 'arriving'
+      ? 'is-arriving'
+      : isBarrierOpen
+        ? 'is-passing'
+        : shiftPhase === 'departing_deny'
+          ? 'is-reversing'
+          : '';
+
+  const boothShadowHallucination =
+    hallucination?.kind === 'cam1_booth_shadow'
+      ? `
+        <g class="hallucination-layer">
+          <!-- Dark watching silhouette inside the right abandoned guard hut window -->
+          <rect x="262" y="88" width="12" height="16" fill="#06090b" opacity="0.92" />
+          <rect x="265" y="92" width="2" height="2" fill="#e8f5ec" />
+          <rect x="270" y="92" width="2" height="2" fill="#e8f5ec" />
+        </g>
+      `
+      : '';
+
+  let vehicleBlock = '';
+  let wetReflectionsSvg = '';
+  let forestEyesSvg = '';
+  let spotlightBeamSvg = '';
+  let zoneHighlightSvg = '';
+  let glitchOverlaySvg = '';
+  const radioClasses = ['radio-unit'];
+  const isRadioStatic = Boolean(car?.radioStatic);
+
+  if (car) {
+    const windshieldY = car.vehicle.type === 'van' ? 72 : 77;
+    const windshieldH = car.vehicle.type === 'van' ? 27 : 23;
+
+    if (car.headlightsOn) {
+      wetReflectionsSvg = `
+        <g class="wet-reflections">
+          <polygon points="107,114 62,162 134,162" fill="#ffe194" opacity="0.14" />
+          <polygon points="213,114 186,162 258,162" fill="#ffe194" opacity="0.14" />
+          <rect x="92" y="146" width="28" height="4" fill="#ffd97a" opacity="0.22" />
+          <rect x="98" y="152" width="18" height="2" fill="#ffe8a8" opacity="0.26" />
+          <rect x="200" y="146" width="28" height="4" fill="#ffd97a" opacity="0.22" />
+          <rect x="204" y="152" width="18" height="2" fill="#ffe8a8" opacity="0.26" />
+        </g>
+      `;
+    }
+
+    const headlightsSvg = car.headlightsOn
+      ? `
+        <g class="headlights-on">
+          <rect x="97" y="103" width="24" height="12" fill="#ffcf6b" opacity="0.26" />
+          <rect x="199" y="103" width="24" height="12" fill="#ffcf6b" opacity="0.26" />
+          <rect x="100" y="105" width="18" height="8" fill="#fff7d1" />
+          <rect x="102" y="107" width="14" height="4" fill="#ffffff" />
+          <rect x="202" y="105" width="18" height="8" fill="#fff7d1" />
+          <rect x="204" y="107" width="14" height="4" fill="#ffffff" />
+          <rect x="96" y="106" width="4" height="6" fill="#eb9224" />
+          <rect x="220" y="106" width="4" height="6" fill="#eb9224" />
+        </g>
+      `
+      : `
+        <g class="headlights-off">
+          <rect x="100" y="105" width="18" height="8" fill="#172025" />
+          <rect x="101" y="106" width="16" height="1" fill="#2c3a42" />
+          <rect x="202" y="105" width="18" height="8" fill="#172025" />
+          <rect x="203" y="106" width="16" height="1" fill="#2c3a42" />
+          <rect x="96" y="106" width="4" height="6" fill="#4a2e10" />
+          <rect x="220" y="106" width="4" height="6" fill="#4a2e10" />
+        </g>
+      `;
+
+    if (car.forestEyes) {
+      forestEyesSvg = `
+        <g class="forest-eyes">
+          <rect x="74" y="92" width="4" height="4" fill="#ffd970" opacity="0.32" />
+          <rect x="81" y="92" width="4" height="4" fill="#ffd970" opacity="0.32" />
+          <rect x="75" y="93" width="2" height="2" fill="#fff8d4" />
+          <rect x="82" y="93" width="2" height="2" fill="#fff8d4" />
+        </g>
+      `;
+    }
+
+    if (spotlightOn) {
+      spotlightBeamSvg = `
+        <g class="spotlight-beam">
+          <rect x="108" y="68" width="104" height="46" fill="#dff8f2" opacity="0.14" />
+          <rect x="114" y="74" width="92" height="32" fill="#fff5cc" opacity="0.14" />
+        </g>
+      `;
+    }
+
+    if (car.radioStatic) radioClasses.push('is-static');
+    if (highlightZone === 'radio') radioClasses.push('is-highlighted');
+
+    zoneHighlightSvg =
+      highlightZone === 'forest'
+        ? `<rect x="68" y="84" width="24" height="20" class="hint-ring" />`
+        : highlightZone === 'windshield'
+          ? `<rect x="110" y="${windshieldY - 2}" width="100" height="${windshieldH + 4}" class="hint-ring" />`
+          : highlightZone === 'scene'
+            ? `<rect x="92" y="102" width="136" height="28" class="hint-ring" />`
+            : '';
+
+    if (car.radioStatic || (criticalTension && car.anomalyId) || hallucination?.kind === 'cam1_booth_shadow') {
+      glitchOverlaySvg = `
+        <g class="cam-glitch-bars" opacity="0.58">
+          <rect x="0" y="34" width="320" height="2" fill="#ff5252" />
+          <rect x="0" y="96" width="320" height="1" fill="#8df5e4" />
+          <rect x="0" y="132" width="320" height="2" fill="#ff5252" opacity="0.7" />
+        </g>
+      `;
+    }
+
+    vehicleBlock = `
       <rect x="92" y="135" width="136" height="8" fill="#040709" opacity="0.72" />
       <rect x="98" y="133" width="124" height="10" fill="#040709" opacity="0.52" />
       ${wetReflectionsSvg}
 
-      <g class="vehicle-group ${isBarrierOpen ? 'is-passing' : ''}">
+      <g class="vehicle-group ${vehicleMotionClass}">
         ${renderPixelVehicle(car)}
 
         <rect
@@ -639,9 +887,39 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
           >${car.plate}</text>
         </g>
       </g>
+    `;
+  }
 
+  return `
+    <svg
+      class="scene-svg"
+      viewBox="0 0 320 180"
+      preserveAspectRatio="xMidYMax meet"
+      shape-rendering="crispEdges"
+      role="img"
+      aria-label="${
+        car
+          ? `Камера CAM-01 Въезд КПП-9: автомобиль ${car.vehicle.typeLabel} ${car.vehicle.colorLabel}, номер ${car.plate}`
+          : 'Камера CAM-01 Въезд КПП-9: дорога перед шлагбаумом пуста'
+      }"
+    >
+      <defs>
+        <pattern id="pxBarrier" width="12" height="6" patternUnits="userSpaceOnUse">
+          <rect width="6" height="6" fill="#ebe3d0" />
+          <rect x="6" width="6" height="6" fill="#c43232" />
+        </pattern>
+        <pattern id="pxHazard" width="8" height="8" patternUnits="userSpaceOnUse">
+          <rect width="4" height="8" fill="#d4972a" />
+          <rect x="4" width="4" height="8" fill="#1d1b17" />
+        </pattern>
+      </defs>
+
+      ${forestEyesSvg}
+      ${boothShadowHallucination}
+      ${vehicleBlock}
       ${spotlightBeamSvg}
 
+      <!-- Foreground Pixel Barrier -->
       <g class="barrier-system ${isBarrierOpen ? 'is-open' : ''}">
         <rect x="256" y="139" width="5" height="20" fill="#252e33" />
         <rect x="255" y="138" width="7" height="2" fill="#5b6d75" />
@@ -693,7 +971,7 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
           y="9"
           width="5"
           height="5"
-          fill="${car.radioStatic ? '#ff3838' : '#3ee07a'}"
+          fill="${isRadioStatic ? '#ff3838' : '#3ee07a'}"
         />
         <text
           x="43"
@@ -702,10 +980,10 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
           font-family="'JetBrains Mono', monospace"
           font-size="4.4"
           font-weight="800"
-          fill="${car.radioStatic ? '#ff9a9a' : '#a8bdad'}"
-        >${car.radioStatic ? 'ПОМЕХИ' : 'РАЦИЯ'}</text>
+          fill="${isRadioStatic ? '#ff9a9a' : '#a8bdad'}"
+        >${isRadioStatic ? 'ПОМЕХИ' : 'РАЦИЯ'}</text>
         ${
-          car.radioStatic
+          isRadioStatic
             ? `<rect class="radio-wave" x="-5" y="8" width="2" height="10" fill="#ff4747" />
                <rect class="radio-wave" x="-9" y="5" width="2" height="16" fill="#ff4747" />`
             : ''

@@ -3,21 +3,26 @@ import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
 import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
 import { NIGHTS } from '../engine/NightGenerator';
 import type { GameSnapshot } from '../engine/GameState';
-import type { CameraId, DifficultyMode } from '../engine/types';
+import type { CameraId, DifficultyMode, UpgradeId, WorkspaceView } from '../engine/types';
 import { renderDossierMarkup } from './DossierModal';
 import { renderJournalMarkup } from './JournalModal';
 import { attachLightDismissFallback, renderPassDocumentMarkup } from './PassModal';
 import { renderCheckpointScene } from './SceneRenderer';
+import { renderShopMarkup } from './ShopModal';
 
 export interface GameViewCallbacks {
   onStartNight(nightNumber: number): void;
   onStartEndless(): void;
   onConfirmBriefing(): void;
+  onCallNextCar(): void;
+  onSetWorkspaceView(view: WorkspaceView): void;
   onSwitchCamera(camera: CameraId): void;
   onToggleSpotlight(): void;
   onTogglePass(open: boolean): void;
   onToggleJournal(open: boolean): void;
   onToggleDossier(open: boolean): void;
+  onToggleShop(open: boolean): void;
+  onBuyUpgrade(id: UpgradeId): void;
   onSetDifficulty(difficulty: DifficultyMode): void;
   onDecision(decision: 'allow' | 'deny'): void;
   onAdvanceFeedback(): void;
@@ -33,13 +38,15 @@ export interface GameViewCallbacks {
 const CAMERA_TITLES: Record<CameraId, string> = {
   cam1: 'CAM-01 · ВЪЕЗД КПП-9 [REC]',
   cam2: 'CAM-02 · ОБОЧИНА / ЛЕС [REC]',
-  cam3: 'CAM-03 · ЗУМ САЛОНА [REC]'
+  cam3: 'CAM-03 · ЗУМ САЛОНА [REC]',
+  cam4: 'CAM-04 · ОЧЕРЕДЬ ШОССЕ [REC]'
 };
 
 const CAMERA_OSD_LABELS: Record<CameraId, string> = {
   cam1: 'REC · CAM-01',
   cam2: 'REC · CAM-02',
-  cam3: 'REC · CAM-03'
+  cam3: 'REC · CAM-03',
+  cam4: 'REC · CAM-04'
 };
 
 export class GameView {
@@ -49,6 +56,7 @@ export class GameView {
   private journalDialog!: HTMLDialogElement;
   private pauseDialog!: HTMLDialogElement;
   private dossierDialog!: HTMLDialogElement;
+  private shopDialog!: HTMLDialogElement;
   private lastScreen: string | null = null;
   private lastSceneKey: string | null = null;
   private currentSnapshot: GameSnapshot | null = null;
@@ -71,6 +79,7 @@ export class GameView {
               <span class="hud-pill hud-night" id="hud-night">НОЧЬ 1/5</span>
               <span class="hud-pill hud-date" id="hud-date">14.11</span>
               <span class="hud-pill hud-car" id="hud-car">МАШИНА 1/5</span>
+              <span class="hud-pill hud-credits" id="hud-credits">0 ₽</span>
               <span class="hud-pill hud-paranoia" id="hud-paranoia" hidden>ПАРАНОЙЯ</span>
             </div>
 
@@ -79,20 +88,27 @@ export class GameView {
             <div class="hud-actions">
               <button
                 type="button"
+                class="hud-btn hud-btn-desk"
+                id="btn-desk"
+                aria-label="Отойти от монитора к столу будки"
+              >К столу</button>
+              <button
+                type="button"
                 class="hud-btn"
                 id="btn-mute"
                 aria-label="Переключить звук"
-              >Звук: ВКЛ</button>
+              >Звук</button>
               <button
                 type="button"
                 class="hud-btn"
                 id="btn-pause"
                 aria-label="Пауза и правила"
-              >Пауза / Правила</button>
+              >Пауза</button>
             </div>
           </header>
 
-          <main class="booth-grid">
+          <!-- Monitor Mode: 3-Column Surveillance OS -->
+          <main class="booth-grid" id="monitor-workspace">
             <!-- Left Window: РЕГЛАМЕНТ.TXT -->
             <aside class="os-window rules-tablet" aria-label="Правила ночи">
               <div class="os-titlebar os-titlebar-amber">
@@ -108,7 +124,7 @@ export class GameView {
               </div>
             </aside>
 
-            <!-- Center Window: Multi-Camera Feed + Bottom Task Dock -->
+            <!-- Center Window: 4-Camera Feed + Bottom Task Dock -->
             <section class="window-column" aria-label="Окно камер наблюдения КПП">
               <div class="os-window cam-window-frame">
                 <div class="os-titlebar">
@@ -121,7 +137,7 @@ export class GameView {
                       data-cam="cam1"
                       role="tab"
                       aria-selected="true"
-                    >CAM-1 Въезд</button>
+                    >CAM-1</button>
                     <button
                       type="button"
                       class="cam-tab"
@@ -138,6 +154,14 @@ export class GameView {
                       role="tab"
                       aria-selected="false"
                     >CAM-3 Салон</button>
+                    <button
+                      type="button"
+                      class="cam-tab"
+                      id="btn-cam4"
+                      data-cam="cam4"
+                      role="tab"
+                      aria-selected="false"
+                    >CAM-4 Очередь</button>
                   </div>
                 </div>
                 <div
@@ -163,6 +187,7 @@ export class GameView {
                   <div class="shutter-overlay" id="shutter-overlay" aria-hidden="true">
                     <div class="shutter-badge">ШЛЮЗ ЗАКРЫТ</div>
                   </div>
+                  <div class="shift-start-overlay" id="shift-start-overlay" hidden></div>
                   <div class="radio-toast" id="radio-toast" hidden></div>
                   <div class="feedback-overlay" id="feedback-overlay" hidden></div>
                 </div>
@@ -176,7 +201,7 @@ export class GameView {
                   aria-label="Открыть пропуск"
                 >
                   <span class="pass-preview-badge">ПРОПУСК.DOC</span>
-                  <span class="pass-preview-plate" id="pass-preview-plate">А 000 АА</span>
+                  <span class="pass-preview-plate" id="pass-preview-plate">— — —</span>
                   <span class="pass-preview-hint">[ОТКРЫТЬ]</span>
                 </button>
 
@@ -234,6 +259,15 @@ export class GameView {
               </div>
             </aside>
           </main>
+
+          <!-- Guard Booth Desk View (stepped away from CRT monitor) -->
+          <section
+            class="desk-workspace"
+            id="desk-workspace"
+            style="--menu-bg: url('${menuBgUrl}')"
+            aria-label="Рабочий стол будки КПП-9"
+            hidden
+          ></section>
         </div>
 
         <!-- Full-screen Retro Desk Overlay (Menu / Briefing / Night Complete / Game Over / Victory) -->
@@ -249,6 +283,7 @@ export class GameView {
         <dialog id="journal-dialog" class="kpp-dialog" closedby="any" aria-labelledby="journal-dialog-title"></dialog>
         <dialog id="pause-dialog" class="kpp-dialog" closedby="any" aria-labelledby="pause-dialog-title"></dialog>
         <dialog id="dossier-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="dossier-dialog-title"></dialog>
+        <dialog id="shop-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="shop-dialog-title"></dialog>
       </div>
     `;
 
@@ -256,16 +291,23 @@ export class GameView {
     this.journalDialog = this.root.querySelector('#journal-dialog') as HTMLDialogElement;
     this.pauseDialog = this.root.querySelector('#pause-dialog') as HTMLDialogElement;
     this.dossierDialog = this.root.querySelector('#dossier-dialog') as HTMLDialogElement;
+    this.shopDialog = this.root.querySelector('#shop-dialog') as HTMLDialogElement;
 
     attachLightDismissFallback(this.passDialog);
     attachLightDismissFallback(this.journalDialog);
     attachLightDismissFallback(this.pauseDialog);
     attachLightDismissFallback(this.dossierDialog);
+    attachLightDismissFallback(this.shopDialog);
 
     this.bindEvents();
   }
 
   private bindEvents(): void {
+    this.root.querySelector('#btn-desk')?.addEventListener('click', () => {
+      const nextView =
+        this.currentSnapshot?.workspaceView === 'desk' ? 'monitor' : 'desk';
+      this.callbacks.onSetWorkspaceView(nextView);
+    });
     this.root.querySelector('#btn-mute')?.addEventListener('click', () => {
       this.callbacks.onToggleMute();
     });
@@ -297,6 +339,32 @@ export class GameView {
     });
     this.root.querySelector('#btn-hint')?.addEventListener('click', () => {
       this.callbacks.onRequestHint();
+    });
+
+    this.root.querySelector('#shift-start-overlay')?.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const action = target?.closest<HTMLElement>('[data-action]')?.dataset.action;
+      if (action === 'call-next-car') {
+        this.callbacks.onCallNextCar();
+      } else if (action === 'switch-cam4') {
+        this.callbacks.onSwitchCamera('cam4');
+      } else if (action === 'go-desk') {
+        this.callbacks.onSetWorkspaceView('desk');
+      }
+    });
+
+    this.root.querySelector('#desk-workspace')?.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const action = target?.closest<HTMLElement>('[data-action]')?.dataset.action;
+      if (action === 'return-monitor') {
+        this.callbacks.onSetWorkspaceView('monitor');
+      } else if (action === 'call-next-car') {
+        this.callbacks.onCallNextCar();
+      } else if (action === 'open-dossier') {
+        this.callbacks.onToggleDossier(true);
+      } else if (action === 'open-shop') {
+        this.callbacks.onToggleShop(true);
+      }
     });
 
     this.passDialog.addEventListener('click', (event) => {
@@ -335,11 +403,31 @@ export class GameView {
       }
     });
 
+    this.shopDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'close-shop') {
+        this.callbacks.onToggleShop(false);
+      } else if (btn.dataset.action === 'buy-upgrade') {
+        const upgradeId = btn.dataset.upgrade as UpgradeId | undefined;
+        if (upgradeId) this.callbacks.onBuyUpgrade(upgradeId);
+      }
+    });
+    this.shopDialog.addEventListener('close', () => {
+      if (this.currentSnapshot?.shopOpen) {
+        this.callbacks.onToggleShop(false);
+      }
+    });
+
     this.pauseDialog.addEventListener('click', (event) => {
       const target = event.target as HTMLElement | null;
       const action = target?.closest<HTMLElement>('[data-action]')?.dataset.action;
       if (action === 'resume-pause') {
         this.callbacks.onPauseToggle(false);
+      } else if (action === 'open-dossier') {
+        this.callbacks.onPauseToggle(false);
+        this.callbacks.onToggleDossier(true);
       } else if (action === 'restart-night') {
         this.callbacks.onPauseToggle(false);
         this.callbacks.onRestartNight();
@@ -372,6 +460,8 @@ export class GameView {
         this.callbacks.onStartEndless();
       } else if (action === 'open-dossier') {
         this.callbacks.onToggleDossier(true);
+      } else if (action === 'open-shop') {
+        this.callbacks.onToggleShop(true);
       } else if (action === 'set-difficulty') {
         const diff = btn.dataset.difficulty === 'paranoia' ? 'paranoia' : 'standard';
         this.callbacks.onSetDifficulty(diff);
@@ -393,7 +483,6 @@ export class GameView {
     const el = this.root.querySelector('#lightning-flash');
     if (!el) return;
     el.classList.remove('is-flashing');
-    // Force reflow so rapid consecutive flashes replay cleanly
     void (el as HTMLElement).offsetWidth;
     el.classList.add('is-flashing');
     if (this.lightningTimer !== null) {
@@ -437,9 +526,13 @@ export class GameView {
     const hudNight = this.root.querySelector('#hud-night')!;
     const hudDate = this.root.querySelector('#hud-date')!;
     const hudCar = this.root.querySelector('#hud-car')!;
+    const hudCredits = this.root.querySelector('#hud-credits')!;
     const hudParanoia = this.root.querySelector('#hud-paranoia') as HTMLElement;
     const hudLives = this.root.querySelector('#hud-lives')!;
+    const btnDesk = this.root.querySelector('#btn-desk') as HTMLButtonElement;
     const btnMute = this.root.querySelector('#btn-mute') as HTMLButtonElement;
+    const monitorEl = this.root.querySelector('#monitor-workspace') as HTMLElement;
+    const deskEl = this.root.querySelector('#desk-workspace') as HTMLElement;
     const rulesTitle = this.root.querySelector('#rules-title')!;
     const rulesList = this.root.querySelector('#rules-list')!;
     const camWindowTitle = this.root.querySelector('#cam-window-title')!;
@@ -450,6 +543,7 @@ export class GameView {
     const camOsdLeft = this.root.querySelector('#cam-osd-left') as HTMLElement;
     const camOsdRight = this.root.querySelector('#cam-osd-right') as HTMLElement;
     const shutterEl = this.root.querySelector('#shutter-overlay') as HTMLElement;
+    const shiftStartEl = this.root.querySelector('#shift-start-overlay') as HTMLElement;
     const radioToast = this.root.querySelector('#radio-toast') as HTMLElement;
     const feedbackEl = this.root.querySelector('#feedback-overlay') as HTMLElement;
     const passBtn = this.root.querySelector('#btn-pass') as HTMLButtonElement;
@@ -468,9 +562,13 @@ export class GameView {
       hudCar.textContent = `СЕРИЯ: ${snapshot.endlessStreak}`;
     } else {
       hudNight.textContent = `НОЧЬ ${snapshot.nightNumber}/5`;
-      hudCar.textContent = `МАШИНА ${Math.min(snapshot.currentCarIndex + 1, snapshot.cars.length)}/${snapshot.cars.length}`;
+      hudCar.textContent =
+        snapshot.shiftPhase === 'idle_empty'
+          ? `ОЧЕРЕДЬ: ${snapshot.cars.length}`
+          : `АВТО ${Math.min(snapshot.currentCarIndex + 1, snapshot.cars.length)}/${snapshot.cars.length}`;
     }
     hudDate.textContent = snapshot.nightConfig.shiftDate;
+    hudCredits.textContent = `${snapshot.save.credits} ₽`;
     hudParanoia.hidden = snapshot.difficulty !== 'paranoia';
 
     hudLives.innerHTML = Array.from({ length: snapshot.maxLives }, (_, i) => {
@@ -479,8 +577,60 @@ export class GameView {
     }).join('');
     hudLives.setAttribute('aria-label', `Жизни: ${snapshot.lives} из ${snapshot.maxLives}`);
 
+    const onDesk = snapshot.workspaceView === 'desk';
+    btnDesk.textContent = onDesk ? 'К монитору' : 'К столу';
+    btnDesk.classList.toggle('is-active-desk', onDesk);
+    btnDesk.disabled = snapshot.screen === 'feedback';
+
     btnMute.textContent = snapshot.save.muted ? 'Звук: ВЫКЛ' : 'Звук: ВКЛ';
     btnMute.classList.toggle('is-muted', snapshot.save.muted);
+
+    monitorEl.toggleAttribute('hidden', onDesk);
+    deskEl.toggleAttribute('hidden', !onDesk);
+
+    if (onDesk) {
+      deskEl.innerHTML = `
+        <div class="os-window desk-panel">
+          <div class="os-titlebar os-titlebar-amber">
+            <span class="os-title-text">БУДКА КПП-9 · РАБОЧИЙ СТОЛ ДЕЖУРНОГО</span>
+            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
+          </div>
+          <div class="desk-body">
+            <p class="desk-lead">
+              Ты отошёл от CRT-монитора «ОКО-КПП». За стеклом шумит дождь.
+              ${
+                snapshot.shiftPhase === 'idle_empty'
+                  ? `В очереди на въезд стоит ${snapshot.mode === 'endless' ? 'поток машин' : `${snapshot.remainingQueueCount} авто`}.`
+                  : 'Проверка у шлагбаума поставлена на удержание, пока ты за столом.'
+              }
+            </p>
+            <div class="desk-stations">
+              <button type="button" class="btn-primary desk-station-btn" data-action="return-monitor">
+                <span class="desk-st-title">Вернуться к монитору</span>
+                <span class="desk-st-sub">Камеры CAM-1..4 и пульт</span>
+              </button>
+              ${
+                snapshot.shiftPhase === 'idle_empty'
+                  ? `<button type="button" class="btn-primary desk-station-btn desk-call-btn" data-action="call-next-car">
+                      <span class="desk-st-title">Открыть приём смены</span>
+                      <span class="desk-st-sub">Вызвать первую машину к шлагбауму</span>
+                    </button>`
+                  : ''
+              }
+              <button type="button" class="btn-secondary desk-station-btn" data-action="open-dossier">
+                <span class="desk-st-title">Альманах аномалий</span>
+                <span class="desk-st-sub">Открыто записей: ${snapshot.save.discoveredAnomalies.length}/12</span>
+              </button>
+              <button type="button" class="btn-secondary desk-station-btn" data-action="open-shop">
+                <span class="desk-st-title">Снабжение поста</span>
+                <span class="desk-st-sub">Баланс: ${snapshot.save.credits} ₽ · Улучшения: ${snapshot.save.upgrades.length}/4</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     rulesTitle.textContent =
       snapshot.mode === 'endless' ? 'Бесконечная смена' : `Ночь ${snapshot.nightNumber}`;
@@ -494,47 +644,63 @@ export class GameView {
     kppWindow.classList.toggle('is-dread', snapshot.dreadActive);
     camOsdLeft.textContent = CAMERA_OSD_LABELS[snapshot.activeCamera];
 
-    // Smooth patience/tension progress bar (updates without touching SVG DOM)
     tensionTrack.hidden = !snapshot.patienceActive;
     tensionFill.style.width = `${Math.round(snapshot.patienceRatio * 100)}%`;
     tensionFill.dataset.level = snapshot.tensionLevel;
 
-    const disableActions = snapshot.screen !== 'playing' || snapshot.paused;
+    const inInspect = snapshot.screen === 'playing' && snapshot.shiftPhase === 'inspecting';
+    const disableCams = snapshot.screen !== 'playing' || snapshot.paused;
+    const disableActions = !inInspect || snapshot.paused;
+
     this.root.querySelectorAll<HTMLButtonElement>('.cam-tab').forEach((tab) => {
       const isCurrent = tab.dataset.cam === snapshot.activeCamera;
       tab.classList.toggle('is-active', isCurrent);
       tab.setAttribute('aria-selected', String(isCurrent));
-      tab.disabled = disableActions;
+      tab.disabled = disableCams;
     });
 
-    if (snapshot.currentCar) {
-      const forestClose =
-        snapshot.forestInspectCount >= 2 || snapshot.tensionLevel !== 'calm';
-      const criticalTension = snapshot.tensionLevel === 'critical';
-      const sceneKey = [
-        snapshot.currentCar.id,
-        snapshot.activeCamera,
-        snapshot.spotlightOn ? '1' : '0',
-        snapshot.feedback?.actionAnimation ?? '',
-        snapshot.activeHint?.zone ?? '',
-        forestClose ? '1' : '0',
-        criticalTension ? '1' : '0'
-      ].join('|');
+    const forestClose =
+      snapshot.forestInspectCount >= 2 || snapshot.tensionLevel !== 'calm';
+    const criticalTension = snapshot.tensionLevel === 'critical';
+    const hallKey = snapshot.activeHallucination
+      ? `${snapshot.activeHallucination.kind}:${snapshot.activeHallucination.camera}`
+      : '';
+    const sceneKey = [
+      snapshot.currentCar?.id ?? 'empty',
+      snapshot.activeCamera,
+      snapshot.shiftPhase,
+      snapshot.remainingQueueCount,
+      snapshot.spotlightOn ? '1' : '0',
+      snapshot.feedback?.actionAnimation ?? '',
+      snapshot.activeHint?.zone ?? '',
+      forestClose ? '1' : '0',
+      criticalTension ? '1' : '0',
+      hallKey
+    ].join('|');
 
-      if (sceneKey !== this.lastSceneKey) {
-        this.lastSceneKey = sceneKey;
-        sceneHost.innerHTML = renderCheckpointScene({
-          car: snapshot.currentCar,
-          camera: snapshot.activeCamera,
-          spotlightOn: snapshot.spotlightOn,
-          feedback: snapshot.feedback,
-          highlightZone: snapshot.activeHint?.zone ?? null,
-          forestClose,
-          criticalTension
-        });
-      }
-      passPlate.textContent = snapshot.currentCar.pass.plate;
+    if (sceneKey !== this.lastSceneKey) {
+      this.lastSceneKey = sceneKey;
+      sceneHost.innerHTML = renderCheckpointScene({
+        car: snapshot.currentCar,
+        camera: snapshot.activeCamera,
+        mode: snapshot.mode,
+        shiftPhase: snapshot.shiftPhase,
+        remainingQueueCount: snapshot.remainingQueueCount,
+        spotlightOn: snapshot.spotlightOn,
+        feedback: snapshot.feedback,
+        highlightZone: snapshot.activeHint?.zone ?? null,
+        forestClose,
+        criticalTension,
+        hallucination: snapshot.activeHallucination
+      });
     }
+
+    passPlate.textContent =
+      snapshot.shiftPhase === 'inspecting' && snapshot.currentCar
+        ? snapshot.currentCar.pass.plate
+        : snapshot.shiftPhase === 'arriving'
+          ? 'ПОДЪЕЗД...'
+          : 'ОЖИДАНИЕ';
 
     camOsdRight.textContent = `${snapshot.nightConfig.shiftDate} · ${
       snapshot.spotlightOverheated
@@ -551,8 +717,53 @@ export class GameView {
       snapshot.screen === 'feedback' && snapshot.feedback?.actionAnimation === 'gate_close'
     );
 
+    // Start-of-shift empty road overlay (like Papers, Please before calling the first visitor!)
+    if (snapshot.screen === 'playing' && snapshot.shiftPhase === 'idle_empty' && snapshot.activeCamera === 'cam1') {
+      shiftStartEl.hidden = false;
+      shiftStartEl.innerHTML = `
+        <div class="os-window shift-start-card">
+          <div class="os-titlebar os-titlebar-amber">
+            <span class="os-title-text">ПОСТ КПП-9 · СМЕНА ОТКРЫТА</span>
+          </div>
+          <div class="shift-start-body">
+            <p class="shift-start-meta">
+              Дорога перед шлагбаумом пуста. В очереди: <strong>${
+                snapshot.mode === 'endless' ? '∞' : `${snapshot.remainingQueueCount} авто`
+              }</strong>.
+            </p>
+            <div class="shift-start-actions">
+              <button type="button" class="btn-primary" data-action="call-next-car">
+                Вызвать первую машину
+              </button>
+              <button type="button" class="btn-secondary" data-action="switch-cam4">
+                Глянуть CAM-4 Очередь
+              </button>
+              <button type="button" class="btn-ghost" data-action="go-desk">
+                За стол / Снабжение
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      shiftStartEl.hidden = true;
+    }
+
+    // Top banner inside camera: Hallucination whisper > Arriving > Radio Hint > Driver Intercom
     if (snapshot.screen === 'playing') {
-      if (snapshot.activeHint) {
+      if (snapshot.activeHallucination && snapshot.activeHallucination.camera === snapshot.activeCamera) {
+        radioToast.hidden = false;
+        radioToast.className = 'radio-toast is-hallucination';
+        radioToast.innerHTML = `<span class="radio-tag is-urgent-tag">СБОЙ</span><span>${snapshot.activeHallucination.caption}</span>`;
+      } else if (snapshot.shiftPhase === 'arriving') {
+        radioToast.hidden = false;
+        radioToast.className = 'radio-toast is-intercom';
+        radioToast.innerHTML = `<span class="radio-tag is-intercom-tag">КПП-9</span><span>К шлагбауму подъезжает автомобиль...</span>`;
+      } else if (snapshot.shiftPhase === 'idle_empty') {
+        radioToast.hidden = false;
+        radioToast.className = 'radio-toast is-intercom';
+        radioToast.innerHTML = `<span class="radio-tag is-intercom-tag">ПОСТ</span><span>Нажмите «Вызвать первую машину» на CAM-1, чтобы начать приём.</span>`;
+      } else if (snapshot.activeHint) {
         radioToast.hidden = false;
         radioToast.className = 'radio-toast is-radio';
         radioToast.innerHTML = `<span class="radio-tag">РАЦИЯ</span><span>${snapshot.activeHint.text}</span>`;
@@ -588,7 +799,7 @@ export class GameView {
             <p class="feedback-headline">${snapshot.feedback.headline}</p>
             <p class="feedback-reason">${snapshot.feedback.reason}</p>
             <button type="button" class="btn-primary feedback-next-btn">
-              ${snapshot.lives <= 0 ? 'К итогам ошибки' : 'Далее'}
+              ${snapshot.lives <= 0 ? 'К итогам ошибки' : 'Следующая машина'}
             </button>
           </div>
         </div>
@@ -604,7 +815,7 @@ export class GameView {
     denyBtn.disabled = disableActions;
     hintBtn.disabled = disableActions;
     passBtn.disabled = disableActions;
-    journalBtn.disabled = disableActions;
+    journalBtn.disabled = disableCams;
 
     spotlightBtn.setAttribute('aria-pressed', String(snapshot.spotlightOn));
     spotlightBtn.classList.toggle('is-active', snapshot.spotlightOn);
@@ -624,9 +835,9 @@ export class GameView {
     heatFill.classList.toggle('is-hot', snapshot.spotlightHeat >= 72 || snapshot.spotlightOverheated);
 
     const zone = snapshot.activeHint?.zone ?? null;
-    passBtn.classList.toggle('is-hint-pulse', zone === 'pass');
-    journalBtn.classList.toggle('is-hint-pulse', zone === 'journal');
-    spotlightBtn.classList.toggle('is-hint-pulse', zone === 'spotlight');
+    passBtn.classList.toggle('is-hint-pulse', zone === 'pass' && inInspect);
+    journalBtn.classList.toggle('is-hint-pulse', zone === 'journal' && inInspect);
+    spotlightBtn.classList.toggle('is-hint-pulse', zone === 'spotlight' && inInspect);
   }
 
   private renderOverlay(snapshot: GameSnapshot, overlay: HTMLElement): void {
@@ -649,14 +860,14 @@ export class GameView {
           </div>
           <div class="overlay-body">
             <div class="menu-badge ${isParanoia ? 'is-danger' : ''}">
-              ${isParanoia ? 'РЕЖИМ ПАРАНОЙЯ · ЖЁСТКИЙ ПРОТОКОЛ' : 'СЕКТОР 9 · НЕ ВСТУПАЙТЕ В КОНТАКТ'}
+              ${isParanoia ? 'РЕЖИМ ПАРАНОЙЯ · +75 ₽ ЗА АВТО' : `СЕКТОР 9 · БАЛАНС: ${snapshot.save.credits} ₽`}
             </div>
             <h1 class="menu-title">Ночная смена: КПП-9</h1>
             <p class="menu-lead">
-              Следи по 3 камерам КПП, экономь нагрев ИК-прожектора и отсекай аномалии под давлением.
+              4 камеры наблюдения, разные водители, премии за смены, улучшения будки и 12 видов аномалий.
             </p>
 
-            <div class="difficulty-row" role="group" aria-label="Сложность смены">
+            <div class="difficulty-row" role="group" aria-label="Сложность, Альманах и Снабжение">
               <button
                 type="button"
                 class="diff-btn ${!isParanoia ? 'is-selected' : ''}"
@@ -670,12 +881,17 @@ export class GameView {
                 data-action="set-difficulty"
                 data-difficulty="paranoia"
                 aria-pressed="${isParanoia}"
-              >Паранойя (4-я концовка)</button>
+              >Паранойя</button>
               <button
                 type="button"
                 class="diff-btn diff-dossier"
                 data-action="open-dossier"
-              >Досье: ${snapshot.save.discoveredAnomalies.length}/12</button>
+              >Альманах: ${snapshot.save.discoveredAnomalies.length}/12</button>
+              <button
+                type="button"
+                class="diff-btn diff-shop"
+                data-action="open-shop"
+              >Снабжение (${snapshot.save.credits} ₽)</button>
             </div>
 
             <div class="menu-primary-row">
@@ -717,8 +933,8 @@ export class GameView {
 
             ${
               overallAccuracy !== null
-                ? `<p class="menu-stats">Проверено: <strong>${snapshot.save.totalChecked}</strong> · Точность: <strong>${overallAccuracy}%</strong> · Концовки: <strong>${snapshot.save.unlockedEndings.length}/4</strong></p>`
-                : `<p class="menu-stats">5 ночей · 3 камеры · 12 аномалий · 4 концовки</p>`
+                ? `<p class="menu-stats">Проверено: <strong>${snapshot.save.totalChecked}</strong> · Точность: <strong>${overallAccuracy}%</strong> · Улучшения: <strong>${snapshot.save.upgrades.length}/4</strong> · Концовки: <strong>${snapshot.save.unlockedEndings.length}/4</strong></p>`
+                : `<p class="menu-stats">5 ночей · 4 камеры · 12 аномалий · 4 улучшения · 4 концовки</p>`
             }
           </div>
         </div>
@@ -742,7 +958,7 @@ export class GameView {
             </div>
             <div class="overlay-actions">
               <button type="button" class="btn-primary btn-large" data-action="confirm-briefing">
-                Заступить на смену
+                Войти в будку КПП-9
               </button>
               <button type="button" class="btn-ghost" data-action="go-menu">
                 В главное меню
@@ -793,6 +1009,8 @@ export class GameView {
         snapshot.nightStats.checked > 0
           ? Math.round((snapshot.nightStats.correct / snapshot.nightStats.checked) * 100)
           : 100;
+      const shiftTotalEarned =
+        Math.max(0, snapshot.nightStats.earnedCredits) + snapshot.nightStats.perfectBonus;
       overlay.innerHTML = `
         <div class="os-window overlay-card complete-card">
           <div class="os-titlebar">
@@ -800,28 +1018,36 @@ export class GameView {
             <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
           </div>
           <div class="overlay-body">
-            <div class="menu-badge is-ok">СМЕНА ЗАВЕРШЕНА</div>
+            <div class="menu-badge is-ok">СМЕНА ЗАВЕРШЕНА · +${shiftTotalEarned} ₽</div>
             <h1 class="overlay-title">Ночь ${snapshot.nightNumber} пройдена</h1>
             <div class="stats-grid">
-              <div class="stat-box">
-                <span class="stat-label">Проверено машин</span>
-                <strong class="stat-value">${snapshot.nightStats.checked}</strong>
-              </div>
               <div class="stat-box">
                 <span class="stat-label">Точность</span>
                 <strong class="stat-value">${accuracy}%</strong>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Досье аномалий</span>
-                <strong class="stat-value">${snapshot.save.discoveredAnomalies.length}/12</strong>
+                <span class="stat-label">Премия за смену</span>
+                <strong class="stat-value">+${shiftTotalEarned} ₽</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Баланс поста</span>
+                <strong class="stat-value">${snapshot.save.credits} ₽</strong>
               </div>
             </div>
+            ${
+              snapshot.nightStats.perfectBonus > 0
+                ? `<p class="menu-stats">Идеальная смена без ошибок: бонус <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>!</p>`
+                : ''
+            }
             <div class="overlay-actions">
               <button type="button" class="btn-primary btn-large" data-action="next-night">
                 Следующая ночь (${snapshot.nightNumber + 1}/5)
               </button>
+              <button type="button" class="btn-secondary" data-action="open-shop">
+                Снабжение (${snapshot.save.credits} ₽)
+              </button>
               <button type="button" class="btn-ghost" data-action="go-menu">
-                В главное меню
+                В меню
               </button>
             </div>
           </div>
@@ -858,24 +1084,27 @@ export class GameView {
                 <strong class="stat-value">${nightAcc}%</strong>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Досье аномалий</span>
+                <span class="stat-label">Альманах</span>
                 <strong class="stat-value">${snapshot.save.discoveredAnomalies.length}/12</strong>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Открыто концовок</span>
+                <span class="stat-label">Концовки</span>
                 <strong class="stat-value">${snapshot.save.unlockedEndings.length}/4</strong>
               </div>
             </div>
-            <p class="menu-stats">Общая точность: <strong>${totalAcc}%</strong> · Открыт режим «Бесконечная смена»!</p>
+            <p class="menu-stats">Общая точность: <strong>${totalAcc}%</strong> · Баланс: <strong>${snapshot.save.credits} ₽</strong></p>
             <div class="overlay-actions">
               <button type="button" class="btn-primary btn-large" data-action="start-endless">
                 Бесконечная смена
               </button>
+              <button type="button" class="btn-secondary" data-action="open-shop">
+                Снабжение (${snapshot.save.credits} ₽)
+              </button>
               <button type="button" class="btn-secondary" data-action="open-dossier">
-                Досье (${snapshot.save.discoveredAnomalies.length}/12)
+                Альманах (${snapshot.save.discoveredAnomalies.length}/12)
               </button>
               <button type="button" class="btn-ghost" data-action="go-menu">
-                В главное меню
+                В меню
               </button>
             </div>
           </div>
@@ -886,9 +1115,16 @@ export class GameView {
 
   private syncDialogs(snapshot: GameSnapshot): void {
     if (snapshot.passOpen && snapshot.currentCar && snapshot.screen === 'playing') {
+      const hasScanner = snapshot.save.upgrades.includes('scanner');
+      const duplicateFound = snapshot.passedLog.some(
+        (e) => e.plate === snapshot.currentCar!.plate
+      );
+      const dateMismatch =
+        snapshot.currentCar.pass.shiftDate !== snapshot.nightConfig.shiftDate;
       this.passDialog.innerHTML = renderPassDocumentMarkup(
         snapshot.currentCar.pass,
-        snapshot.nightConfig.shiftDate
+        snapshot.nightConfig.shiftDate,
+        { enabled: hasScanner, duplicateFound, dateMismatch }
       );
       if (!this.passDialog.open) {
         this.passDialog.showModal();
@@ -907,12 +1143,27 @@ export class GameView {
     }
 
     if (snapshot.dossierOpen) {
-      this.dossierDialog.innerHTML = renderDossierMarkup(snapshot.save.discoveredAnomalies);
+      this.dossierDialog.innerHTML = renderDossierMarkup(
+        snapshot.save.discoveredAnomalies,
+        snapshot.save.anomalyCatchCounts
+      );
       if (!this.dossierDialog.open) {
         this.dossierDialog.showModal();
       }
     } else if (this.dossierDialog.open) {
       this.dossierDialog.close();
+    }
+
+    if (snapshot.shopOpen) {
+      this.shopDialog.innerHTML = renderShopMarkup(
+        snapshot.save.credits,
+        snapshot.save.upgrades
+      );
+      if (!this.shopDialog.open) {
+        this.shopDialog.showModal();
+      }
+    } else if (this.shopDialog.open) {
+      this.shopDialog.close();
     }
 
     const showPauseModal =
@@ -941,6 +1192,9 @@ export class GameView {
             <div class="pause-actions">
               <button type="button" class="btn-primary" data-action="resume-pause" autofocus>
                 Продолжить смену
+              </button>
+              <button type="button" class="btn-secondary" data-action="open-dossier">
+                Альманах (${snapshot.save.discoveredAnomalies.length}/12)
               </button>
               <button type="button" class="btn-secondary" data-action="toggle-mute">
                 ${snapshot.save.muted ? 'Включить звук' : 'Выключить звук'}

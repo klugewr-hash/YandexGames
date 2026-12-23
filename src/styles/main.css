@@ -1914,6 +1914,378 @@ dialog.dossier-dialog {
   color: #78857d;
 }
 
+/* Vehicle Arrival / Departure & Hallucination Animations */
+.vehicle-group.is-arriving {
+  transform-origin: 160px 115px;
+  animation: carArrive 0.92s steps(14) forwards;
+}
+
+@keyframes carArrive {
+  0% {
+    transform: scale(0.54) translateY(-18px);
+    opacity: 0.4;
+  }
+  78% {
+    transform: scale(1.02) translateY(2px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.vehicle-group.is-passing {
+  transform-origin: 160px 115px;
+  animation: carDriveThrough 1.25s steps(14) 0.16s forwards;
+}
+
+@keyframes carDriveThrough {
+  0% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+  65% {
+    transform: scale(1.18) translateY(26px);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.32) translateY(58px);
+    opacity: 0;
+  }
+}
+
+.vehicle-group.is-reversing {
+  transform-origin: 160px 115px;
+  animation: carReverseOut 1.1s steps(12) 0.18s forwards;
+}
+
+@keyframes carReverseOut {
+  0% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.58) translateY(-16px);
+    opacity: 0.2;
+  }
+}
+
+/* Barrier opens cleanly when allowing car, then lowers back down once car exits */
+.barrier-system.is-open .barrier-arm-pivot {
+  animation: barrierCycle 1.38s steps(12) forwards;
+}
+
+@keyframes barrierCycle {
+  0% {
+    transform: rotate(0deg);
+  }
+  28% {
+    transform: rotate(-74deg);
+  }
+  76% {
+    transform: rotate(-74deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.hallucination-layer {
+  animation: hallucinationFlicker 0.45s steps(3) infinite;
+}
+
+@keyframes hallucinationFlicker {
+  0% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0.96;
+  }
+}
+
+/* CAM-4 Highway Backdrop */
+.kpp-window[data-camera='cam4'] {
+  background-image: var(--window-bg);
+  background-position: center 22%;
+  filter: saturate(0.75) contrast(1.06);
+}
+
+/* Credits Pill & Desk Button */
+.hud-credits {
+  color: #a8f0b8;
+  border-color: #3b6b49;
+}
+
+.hud-btn-desk.is-active-desk {
+  background: var(--os-title-amber);
+  color: #fff3d6;
+}
+
+.radio-toast.is-hallucination {
+  border-color: #d94848;
+  color: #ffdbdb;
+  background: rgba(34, 10, 12, 0.94);
+}
+
+/* Start-Shift Empty Road Overlay (Papers, Please style) */
+.shift-start-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(8, 13, 14, 0.42);
+}
+
+.shift-start-overlay[hidden] {
+  display: none;
+}
+
+.shift-start-card {
+  max-width: 420px;
+  width: 100%;
+}
+
+.shift-start-body {
+  padding: 12px 14px;
+  background: var(--paper-bg);
+  color: var(--paper-ink);
+  text-align: center;
+}
+
+.shift-start-meta {
+  margin: 0 0 10px;
+  font-size: clamp(0.76rem, 0.7rem + 0.34vw, 0.9rem);
+  font-weight: 700;
+}
+
+.shift-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Guard Booth Desk Workspace (Stepped away from CRT monitor) */
+.desk-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  border: 2px solid var(--os-ink);
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(12, 16, 14, 0.38) 0%, rgba(8, 11, 10, 0.78) 100%),
+    var(--menu-bg);
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+  overflow-y: auto;
+}
+
+.desk-workspace[hidden],
+.booth-grid[hidden] {
+  display: none;
+}
+
+.desk-panel {
+  max-width: 640px;
+  width: 100%;
+}
+
+.desk-body {
+  padding: clamp(12px, 2vw, 20px);
+  background: rgba(231, 225, 199, 0.94);
+  color: var(--paper-ink);
+}
+
+.desk-lead {
+  margin: 0 0 12px;
+  font-size: clamp(0.76rem, 0.7rem + 0.34vw, 0.92rem);
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.desk-stations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.desk-station-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.desk-call-btn {
+  background: #27804f;
+  color: #f2fff6;
+  box-shadow:
+    inset 2px 2px 0 #55b880,
+    inset -2px -2px 0 #144a2c;
+}
+
+.desk-st-title {
+  font-size: clamp(0.78rem, 0.72rem + 0.34vw, 0.92rem);
+  font-weight: 900;
+}
+
+.desk-st-sub {
+  font-size: 0.68rem;
+  opacity: 0.88;
+  font-weight: 700;
+}
+
+/* Supply Shop Modal */
+.diff-shop {
+  background: #b8cfb5;
+}
+
+.shop-grid {
+  max-height: 54dvh;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  background: #1b211e;
+  border: 2px solid var(--os-ink);
+}
+
+.shop-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  background: #242d28;
+  border: 1px solid #3c4d44;
+  color: #e6efe8;
+}
+
+.shop-item.is-owned {
+  background: #1a2a21;
+  border-color: #428f62;
+}
+
+.shop-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.shop-name {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.shop-tag {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 5px;
+  background: #244a50;
+  color: #cff2ec;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.shop-price {
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: var(--amber-bright);
+  white-space: nowrap;
+}
+
+.shop-desc {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.32;
+  color: #c2cfc6;
+  flex: 1;
+}
+
+.shop-buy-btn {
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 0.74rem;
+}
+
+.shop-installed {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: #7ee8a8;
+}
+
+/* Almanac Threat Badges & Footers */
+.threat-badge {
+  margin-left: auto;
+  padding: 1px 5px;
+  font-size: 0.58rem;
+  font-weight: 900;
+  border: 1px solid #101512;
+}
+
+.threat-low {
+  background: #2d5c43;
+  color: #dcffe9;
+}
+
+.threat-mid {
+  background: #7c5b1e;
+  color: #fff2cc;
+}
+
+.threat-high {
+  background: #873a1f;
+  color: #ffe3d6;
+}
+
+.threat-critical {
+  background: #871c1c;
+  color: #ffe0e0;
+}
+
+.dossier-foot {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dossier-count {
+  font-size: 0.64rem;
+  color: var(--amber-bright);
+  font-weight: 800;
+}
+
+/* Auto-Scanner Pass Alert */
+.pass-field.is-scanner-flag {
+  border-color: #b82929;
+  background: #f9e6e0;
+}
+
+.scanner-alert {
+  margin-top: 3px;
+  padding: 2px 5px;
+  background: #9e2020;
+  color: #fff0f0;
+  font-size: 0.62rem;
+  font-weight: 900;
+}
+
 /* Portrait phone fallback */
 @media (max-width: 640px) and (orientation: portrait) {
   .booth-grid {
@@ -1934,7 +2306,9 @@ dialog.dossier-dialog {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .dossier-grid {
+  .dossier-grid,
+  .shop-grid,
+  .desk-stations {
     grid-template-columns: 1fr;
   }
 }

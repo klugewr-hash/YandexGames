@@ -1,5 +1,11 @@
 import type { PassDocument } from '../engine/types';
 
+export interface PassScannerHints {
+  enabled: boolean;
+  dateMismatch: boolean;
+  duplicateFound: boolean;
+}
+
 export function attachLightDismissFallback(dialog: HTMLDialogElement): void {
   if ('closedBy' in HTMLDialogElement.prototype) return;
   let pressedOutside = false;
@@ -22,7 +28,11 @@ export function attachLightDismissFallback(dialog: HTMLDialogElement): void {
   });
 }
 
-export function renderPassDocumentMarkup(pass: PassDocument, expectedShiftDate: string): string {
+export function renderPassDocumentMarkup(
+  pass: PassDocument,
+  expectedShiftDate: string,
+  scanner?: PassScannerHints
+): string {
   const stampHtml = pass.hasStamp
     ? `
       <div class="pass-stamp" aria-label="Красная печать КПП-9 присутствует">
@@ -37,10 +47,20 @@ export function renderPassDocumentMarkup(pass: PassDocument, expectedShiftDate: 
       </div>
     `;
 
+  const dupBadge =
+    scanner?.enabled && scanner.duplicateFound
+      ? `<span class="scanner-alert">! СКАНЕР: ДУБЛЬ В ЖУРНАЛ.LOG</span>`
+      : '';
+
+  const dateBadge =
+    scanner?.enabled && scanner.dateMismatch
+      ? `<span class="scanner-alert">! СКАНЕР: ПРОСРОЧЕНА ДАТА</span>`
+      : '';
+
   return `
     <div class="os-window pass-window" data-action="close-pass" title="Нажмите, чтобы закрыть пропуск">
       <div class="os-titlebar os-titlebar-amber">
-        <span class="os-title-text">ПРОПУСК.DOC — ${pass.driverCode}</span>
+        <span class="os-title-text">ПРОПУСК.DOC — ${pass.driverCode}${scanner?.enabled ? ' [АВТО-СВЕРКА]' : ''}</span>
         <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
       </div>
       <div class="pass-sheet">
@@ -53,22 +73,24 @@ export function renderPassDocumentMarkup(pass: PassDocument, expectedShiftDate: 
         </div>
 
         <div class="pass-grid">
-          <div class="pass-field pass-field-plate">
+          <div class="pass-field pass-field-plate ${scanner?.enabled && scanner.duplicateFound ? 'is-scanner-flag' : ''}">
             <span class="pass-label">ГОСНОМЕР</span>
             <strong class="pass-plate-value">${pass.plate}</strong>
+            ${dupBadge}
           </div>
-          <div class="pass-field">
+          <div class="pass-field ${scanner?.enabled && scanner.dateMismatch ? 'is-scanner-flag' : ''}">
             <span class="pass-label">ДАТА СМЕНЫ</span>
             <strong class="pass-value">${pass.shiftDate}</strong>
             <span class="pass-sub">Текущая: ${expectedShiftDate}</span>
+            ${dateBadge}
           </div>
           <div class="pass-field">
             <span class="pass-label">АВТОМОБИЛЬ</span>
             <strong class="pass-value">${pass.vehicleLabel}</strong>
           </div>
           <div class="pass-field">
-            <span class="pass-label">ПО РЕГЛАМЕНТУ</span>
-            <strong class="pass-value">${pass.authorizedOccupants} чел. (водитель)</strong>
+            <span class="pass-label">ВОДИТЕЛЬ / РЕГЛАМЕНТ</span>
+            <strong class="pass-value">${pass.driverRole} · ${pass.authorizedOccupants} чел.</strong>
           </div>
         </div>
 

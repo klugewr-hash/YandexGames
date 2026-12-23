@@ -38,15 +38,35 @@ export type HighlightZone =
   | 'spotlight'
   | 'radio';
 
-export type CameraId = 'cam1' | 'cam2' | 'cam3';
+export type CameraId = 'cam1' | 'cam2' | 'cam3' | 'cam4';
 export type GameMode = 'story' | 'endless';
 export type DifficultyMode = 'standard' | 'paranoia';
 export type TensionLevel = 'calm' | 'impatient' | 'critical';
+export type UpgradeId = 'cooler' | 'thermos' | 'scanner' | 'stabilizer';
+export type ShiftPhase = 'idle_empty' | 'arriving' | 'inspecting' | 'departing_allow' | 'departing_deny';
+export type WorkspaceView = 'monitor' | 'desk';
 export type EndingId =
   | 'perfect_protocol'
   | 'cold_observer'
   | 'narrow_escape'
   | 'paranoia_master';
+
+export type HallucinationKind = 'cam4_watcher' | 'cam2_stare' | 'cam1_booth_shadow';
+
+export interface ActiveHallucination {
+  kind: HallucinationKind;
+  camera: CameraId;
+  remainingSec: number;
+  caption: string;
+}
+
+export interface UpgradeConfig {
+  id: UpgradeId;
+  name: string;
+  price: number;
+  shortTag: string;
+  description: string;
+}
 
 export interface PassOverride {
   plateMismatch?: boolean;
@@ -121,6 +141,26 @@ export interface VehicleInfo {
   accentHex: string;
 }
 
+export type DriverPersonaId =
+  | 'trucker'
+  | 'engineer'
+  | 'medic'
+  | 'courier'
+  | 'veteran'
+  | 'inspector';
+
+export interface DriverAppearance {
+  personaId: DriverPersonaId;
+  roleLabel: string;
+  skinHex: string;
+  coatHex: string;
+  collarHex: string;
+  hatStyle: 'ushanka' | 'helmet' | 'scarf' | 'hood' | 'cap' | 'beanie';
+  hatHex: string;
+  hasGlasses: boolean;
+  facialHair: 'none' | 'beard' | 'mustache';
+}
+
 export interface PassDocument {
   plate: string;
   vehicleLabel: string;
@@ -130,6 +170,7 @@ export interface PassDocument {
   hasStamp: boolean;
   authorizedOccupants: number;
   driverCode: string;
+  driverRole: string;
 }
 
 export type DriverVisualState = 'normal' | 'empty' | 'distorted';
@@ -139,6 +180,7 @@ export interface CarEncounter {
   id: string;
   plate: string;
   vehicle: VehicleInfo;
+  driver: DriverAppearance;
   pass: PassDocument;
   headlightsOn: boolean;
   handprintOnGlass: boolean;
@@ -188,6 +230,7 @@ export interface FeedbackState {
   headline: string;
   reason: string;
   carIndex: number;
+  creditsDelta: number;
 }
 
 export interface ActiveHint {
@@ -199,6 +242,8 @@ export interface NightStats {
   checked: number;
   correct: number;
   mistakes: number;
+  earnedCredits: number;
+  perfectBonus: number;
 }
 
 export interface SaveData {
@@ -206,6 +251,9 @@ export interface SaveData {
   completedNights: number[];
   unlockedEndings: EndingId[];
   discoveredAnomalies: AnomalyId[];
+  anomalyCatchCounts: Partial<Record<AnomalyId, number>>;
+  credits: number;
+  upgrades: UpgradeId[];
   endlessBestStreak: number;
   totalChecked: number;
   totalCorrect: number;
