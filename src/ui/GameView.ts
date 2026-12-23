@@ -1,5 +1,5 @@
-import menuBgUrl from '../assets/kpp9_menu_bg.webp';
-import windowBgUrl from '../assets/kpp9_window_bg.webp';
+import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
+import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
 import { NIGHTS } from '../engine/NightGenerator';
 import type { GameSnapshot } from '../engine/GameState';
 import { renderJournalMarkup } from './JournalModal';
@@ -40,12 +40,11 @@ export class GameView {
   private mountShell(): void {
     this.root.innerHTML = `
       <div class="kpp-shell" data-screen="menu">
-        <div class="rain-layer" aria-hidden="true"></div>
-
-        <!-- Gameplay Layout -->
+        <!-- Gameplay Surveillance OS Desktop -->
         <div class="game-layout" id="game-layout">
           <header class="hud-bar">
             <div class="hud-group">
+              <span class="os-brand">ОКО-КПП</span>
               <span class="hud-pill hud-night" id="hud-night">НОЧЬ 1/5</span>
               <span class="hud-pill hud-date" id="hud-date">14.11</span>
               <span class="hud-pill hud-car" id="hud-car">МАШИНА 1/5</span>
@@ -59,7 +58,7 @@ export class GameView {
                 class="hud-btn"
                 id="btn-mute"
                 aria-label="Переключить звук"
-              >Звук</button>
+              >Звук: ВКЛ</button>
               <button
                 type="button"
                 class="hud-btn"
@@ -70,29 +69,46 @@ export class GameView {
           </header>
 
           <main class="booth-grid">
-            <!-- Left: Rules Tablet -->
-            <aside class="rules-tablet" aria-label="Правила ночи">
-              <div class="tablet-clip" aria-hidden="true"></div>
-              <div class="tablet-header">
-                <span class="tablet-kicker">РЕГЛАМЕНТ</span>
-                <h2 class="tablet-title" id="rules-title">Правила ночи</h2>
+            <!-- Left Window: РЕГЛАМЕНТ.TXT -->
+            <aside class="os-window rules-tablet" aria-label="Правила ночи">
+              <div class="os-titlebar os-titlebar-amber">
+                <span class="os-title-text">РЕГЛАМЕНТ.TXT</span>
+                <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
               </div>
-              <ul class="rules-list" id="rules-list"></ul>
+              <div class="tablet-paper">
+                <div class="tablet-header">
+                  <span class="tablet-kicker">ДИРЕКТИВА ПОСТА</span>
+                  <h2 class="tablet-title" id="rules-title">Правила ночи</h2>
+                </div>
+                <ul class="rules-list" id="rules-list"></ul>
+              </div>
             </aside>
 
-            <!-- Center: KPP Window + Bottom Document Bar -->
-            <section class="window-column" aria-label="Окно КПП">
-              <div
-                class="kpp-window"
-                id="kpp-window"
-                style="--window-bg: url('${windowBgUrl}')"
-              >
-                <div class="scene-host" id="scene-host"></div>
-                <div class="shutter-overlay" id="shutter-overlay" aria-hidden="true">
-                  <div class="shutter-badge">ШЛЮЗ ЗАКРЫТ</div>
+            <!-- Center Window: CAM-01 + Bottom Task Dock -->
+            <section class="window-column" aria-label="Окно камеры КПП">
+              <div class="os-window cam-window-frame">
+                <div class="os-titlebar">
+                  <span class="os-title-text">CAM-01 · ВЪЕЗД КПП-9 [REC]</span>
+                  <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
                 </div>
-                <div class="radio-toast" id="radio-toast" hidden></div>
-                <div class="feedback-overlay" id="feedback-overlay" hidden></div>
+                <div
+                  class="kpp-window"
+                  id="kpp-window"
+                  style="--window-bg: url('${windowBgUrl}')"
+                >
+                  <div class="rain-overlay" aria-hidden="true"></div>
+                  <div class="scene-host" id="scene-host"></div>
+                  <div class="crt-scanlines" aria-hidden="true"></div>
+                  <div class="cam-osd" aria-hidden="true">
+                    <span class="cam-osd-left"><span class="rec-square"></span>REC · CAM-01</span>
+                    <span class="cam-osd-right" id="cam-osd-right">14.11 · НОЧНОЙ РЕЖИМ</span>
+                  </div>
+                  <div class="shutter-overlay" id="shutter-overlay" aria-hidden="true">
+                    <div class="shutter-badge">ШЛЮЗ ЗАКРЫТ</div>
+                  </div>
+                  <div class="radio-toast" id="radio-toast" hidden></div>
+                  <div class="feedback-overlay" id="feedback-overlay" hidden></div>
+                </div>
               </div>
 
               <div class="doc-tray">
@@ -102,9 +118,9 @@ export class GameView {
                   id="btn-pass"
                   aria-label="Открыть пропуск"
                 >
-                  <span class="pass-preview-badge">ПРОПУСК</span>
+                  <span class="pass-preview-badge">ПРОПУСК.DOC</span>
                   <span class="pass-preview-plate" id="pass-preview-plate">А 000 АА</span>
-                  <span class="pass-preview-hint">Нажми, чтобы сверить</span>
+                  <span class="pass-preview-hint">[ОТКРЫТЬ]</span>
                 </button>
 
                 <button
@@ -113,46 +129,52 @@ export class GameView {
                   id="btn-journal"
                   aria-label="Открыть журнал проехавших"
                 >
-                  <span class="journal-btn-title">Журнал</span>
+                  <span class="journal-btn-title">ЖУРНАЛ.LOG</span>
                   <span class="journal-btn-count" id="journal-count">0</span>
                 </button>
               </div>
             </section>
 
-            <!-- Right: Operator Console -->
-            <aside class="control-console" aria-label="Пульт дежурного">
-              <button
-                type="button"
-                class="console-btn btn-spotlight"
-                id="btn-spotlight"
-                aria-pressed="false"
-              >
-                <span class="spotlight-led" aria-hidden="true"></span>
-                <span class="btn-label-stack">
-                  <span class="btn-main-text">ПРОЖЕКТОР</span>
-                  <span class="btn-sub-text" id="spotlight-state">ВЫКЛ</span>
-                </span>
-              </button>
+            <!-- Right Window: ПУЛЬТ_ШЛЮЗА.EXE -->
+            <aside class="os-window control-window" aria-label="Пульт дежурного">
+              <div class="os-titlebar">
+                <span class="os-title-text">ПУЛЬТ_ШЛЮЗА.EXE</span>
+                <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
+              </div>
+              <div class="control-console">
+                <button
+                  type="button"
+                  class="console-btn btn-spotlight"
+                  id="btn-spotlight"
+                  aria-pressed="false"
+                >
+                  <span class="spotlight-led" aria-hidden="true"></span>
+                  <span class="btn-label-stack">
+                    <span class="btn-main-text">ПРОЖЕКТОР</span>
+                    <span class="btn-sub-text" id="spotlight-state">ВЫКЛ</span>
+                  </span>
+                </button>
 
-              <button type="button" class="console-btn btn-allow" id="btn-allow">
-                <span class="btn-main-text">ПРОПУСТИТЬ</span>
-                <span class="btn-sub-text">Поднять шлагбаум</span>
-              </button>
+                <button type="button" class="console-btn btn-allow" id="btn-allow">
+                  <span class="btn-main-text">ПРОПУСТИТЬ</span>
+                  <span class="btn-sub-text">Поднять шлагбаум</span>
+                </button>
 
-              <button type="button" class="console-btn btn-deny" id="btn-deny">
-                <span class="btn-main-text">ЗАКРЫТЬ ШЛЮЗ</span>
-                <span class="btn-sub-text">Аномалия / отказ</span>
-              </button>
+                <button type="button" class="console-btn btn-deny" id="btn-deny">
+                  <span class="btn-main-text">ЗАКРЫТЬ ШЛЮЗ</span>
+                  <span class="btn-sub-text">Аномалия / отказ</span>
+                </button>
 
-              <button type="button" class="console-btn btn-hint" id="btn-hint">
-                <span class="btn-main-text">Подсказка по рации</span>
-                <span class="btn-sub-text">Реклама</span>
-              </button>
+                <button type="button" class="console-btn btn-hint" id="btn-hint">
+                  <span class="btn-main-text">Подсказка по рации</span>
+                  <span class="btn-sub-text">Реклама</span>
+                </button>
+              </div>
             </aside>
           </main>
         </div>
 
-        <!-- Full-screen State Overlay (Menu / Night Complete / Game Over / Victory) -->
+        <!-- Full-screen Retro Desk Overlay (Menu / Night Complete / Game Over / Victory) -->
         <div
           class="screen-overlay"
           id="screen-overlay"
@@ -311,6 +333,7 @@ export class GameView {
     const rulesTitle = this.root.querySelector('#rules-title')!;
     const rulesList = this.root.querySelector('#rules-list')!;
     const sceneHost = this.root.querySelector('#scene-host')!;
+    const camOsdRight = this.root.querySelector('#cam-osd-right') as HTMLElement;
     const shutterEl = this.root.querySelector('#shutter-overlay') as HTMLElement;
     const radioToast = this.root.querySelector('#radio-toast') as HTMLElement;
     const feedbackEl = this.root.querySelector('#feedback-overlay') as HTMLElement;
@@ -330,14 +353,14 @@ export class GameView {
 
     hudLives.innerHTML = Array.from({ length: snapshot.maxLives }, (_, i) => {
       const alive = i < snapshot.lives;
-      return `<span class="life-bulb ${alive ? 'is-on' : 'is-dead'}" title="${alive ? 'Дежурство в норме' : 'Нарушение'}" aria-hidden="true"></span>`;
+      return `<span class="life-bulb ${alive ? 'is-on' : 'is-dead'}" title="${alive ? 'Допуск активен' : 'Нарушение'}" aria-hidden="true"></span>`;
     }).join('');
     hudLives.setAttribute('aria-label', `Жизни: ${snapshot.lives} из ${snapshot.maxLives}`);
 
     btnMute.textContent = snapshot.save.muted ? 'Звук: ВЫКЛ' : 'Звук: ВКЛ';
     btnMute.classList.toggle('is-muted', snapshot.save.muted);
 
-    rulesTitle.textContent = `Правила · Ночь ${snapshot.nightNumber}`;
+    rulesTitle.textContent = `Ночь ${snapshot.nightNumber}`;
     rulesList.innerHTML = snapshot.nightConfig.rules
       .map((rule) => `<li>${rule}</li>`)
       .join('');
@@ -347,10 +370,16 @@ export class GameView {
         car: snapshot.currentCar,
         spotlightOn: snapshot.spotlightOn,
         feedback: snapshot.feedback,
-        highlightZone: snapshot.activeHint?.zone ?? null
+        highlightZone: snapshot.activeHint?.zone ?? null,
+        shiftDate: snapshot.nightConfig.shiftDate
       });
       passPlate.textContent = snapshot.currentCar.pass.plate;
     }
+
+    camOsdRight.textContent = `${snapshot.nightConfig.shiftDate} · ${
+      snapshot.spotlightOn ? 'ИК-СВЕТ ВКЛ' : 'НОЧНОЙ РЕЖИМ'
+    }`;
+    camOsdRight.classList.toggle('is-ir', snapshot.spotlightOn);
 
     shutterEl.classList.toggle(
       'is-closed',
@@ -368,12 +397,18 @@ export class GameView {
       feedbackEl.hidden = false;
       feedbackEl.className = `feedback-overlay ${snapshot.feedback.correct ? 'is-ok' : 'is-bad'}`;
       feedbackEl.innerHTML = `
-        <div class="feedback-card">
-          <p class="feedback-headline">${snapshot.feedback.headline}</p>
-          <p class="feedback-reason">${snapshot.feedback.reason}</p>
-          <button type="button" class="btn-primary feedback-next-btn">
-            ${snapshot.lives <= 0 ? 'К итогам ошибки' : 'Далее'}
-          </button>
+        <div class="os-window feedback-card">
+          <div class="os-titlebar ${snapshot.feedback.correct ? '' : 'os-titlebar-danger'}">
+            <span class="os-title-text">${snapshot.feedback.correct ? 'СИСТЕМА · ОК' : 'ТРЕВОГА · КПП-9'}</span>
+            <span class="os-win-dots" aria-hidden="true"><span>!</span></span>
+          </div>
+          <div class="feedback-body">
+            <p class="feedback-headline">${snapshot.feedback.headline}</p>
+            <p class="feedback-reason">${snapshot.feedback.reason}</p>
+            <button type="button" class="btn-primary feedback-next-btn">
+              ${snapshot.lives <= 0 ? 'К итогам ошибки' : 'Далее'}
+            </button>
+          </div>
         </div>
       `;
     } else {
@@ -411,49 +446,55 @@ export class GameView {
           : null;
 
       overlay.innerHTML = `
-        <div class="overlay-card menu-card">
-          <div class="menu-badge">ПОСТ КОНТРОЛЯ · СЕКТОР 9</div>
-          <h1 class="menu-title">Ночная смена: КПП-9</h1>
-          <p class="menu-lead">
-            Проверяй пропуска, включай прожектор и отсекай аномалии на ночном КПП.
-            На каждую смену даётся 2 лампы допуска.
-          </p>
-
-          <div class="menu-primary-row">
-            <button
-              type="button"
-              class="btn-primary btn-large"
-              data-action="start-night"
-              data-night="${continueNight}"
-            >${primaryLabel}</button>
+        <div class="os-window overlay-card menu-card">
+          <div class="os-titlebar">
+            <span class="os-title-text">ОКО-КПП v2.1 — ТЕРМИНАЛ ДЕЖУРНОГО</span>
+            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
           </div>
+          <div class="overlay-body">
+            <div class="menu-badge">СЕКТОР 9 · НЕ ВСТУПАЙТЕ В КОНТАКТ</div>
+            <h1 class="menu-title">Ночная смена: КПП-9</h1>
+            <p class="menu-lead">
+              Наблюдай в камеру КПП, сверяй пропуска, включай ИК-прожектор и отсекай аномалии.
+              На смену даётся 2 лампы допуска.
+            </p>
 
-          <div class="night-picker" role="group" aria-label="Выбор открытой ночи">
-            ${NIGHTS.map((night) => {
-              const unlocked = night.nightNumber <= snapshot.save.unlockedNight;
-              const completed = snapshot.save.completedNights.includes(night.nightNumber);
-              return `
-                <button
-                  type="button"
-                  class="night-chip ${completed ? 'is-done' : ''}"
-                  data-action="start-night"
-                  data-night="${night.nightNumber}"
-                  ${unlocked ? '' : 'disabled'}
-                >
-                  <span class="night-chip-num">Ночь ${night.nightNumber}</span>
-                  <span class="night-chip-meta">${
-                    completed ? 'Пройдена' : unlocked ? `${night.carCount} авто` : 'Закрыта'
-                  }</span>
-                </button>
-              `;
-            }).join('')}
+            <div class="menu-primary-row">
+              <button
+                type="button"
+                class="btn-primary btn-large"
+                data-action="start-night"
+                data-night="${continueNight}"
+              >${primaryLabel}</button>
+            </div>
+
+            <div class="night-picker" role="group" aria-label="Выбор открытой ночи">
+              ${NIGHTS.map((night) => {
+                const unlocked = night.nightNumber <= snapshot.save.unlockedNight;
+                const completed = snapshot.save.completedNights.includes(night.nightNumber);
+                return `
+                  <button
+                    type="button"
+                    class="night-chip ${completed ? 'is-done' : ''}"
+                    data-action="start-night"
+                    data-night="${night.nightNumber}"
+                    ${unlocked ? '' : 'disabled'}
+                  >
+                    <span class="night-chip-num">Ночь ${night.nightNumber}</span>
+                    <span class="night-chip-meta">${
+                      completed ? 'Пройдена' : unlocked ? `${night.carCount} авто` : 'Закрыта'
+                    }</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${
+              overallAccuracy !== null
+                ? `<p class="menu-stats">Проверено машин: <strong>${snapshot.save.totalChecked}</strong> · Точность: <strong>${overallAccuracy}%</strong></p>`
+                : `<p class="menu-stats">5 ночей · 12 аномалий · Автосохранение смены</p>`
+            }
           </div>
-
-          ${
-            overallAccuracy !== null
-              ? `<p class="menu-stats">Проверено машин: <strong>${snapshot.save.totalChecked}</strong> · Точность: <strong>${overallAccuracy}%</strong></p>`
-              : `<p class="menu-stats">5 ночей · 12 видов аномалий · Автосохранение смены</p>`
-          }
         </div>
       `;
       return;
@@ -462,20 +503,26 @@ export class GameView {
     if (snapshot.screen === 'game_over') {
       const lastReason = snapshot.feedback?.reason ?? 'Исчерпан лимит ошибок на смене.';
       overlay.innerHTML = `
-        <div class="overlay-card gameover-card">
-          <div class="menu-badge is-danger">ТРЕВОГА · КПП-9</div>
-          <h1 class="overlay-title">Смена провалена</h1>
-          <p class="overlay-reason">${lastReason}</p>
-          <div class="overlay-actions">
-            <button type="button" class="btn-primary btn-large" data-action="restart-night">
-              Начать ночь заново
-            </button>
-            <button type="button" class="btn-secondary" data-action="reward-continue">
-              Продолжить с этой машины (Реклама)
-            </button>
-            <button type="button" class="btn-ghost" data-action="go-menu">
-              В главное меню
-            </button>
+        <div class="os-window overlay-card gameover-card">
+          <div class="os-titlebar os-titlebar-danger">
+            <span class="os-title-text">ОШИБКА ДОПУСКА · КПП-9</span>
+            <span class="os-win-dots" aria-hidden="true"><span>!</span></span>
+          </div>
+          <div class="overlay-body">
+            <div class="menu-badge is-danger">ТРЕВОГА · 0 ЖИЗНЕЙ</div>
+            <h1 class="overlay-title">Смена провалена</h1>
+            <p class="overlay-reason">${lastReason}</p>
+            <div class="overlay-actions">
+              <button type="button" class="btn-primary btn-large" data-action="restart-night">
+                Начать ночь заново
+              </button>
+              <button type="button" class="btn-secondary" data-action="reward-continue">
+                Продолжить с этой машины (Реклама)
+              </button>
+              <button type="button" class="btn-ghost" data-action="go-menu">
+                В главное меню
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -488,30 +535,36 @@ export class GameView {
           ? Math.round((snapshot.nightStats.correct / snapshot.nightStats.checked) * 100)
           : 100;
       overlay.innerHTML = `
-        <div class="overlay-card complete-card">
-          <div class="menu-badge is-ok">СМЕНА ЗАВЕРШЕНА</div>
-          <h1 class="overlay-title">Ночь ${snapshot.nightNumber} пройдена</h1>
-          <div class="stats-grid">
-            <div class="stat-box">
-              <span class="stat-label">Проверено машин</span>
-              <strong class="stat-value">${snapshot.nightStats.checked}</strong>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Точность</span>
-              <strong class="stat-value">${accuracy}%</strong>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Осталось жизней</span>
-              <strong class="stat-value">${snapshot.lives}/${snapshot.maxLives}</strong>
-            </div>
+        <div class="os-window overlay-card complete-card">
+          <div class="os-titlebar">
+            <span class="os-title-text">ОТЧЁТ_СМЕНЫ.LOG</span>
+            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
           </div>
-          <div class="overlay-actions">
-            <button type="button" class="btn-primary btn-large" data-action="next-night">
-              Следующая ночь (${snapshot.nightNumber + 1}/5)
-            </button>
-            <button type="button" class="btn-ghost" data-action="go-menu">
-              В главное меню
-            </button>
+          <div class="overlay-body">
+            <div class="menu-badge is-ok">СМЕНА ЗАВЕРШЕНА</div>
+            <h1 class="overlay-title">Ночь ${snapshot.nightNumber} пройдена</h1>
+            <div class="stats-grid">
+              <div class="stat-box">
+                <span class="stat-label">Проверено машин</span>
+                <strong class="stat-value">${snapshot.nightStats.checked}</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Точность</span>
+                <strong class="stat-value">${accuracy}%</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Осталось жизней</span>
+                <strong class="stat-value">${snapshot.lives}/${snapshot.maxLives}</strong>
+              </div>
+            </div>
+            <div class="overlay-actions">
+              <button type="button" class="btn-primary btn-large" data-action="next-night">
+                Следующая ночь (${snapshot.nightNumber + 1}/5)
+              </button>
+              <button type="button" class="btn-ghost" data-action="go-menu">
+                В главное меню
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -528,33 +581,39 @@ export class GameView {
           ? Math.round((snapshot.save.totalCorrect / snapshot.save.totalChecked) * 100)
           : 100;
       overlay.innerHTML = `
-        <div class="overlay-card victory-card">
-          <div class="menu-badge is-ok">РАССВЕТ · КПП-9</div>
-          <h1 class="overlay-title">Все 5 ночей пройдены!</h1>
-          <p class="menu-lead">
-            Ты удержал периметр КПП-9 до конца недели и распознал все аномалии.
-          </p>
-          <div class="stats-grid">
-            <div class="stat-box">
-              <span class="stat-label">Точность Ночи 5</span>
-              <strong class="stat-value">${nightAcc}%</strong>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Всего проверено</span>
-              <strong class="stat-value">${snapshot.save.totalChecked}</strong>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Общая точность</span>
-              <strong class="stat-value">${totalAcc}%</strong>
-            </div>
+        <div class="os-window overlay-card victory-card">
+          <div class="os-titlebar os-titlebar-amber">
+            <span class="os-title-text">ИТОГ_НЕДЕЛИ.LOG</span>
+            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
           </div>
-          <div class="overlay-actions">
-            <button type="button" class="btn-primary btn-large" data-action="start-night" data-night="1">
-              Пройти с Ночи 1
-            </button>
-            <button type="button" class="btn-ghost" data-action="go-menu">
-              В главное меню
-            </button>
+          <div class="overlay-body">
+            <div class="menu-badge is-ok">РАССВЕТ · КПП-9</div>
+            <h1 class="overlay-title">Все 5 ночей пройдены!</h1>
+            <p class="menu-lead">
+              Периметр КПП-9 удержан до конца недели — все аномалии распознаны.
+            </p>
+            <div class="stats-grid">
+              <div class="stat-box">
+                <span class="stat-label">Точность Ночи 5</span>
+                <strong class="stat-value">${nightAcc}%</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Всего проверено</span>
+                <strong class="stat-value">${snapshot.save.totalChecked}</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Общая точность</span>
+                <strong class="stat-value">${totalAcc}%</strong>
+              </div>
+            </div>
+            <div class="overlay-actions">
+              <button type="button" class="btn-primary btn-large" data-action="start-night" data-night="1">
+                Пройти с Ночи 1
+              </button>
+              <button type="button" class="btn-ghost" data-action="go-menu">
+                В главное меню
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -562,7 +621,6 @@ export class GameView {
   }
 
   private syncDialogs(snapshot: GameSnapshot): void {
-    // Pass modal
     if (snapshot.passOpen && snapshot.currentCar && snapshot.screen === 'playing') {
       this.passDialog.innerHTML = renderPassDocumentMarkup(
         snapshot.currentCar.pass,
@@ -575,7 +633,6 @@ export class GameView {
       this.passDialog.close();
     }
 
-    // Journal modal
     if (snapshot.journalOpen && snapshot.screen === 'playing') {
       this.journalDialog.innerHTML = renderJournalMarkup(snapshot.passedLog);
       if (!this.journalDialog.open) {
@@ -585,7 +642,6 @@ export class GameView {
       this.journalDialog.close();
     }
 
-    // Pause / Rules modal
     const showPauseModal =
       (snapshot.screen === 'playing' || snapshot.screen === 'feedback') &&
       snapshot.paused &&
@@ -593,30 +649,36 @@ export class GameView {
 
     if (showPauseModal) {
       const autoReason = snapshot.pauseReasons.includes('blur')
-        ? 'Игра автоматически поставлена на паузу при переключении вкладки.'
+        ? 'Терминал автоматически приостановлен при потере фокуса вкладки.'
         : 'Смена приостановлена. Освежите правила текущей ночи.';
       this.pauseDialog.innerHTML = `
-        <div class="modal-card pause-card">
-          <div class="modal-head">
-            <h1 id="pause-dialog-title">Пауза · ${snapshot.nightConfig.title}</h1>
+        <div class="os-window modal-card pause-card">
+          <div class="os-titlebar os-titlebar-amber">
+            <span class="os-title-text">ПАУЗА.EXE — ${snapshot.nightConfig.title}</span>
+            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
           </div>
-          <p class="modal-subtitle">${autoReason}</p>
-          <ul class="pause-rules-list">
-            ${snapshot.nightConfig.rules.map((r) => `<li>${r}</li>`).join('')}
-          </ul>
-          <div class="pause-actions">
-            <button type="button" class="btn-primary" data-action="resume-pause" autofocus>
-              Продолжить смену
-            </button>
-            <button type="button" class="btn-secondary" data-action="toggle-mute">
-              ${snapshot.save.muted ? 'Включить звук' : 'Выключить звук'}
-            </button>
-            <button type="button" class="btn-secondary" data-action="restart-night">
-              Начать ночь заново
-            </button>
-            <button type="button" class="btn-ghost" data-action="go-menu">
-              В главное меню
-            </button>
+          <div class="modal-body">
+            <div class="modal-head">
+              <h1 id="pause-dialog-title">Пауза · Ночь ${snapshot.nightNumber}</h1>
+            </div>
+            <p class="modal-subtitle">${autoReason}</p>
+            <ul class="pause-rules-list">
+              ${snapshot.nightConfig.rules.map((r) => `<li>${r}</li>`).join('')}
+            </ul>
+            <div class="pause-actions">
+              <button type="button" class="btn-primary" data-action="resume-pause" autofocus>
+                Продолжить смену
+              </button>
+              <button type="button" class="btn-secondary" data-action="toggle-mute">
+                ${snapshot.save.muted ? 'Включить звук' : 'Выключить звук'}
+              </button>
+              <button type="button" class="btn-secondary" data-action="restart-night">
+                Начать ночь заново
+              </button>
+              <button type="button" class="btn-ghost" data-action="go-menu">
+                В главное меню
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -627,7 +689,6 @@ export class GameView {
       this.pauseDialog.close();
     }
 
-    // Reset feedback focus subtly when changing screens
     if (this.lastScreen !== snapshot.screen && snapshot.screen === 'feedback') {
       const nextBtn = this.root.querySelector<HTMLButtonElement>('.feedback-next-btn');
       nextBtn?.focus();

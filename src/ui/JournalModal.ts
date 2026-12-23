@@ -3,7 +3,7 @@ import type { PassedLogEntry } from '../engine/types';
 export function renderJournalMarkup(entries: PassedLogEntry[]): string {
   const rows =
     entries.length === 0
-      ? `<p class="journal-empty">Этой ночью через КПП ещё никто не проезжал.</p>`
+      ? `<p class="journal-empty">&gt; Записей за текущую смену пока нет.</p>`
       : `
         <table class="journal-table">
           <thead>
@@ -30,14 +30,20 @@ export function renderJournalMarkup(entries: PassedLogEntry[]): string {
       `;
 
   return `
-    <div class="modal-card journal-card">
-      <div class="modal-head">
-        <h1 id="journal-dialog-title">Журнал проехавших</h1>
-        <button type="button" class="btn-ghost" data-action="close-journal" autofocus>Закрыть</button>
+    <div class="os-window modal-card journal-card">
+      <div class="os-titlebar">
+        <span class="os-title-text">ЖУРНАЛ.LOG — ПРОЕХАВШИЕ</span>
+        <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
       </div>
-      <p class="modal-subtitle">Сверяйте госномера — повторный заезд одной и той же машины запрещён.</p>
-      <div class="journal-scroll" tabindex="0" role="region" aria-label="Список проехавших автомобилей">
-        ${rows}
+      <div class="modal-body">
+        <div class="modal-head">
+          <h1 id="journal-dialog-title">Журнал проехавших</h1>
+          <button type="button" class="retro-btn" data-action="close-journal" autofocus>Закрыть</button>
+        </div>
+        <p class="modal-subtitle">Сверяйте госномера — повторный заезд одной машины запрещён.</p>
+        <div class="journal-scroll" tabindex="0" role="region" aria-label="Список проехавших автомобилей">
+          ${rows}
+        </div>
       </div>
     </div>
   `;

@@ -33,45 +33,51 @@ export function renderPassDocumentMarkup(pass: PassDocument, expectedShiftDate: 
     `
     : `
       <div class="pass-stamp-missing" aria-label="Печать отсутствует">
-        <span>ПЕЧАТЬ НЕ ОБНАРУЖЕНА</span>
+        <span>[ ПЕЧАТЬ ОТСУТСТВУЕТ ]</span>
       </div>
     `;
 
   return `
-    <div class="pass-sheet" data-action="close-pass" title="Нажмите, чтобы убрать пропуск">
-      <div class="pass-sheet-header">
-        <div>
-          <p class="pass-kicker">СЕКТОР 9 · ВЪЕЗДНОЙ ДОКУМЕНТ</p>
-          <h1 id="pass-dialog-title" class="pass-title">ПРОПУСК КПП-9</h1>
-        </div>
-        <span class="pass-code">${pass.driverCode}</span>
+    <div class="os-window pass-window" data-action="close-pass" title="Нажмите, чтобы закрыть пропуск">
+      <div class="os-titlebar os-titlebar-amber">
+        <span class="os-title-text">ПРОПУСК.DOC — ${pass.driverCode}</span>
+        <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
       </div>
+      <div class="pass-sheet">
+        <div class="pass-sheet-header">
+          <div>
+            <p class="pass-kicker">СЕКТОР 9 · ДОСЬЕ ВЪЕЗДА</p>
+            <h1 id="pass-dialog-title" class="pass-title">ПРОПУСК КПП-9</h1>
+          </div>
+          <span class="pass-code">${pass.driverCode}</span>
+        </div>
 
-      <div class="pass-grid">
-        <div class="pass-field pass-field-plate">
-          <span class="pass-label">ГОСНОМЕР</span>
-          <strong class="pass-plate-value">${pass.plate}</strong>
+        <div class="pass-grid">
+          <div class="pass-field pass-field-plate">
+            <span class="pass-label">ГОСНОМЕР</span>
+            <strong class="pass-plate-value">${pass.plate}</strong>
+          </div>
+          <div class="pass-field">
+            <span class="pass-label">ДАТА СМЕНЫ</span>
+            <strong class="pass-value">${pass.shiftDate}</strong>
+            <span class="pass-sub">Текущая: ${expectedShiftDate}</span>
+          </div>
+          <div class="pass-field">
+            <span class="pass-label">АВТОМОБИЛЬ</span>
+            <strong class="pass-value">${pass.vehicleLabel}</strong>
+          </div>
+          <div class="pass-field">
+            <span class="pass-label">ПО РЕГЛАМЕНТУ</span>
+            <strong class="pass-value">${pass.authorizedOccupants} чел. (водитель)</strong>
+          </div>
         </div>
-        <div class="pass-field">
-          <span class="pass-label">ДАТА СМЕНЫ</span>
-          <strong class="pass-value">${pass.shiftDate}</strong>
-          <span class="pass-sub">Текущая смена: ${expectedShiftDate}</span>
-        </div>
-        <div class="pass-field">
-          <span class="pass-label">АВТОМОБИЛЬ</span>
-          <strong class="pass-value">${pass.vehicleLabel}</strong>
-        </div>
-        <div class="pass-field">
-          <span class="pass-label">ПО РЕГЛАМЕНТУ</span>
-          <strong class="pass-value">${pass.authorizedOccupants} чел. (только водитель)</strong>
-        </div>
-      </div>
 
-      <div class="pass-footer">
-        ${stampHtml}
-        <button type="button" class="btn-secondary pass-close-btn" data-action="close-pass" autofocus>
-          Убрать пропуск
-        </button>
+        <div class="pass-footer">
+          ${stampHtml}
+          <button type="button" class="retro-btn retro-btn-dark pass-close-btn" data-action="close-pass" autofocus>
+            Убрать пропуск
+          </button>
+        </div>
       </div>
     </div>
   `;
