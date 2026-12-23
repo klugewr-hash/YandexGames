@@ -38,6 +38,10 @@ export type HighlightZone =
   | 'spotlight'
   | 'radio';
 
+export type CameraId = 'cam1' | 'cam2' | 'cam3';
+export type GameMode = 'story' | 'endless';
+export type EndingId = 'perfect_protocol' | 'cold_observer' | 'narrow_escape';
+
 export interface PassOverride {
   plateMismatch?: boolean;
   hasStamp?: boolean;
@@ -71,6 +75,30 @@ export interface NightConfig {
   rules: string[];
   allowedAnomalies: AnomalyId[];
   featuredAnomalies: AnomalyId[];
+}
+
+export interface BriefingConfig {
+  fileName: string;
+  author: string;
+  heading: string;
+  lines: string[];
+}
+
+export interface EndingConfig {
+  id: EndingId;
+  badge: string;
+  title: string;
+  description: string;
+}
+
+export interface StoryConfig {
+  briefings: Record<string, BriefingConfig>;
+  endings: Record<EndingId, EndingConfig>;
+}
+
+export interface DialogueConfig {
+  clean: string[];
+  byAnomaly: Record<AnomalyId, string[]>;
 }
 
 export type VehicleType = 'sedan' | 'suv' | 'van' | 'pickup';
@@ -112,6 +140,7 @@ export interface CarEncounter {
   radioStatic: boolean;
   anomalyId: AnomalyId | null;
   duplicateOfIndex: number | null;
+  intercomLine: string;
 }
 
 export interface PassedLogEntry {
@@ -134,6 +163,7 @@ export interface DecisionResult {
 
 export type GameScreen =
   | 'menu'
+  | 'briefing'
   | 'playing'
   | 'feedback'
   | 'night_complete'
@@ -165,6 +195,8 @@ export interface NightStats {
 export interface SaveData {
   unlockedNight: number;
   completedNights: number[];
+  unlockedEndings: EndingId[];
+  endlessBestStreak: number;
   totalChecked: number;
   totalCorrect: number;
   bestAccuracy: number;

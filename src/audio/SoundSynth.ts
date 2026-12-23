@@ -78,6 +78,28 @@ export class SoundSynth {
     osc.stop(ctx.currentTime + 0.055);
   }
 
+  playCamSwitch(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const length = Math.floor(ctx.sampleRate * 0.045);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 2600;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.2;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain!);
+    source.start();
+  }
+
   playSpotlight(on: boolean): void {
     if (!this.canPlay()) return;
     const ctx = this.ctx!;

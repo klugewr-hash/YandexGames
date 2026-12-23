@@ -1,4 +1,4 @@
-import type { SaveData } from './types';
+import type { EndingId, SaveData } from './types';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -11,11 +11,18 @@ export interface CloudSyncAdapter {
 }
 
 const STORAGE_KEY = 'kpp9_night_shift_save_v1';
+const VALID_ENDINGS: ReadonlySet<string> = new Set([
+  'perfect_protocol',
+  'cold_observer',
+  'narrow_escape'
+]);
 
 export function createDefaultSaveData(): SaveData {
   return {
     unlockedNight: 1,
     completedNights: [],
+    unlockedEndings: [],
+    endlessBestStreak: 0,
     totalChecked: 0,
     totalCorrect: 0,
     bestAccuracy: 0,
@@ -56,6 +63,21 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ).sort((a, b) => a - b)
     : [];
 
+  const unlockedEndings = Array.isArray(raw.unlockedEndings)
+    ? (Array.from(
+        new Set(
+          raw.unlockedEndings.filter(
+            (id): id is EndingId => typeof id === 'string' && VALID_ENDINGS.has(id)
+          )
+        )
+      ) as EndingId[])
+    : [];
+
+  const endlessBestStreak =
+    typeof raw.endlessBestStreak === 'number' && Number.isFinite(raw.endlessBestStreak)
+      ? Math.max(0, Math.floor(raw.endlessBestStreak))
+      : 0;
+
   const totalChecked =
     typeof raw.totalChecked === 'number' && raw.totalChecked >= 0
       ? Math.floor(raw.totalChecked)
@@ -74,6 +96,8 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
   return {
     unlockedNight,
     completedNights,
+    unlockedEndings,
+    endlessBestStreak,
     totalChecked,
     totalCorrect,
     bestAccuracy,
@@ -131,6 +155,10 @@ export class GameStorage {
         completedNights: Array.from(
           new Set([...local.completedNights, ...remote.completedNights])
         ).sort((a, b) => a - b),
+        unlockedEndings: Array.from(
+          new Set([...local.unlockedEndings, ...remote.unlockedEndings])
+        ),
+        endlessBestStreak: Math.max(local.endlessBestStreak, remote.endlessBestStreak),
         totalChecked: Math.max(local.totalChecked, remote.totalChecked),
         totalCorrect: Math.max(local.totalCorrect, remote.totalCorrect),
         bestAccuracy: Math.max(local.bestAccuracy, remote.bestAccuracy),

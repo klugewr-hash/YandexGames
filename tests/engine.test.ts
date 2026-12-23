@@ -172,7 +172,8 @@ describe('3. RuleEngine evaluation for all 12 anomalies and clean cars', () => {
       driverState: 'normal',
       radioStatic: false,
       anomalyId: null,
-      duplicateOfIndex: null
+      duplicateOfIndex: null,
+      intercomLine: 'Ночная смена, документы в порядке.'
     };
   }
 
@@ -408,5 +409,103 @@ describe('4. GameState lifecycle: 2 lives, free restart, rewarded continue, and 
     }
     expect(game2.getSnapshot().screen).toBe('victory');
     expect(game2.getSnapshot().save.completedNights).toContain(5);
+    expect(game2.getSnapshot().activeEnding?.id).toBe('perfect_protocol');
+    expect(game2.getSnapshot().save.unlockedEndings).toContain('perfect_protocol');
+  });
+});
+
+describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and Endless Shift', () => {
+  it('populates non-empty intercom lines for every car and validates camera switching', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+
+    game.startNight(4, 4040, { showBriefing: true });
+    expect(game.getSnapshot().screen).toBe('briefing');
+    expect(game.getSnapshot().briefing?.fileName).toBe('АРХИВ_04.TXT');
+
+    game.confirmBriefing();
+    let snap = game.getSnapshot();
+    expect(snap.screen).toBe('playing');
+    expect(snap.activeCamera).toBe('cam1');
+    expect(snap.currentCar!.intercomLine.trim().length).toBeGreaterThan(5);
+
+    game.setCamera('cam2');
+    expect(game.getSnapshot().activeCamera).toBe('cam2');
+    game.setCamera('cam3');
+    expect(game.getSnapshot().activeCamera).toBe('cam3');
+
+    // Submitting a decision resets camera back to cam1 for barrier/gate animation
+    const car = game.getSnapshot().currentCar!;
+    game.submitDecision(car.anomalyId ? 'deny' : 'allow');
+    expect(game.getSnapshot().activeCamera).toBe('cam1');
+  });
+
+  it('unlocks narrow_escape ending when Night 5 finishes with 1 mistake', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+    game.startNight(5, 5555);
+
+    let madeMistake = false;
+    while (game.getSnapshot().screen === 'playing') {
+      const car = game.getSnapshot().currentCar!;
+      const right = car.anomalyId ? 'deny' : 'allow';
+      if (!madeMistake) {
+        madeMistake = true;
+        game.submitDecision(right === 'allow' ? 'deny' : 'allow');
+      } else {
+        game.submitDecision(right);
+      }
+      game.advanceAfterFeedback();
+    }
+
+    const snap = game.getSnapshot();
+    expect(snap.screen).toBe('victory');
+    expect(snap.activeEnding?.id).toBe('narrow_escape');
+    expect(snap.save.unlockedEndings).toContain('narrow_escape');
+  });
+
+  it('runs Endless Shift continuously, tracks streak & best record, and supports rewarded continue', () => {
+    const backend = createMemoryStorage();
+    const storage = new GameStorage(backend);
+    const game = new GameState({ storage });
+
+    game.startEndlessShift(7777, { showBriefing: true });
+    expect(game.getSnapshot().screen).toBe('briefing');
+    game.confirmBriefing();
+    expect(game.getSnapshot().mode).toBe('endless');
+
+    // Solve 8 cars cleanly in Endless Shift
+    for (let i = 0; i < 8; i += 1) {
+      const car = game.getSnapshot().currentCar!;
+      const detected = detectAnomalies(
+        car,
+        game.getSnapshot().nightConfig,
+        game.getSnapshot().passedLog
+      );
+      const decision = detected.length > 0 ? 'deny' : 'allow';
+      const res = game.submitDecision(decision);
+      expect(res?.correct).toBe(true);
+      game.advanceAfterFeedback();
+    }
+
+    expect(game.getSnapshot().endlessStreak).toBe(8);
+    expect(game.getSnapshot().save.endlessBestStreak).toBe(8);
+
+    // Reload storage to confirm endlessBestStreak persisted
+    const reloaded = new GameStorage(backend).load();
+    expect(reloaded.endlessBestStreak).toBe(8);
+
+    // Make 2 mistakes -> game_over -> rewarded continue keeps streak
+    for (let m = 0; m < 2; m += 1) {
+      const car = game.getSnapshot().currentCar!;
+      const wrong = car.anomalyId ? 'allow' : 'deny';
+      game.submitDecision(wrong);
+      game.advanceAfterFeedback();
+    }
+    expect(game.getSnapshot().screen).toBe('game_over');
+    expect(game.continueAfterReward()).toBe(true);
+    expect(game.getSnapshot().screen).toBe('playing');
+    expect(game.getSnapshot().lives).toBe(1);
+    expect(game.getSnapshot().endlessStreak).toBe(8);
   });
 });

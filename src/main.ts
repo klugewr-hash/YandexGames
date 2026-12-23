@@ -31,8 +31,24 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       sound.playClick();
       clearAutoAdvance();
-      state.startNight(nightNumber);
+      state.startNight(nightNumber, undefined, { showBriefing: true });
+    },
+    onStartEndless() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.startEndlessShift(undefined, { showBriefing: true });
+    },
+    onConfirmBriefing() {
+      sound.unlock();
+      sound.playClick();
+      state.confirmBriefing();
       sdk.gameplayStart();
+    },
+    onSwitchCamera(camera) {
+      sound.unlock();
+      sound.playCamSwitch();
+      state.setCamera(camera);
     },
     onToggleSpotlight() {
       sound.unlock();
@@ -160,8 +176,7 @@ async function bootstrap(): Promise<void> {
         onClose: () => {
           state.resume('ad');
           sound.setSuspended(document.hidden);
-          state.startNight(nextNight);
-          sdk.gameplayStart();
+          state.startNight(nextNight, undefined, { showBriefing: true });
         }
       });
     },
@@ -184,6 +199,7 @@ async function bootstrap(): Promise<void> {
 
     if (
       snapshot.screen === 'menu' ||
+      snapshot.screen === 'briefing' ||
       snapshot.screen === 'game_over' ||
       snapshot.screen === 'night_complete' ||
       snapshot.screen === 'victory'
@@ -192,7 +208,6 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  // Auto-pause game and audio when tab loses focus or visibility
   const handleBackground = (): void => {
     sound.setSuspended(true);
     const snap = state.getSnapshot();
@@ -219,11 +234,22 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('blur', handleBackground);
   window.addEventListener('focus', handleForeground);
 
-  // Desktop keyboard ergonomics
   window.addEventListener('keydown', (event) => {
     const snap = state.getSnapshot();
     if (snap.screen !== 'playing' || snap.paused) return;
-    if (event.code === 'Space' && !snap.passOpen && !snap.journalOpen) {
+    if (event.code === 'Digit1') {
+      sound.unlock();
+      sound.playCamSwitch();
+      state.setCamera('cam1');
+    } else if (event.code === 'Digit2') {
+      sound.unlock();
+      sound.playCamSwitch();
+      state.setCamera('cam2');
+    } else if (event.code === 'Digit3') {
+      sound.unlock();
+      sound.playCamSwitch();
+      state.setCamera('cam3');
+    } else if (event.code === 'Space' && !snap.passOpen && !snap.journalOpen) {
       event.preventDefault();
       sound.unlock();
       const willBeOn = !snap.spotlightOn;

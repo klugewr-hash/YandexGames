@@ -1,10 +1,15 @@
 import anomaliesJson from '../config/anomalies.json';
+import dialogueJson from '../config/dialogue.json';
 import nightsJson from '../config/nights.json';
+import storyJson from '../config/story.json';
 import type {
   AnomalyConfig,
   AnomalyId,
   CarEncounter,
+  DialogueConfig,
   NightConfig,
+  PassedLogEntry,
+  StoryConfig,
   VehicleColorId,
   VehicleInfo,
   VehicleType
@@ -12,6 +17,26 @@ import type {
 
 export const ANOMALIES: AnomalyConfig[] = anomaliesJson as AnomalyConfig[];
 export const NIGHTS: NightConfig[] = nightsJson as NightConfig[];
+export const DIALOGUE: DialogueConfig = dialogueJson as DialogueConfig;
+export const STORY: StoryConfig = storyJson as StoryConfig;
+
+export const ENDLESS_NIGHT_CONFIG: NightConfig = {
+  nightNumber: 5,
+  title: 'Бесконечная смена',
+  shiftDate: '19.11',
+  expiredDate: '18.11',
+  carCount: 999,
+  anomalyCount: 0,
+  firstCarSafe: true,
+  rules: [
+    'Пропуск (19.11, печать «КПП-9», номер, авто) и включённый ближний свет',
+    'CAM-03 + Прожектор: 1 нормальный водитель, без искажений и пассажиров',
+    'Чистое стекло, спокойная рация, без дублей в ЖУРНАЛ.LOG',
+    'CAM-02: на лесной обочине в тумане не должно быть чужих глаз'
+  ],
+  allowedAnomalies: ANOMALIES.map((a) => a.id),
+  featuredAnomalies: ANOMALIES.map((a) => a.id)
+};
 
 export function createAnomalyMap(
   anomalies: AnomalyConfig[] = ANOMALIES
@@ -97,6 +122,16 @@ export function formatVehicleLabel(vehicle: Pick<VehicleInfo, 'typeLabel' | 'col
   return `${vehicle.typeLabel} · ${vehicle.colorLabel}`;
 }
 
+function pickIntercomLine(anomalyId: AnomalyId | null, rng: () => number): string {
+  if (anomalyId) {
+    const pool = DIALOGUE.byAnomaly[anomalyId];
+    if (pool && pool.length > 0 && rng() < 0.72) {
+      return pickRandom(pool, rng);
+    }
+  }
+  return pickRandom(DIALOGUE.clean, rng);
+}
+
 function generateUniquePlate(usedPlates: Set<string>, rng: () => number): string {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const l1 = pickRandom(PLATE_LETTERS, rng);
@@ -132,6 +167,51 @@ function pickDifferentVehicle(actual: VehicleInfo, rng: () => number): VehicleIn
   return buildVehicle(pickRandom(otherTypes, rng), pickRandom(otherColors, rng));
 }
 
+function applyAnomalyToCar(
+  car: CarEncounter,
+  anomalyCfg: AnomalyConfig,
+  night: NightConfig,
+  usedPlates: Set<string>,
+  rng: () => number
+): void {
+  if (anomalyCfg.passOverride.plateMismatch) {
+    car.pass.plate = mutatePlate(car.plate, usedPlates, rng);
+  }
+  if (anomalyCfg.passOverride.hasStamp === false) {
+    car.pass.hasStamp = false;
+  }
+  if (anomalyCfg.passOverride.expiredDate) {
+    car.pass.shiftDate = night.expiredDate;
+  }
+  if (anomalyCfg.passOverride.carMismatch) {
+    const fakeVehicle = pickDifferentVehicle(car.vehicle, rng);
+    car.pass.vehicleType = fakeVehicle.type;
+    car.pass.vehicleColor = fakeVehicle.colorId;
+    car.pass.vehicleLabel = formatVehicleLabel(fakeVehicle);
+  }
+  if (anomalyCfg.visualFlags.includes('headlights_off')) {
+    car.headlightsOn = false;
+  }
+  if (anomalyCfg.visualFlags.includes('handprint_glass')) {
+    car.handprintOnGlass = true;
+  }
+  if (anomalyCfg.visualFlags.includes('forest_eyes')) {
+    car.forestEyes = true;
+  }
+  if (anomalyCfg.visualFlags.includes('extra_passenger')) {
+    car.extraPassenger = true;
+  }
+  if (anomalyCfg.visualFlags.includes('empty_driver_seat')) {
+    car.driverState = 'empty';
+  }
+  if (anomalyCfg.visualFlags.includes('distorted_driver')) {
+    car.driverState = 'distorted';
+  }
+  if (anomalyCfg.visualFlags.includes('radio_static')) {
+    car.radioStatic = true;
+  }
+}
+
 function selectAnomaliesForNight(
   night: NightConfig,
   rng: () => number
@@ -141,8 +221,7 @@ function selectAnomaliesForNight(
   const selected: AnomalyId[] = [];
 
   if (featured.length > 0 && night.anomalyCount > 0) {
-    const firstFeatured = pickRandom(featured, rng);
-    selected.push(firstFeatured);
+    selected.push(pickRandom(featured, rng));
   }
 
   const remainingFeatured = shuffle(
@@ -154,14 +233,12 @@ function selectAnomaliesForNight(
     rng
   );
 
-  // Favor featured anomalies so players reliably encounter new night mechanics
   const combined = [...remainingFeatured, ...remainingPool];
   for (const id of combined) {
     if (selected.length >= night.anomalyCount) break;
     selected.push(id);
   }
 
-  // Fallback if anomalyCount > allowed.length (never happens in standard configs)
   while (selected.length < night.anomalyCount && allowed.length > 0) {
     selected.push(pickRandom(allowed, rng));
   }
@@ -188,7 +265,6 @@ export function generateNightEncounters(
   const anomalySlots = shuffle(candidateSlots, rng).slice(0, chosenAnomalies.length);
   const slotToAnomaly = new Map<number, AnomalyId>();
 
-  // If duplicate_car is chosen, assign it to the latest anomaly slot so it has maximum safe predecessors
   const orderedSlots = [...anomalySlots].sort((a, b) => a - b);
   const nonDuplicates = chosenAnomalies.filter((id) => id !== 'duplicate_car');
   const orderedAnomalies: AnomalyId[] = hasDuplicate
@@ -238,7 +314,8 @@ export function generateNightEncounters(
         driverState: 'normal',
         radioStatic: false,
         anomalyId: 'duplicate_car',
-        duplicateOfIndex: sourceCar.index
+        duplicateOfIndex: sourceCar.index,
+        intercomLine: pickIntercomLine('duplicate_car', rng)
       });
       continue;
     }
@@ -272,50 +349,112 @@ export function generateNightEncounters(
       driverState: 'normal',
       radioStatic: false,
       anomalyId,
-      duplicateOfIndex: null
+      duplicateOfIndex: null,
+      intercomLine: pickIntercomLine(anomalyId, rng)
     };
 
     if (anomalyCfg) {
-      if (anomalyCfg.passOverride.plateMismatch) {
-        car.pass.plate = mutatePlate(plate, usedPlates, rng);
-      }
-      if (anomalyCfg.passOverride.hasStamp === false) {
-        car.pass.hasStamp = false;
-      }
-      if (anomalyCfg.passOverride.expiredDate) {
-        car.pass.shiftDate = night.expiredDate;
-      }
-      if (anomalyCfg.passOverride.carMismatch) {
-        const fakeVehicle = pickDifferentVehicle(vehicle, rng);
-        car.pass.vehicleType = fakeVehicle.type;
-        car.pass.vehicleColor = fakeVehicle.colorId;
-        car.pass.vehicleLabel = formatVehicleLabel(fakeVehicle);
-      }
-      if (anomalyCfg.visualFlags.includes('headlights_off')) {
-        car.headlightsOn = false;
-      }
-      if (anomalyCfg.visualFlags.includes('handprint_glass')) {
-        car.handprintOnGlass = true;
-      }
-      if (anomalyCfg.visualFlags.includes('forest_eyes')) {
-        car.forestEyes = true;
-      }
-      if (anomalyCfg.visualFlags.includes('extra_passenger')) {
-        car.extraPassenger = true;
-      }
-      if (anomalyCfg.visualFlags.includes('empty_driver_seat')) {
-        car.driverState = 'empty';
-      }
-      if (anomalyCfg.visualFlags.includes('distorted_driver')) {
-        car.driverState = 'distorted';
-      }
-      if (anomalyCfg.visualFlags.includes('radio_static')) {
-        car.radioStatic = true;
-      }
+      applyAnomalyToCar(car, anomalyCfg, night, usedPlates, rng);
     }
 
     cars.push(car);
   }
 
   return cars;
+}
+
+export function generateEndlessCar(
+  index: number,
+  passedLog: PassedLogEntry[],
+  previousCars: CarEncounter[],
+  seed: number,
+  anomalies: AnomalyConfig[] = ANOMALIES
+): CarEncounter {
+  const rng = createRng(seed + index * 9973);
+  const anomalyMap = createAnomalyMap(anomalies);
+  const usedPlates = new Set<string>(previousCars.map((c) => c.plate));
+
+  // First car in Endless is always clean so duplicate_car can safely appear later
+  const isAnomalous = index > 0 && rng() < 0.56;
+  let anomalyId: AnomalyId | null = null;
+
+  if (isAnomalous) {
+    const candidates = ENDLESS_NIGHT_CONFIG.allowedAnomalies.filter(
+      (id) => id !== 'duplicate_car' || passedLog.length > 0
+    );
+    anomalyId = pickRandom(candidates, rng);
+  }
+
+  if (anomalyId === 'duplicate_car' && passedLog.length > 0) {
+    const sourceLog = pickRandom(passedLog, rng);
+    const sourceCar = previousCars.find((c) => c.plate === sourceLog.plate);
+    const vehicle = sourceCar
+      ? { ...sourceCar.vehicle }
+      : buildVehicle(VEHICLE_TYPES[0], VEHICLE_COLORS[0]);
+    return {
+      index,
+      id: `endless-c${index + 1}`,
+      plate: sourceLog.plate,
+      vehicle,
+      pass: {
+        plate: sourceLog.plate,
+        vehicleLabel: formatVehicleLabel(vehicle),
+        vehicleType: vehicle.type,
+        vehicleColor: vehicle.colorId,
+        shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
+        hasStamp: true,
+        authorizedOccupants: 1,
+        driverCode: sourceCar?.pass.driverCode ?? `Б-${index + 1}`
+      },
+      headlightsOn: true,
+      handprintOnGlass: false,
+      forestEyes: false,
+      extraPassenger: false,
+      driverState: 'normal',
+      radioStatic: false,
+      anomalyId: 'duplicate_car',
+      duplicateOfIndex: sourceLog.carIndex,
+      intercomLine: pickIntercomLine('duplicate_car', rng)
+    };
+  }
+
+  const vehicle = buildVehicle(
+    pickRandom(VEHICLE_TYPES, rng),
+    pickRandom(VEHICLE_COLORS, rng)
+  );
+  const plate = generateUniquePlate(usedPlates, rng);
+  const car: CarEncounter = {
+    index,
+    id: `endless-c${index + 1}`,
+    plate,
+    vehicle,
+    pass: {
+      plate,
+      vehicleLabel: formatVehicleLabel(vehicle),
+      vehicleType: vehicle.type,
+      vehicleColor: vehicle.colorId,
+      shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
+      hasStamp: true,
+      authorizedOccupants: 1,
+      driverCode: `Б-${10 + (index % 89)}`
+    },
+    headlightsOn: true,
+    handprintOnGlass: false,
+    forestEyes: false,
+    extraPassenger: false,
+    driverState: 'normal',
+    radioStatic: false,
+    anomalyId,
+    duplicateOfIndex: null,
+    intercomLine: pickIntercomLine(anomalyId, rng)
+  };
+
+  if (anomalyId) {
+    const cfg = anomalyMap.get(anomalyId);
+    if (cfg) {
+      applyAnomalyToCar(car, cfg, ENDLESS_NIGHT_CONFIG, usedPlates, rng);
+    }
+  }
+
+  return car;
 }
