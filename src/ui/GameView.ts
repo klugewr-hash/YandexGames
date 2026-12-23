@@ -1,3 +1,5 @@
+import menuBgUrl from '../assets/kpp9_menu_bg.webp';
+import windowBgUrl from '../assets/kpp9_window_bg.webp';
 import { NIGHTS } from '../engine/NightGenerator';
 import type { GameSnapshot } from '../engine/GameState';
 import { renderJournalMarkup } from './JournalModal';
@@ -80,8 +82,15 @@ export class GameView {
 
             <!-- Center: KPP Window + Bottom Document Bar -->
             <section class="window-column" aria-label="Окно КПП">
-              <div class="kpp-window" id="kpp-window">
+              <div
+                class="kpp-window"
+                id="kpp-window"
+                style="--window-bg: url('${windowBgUrl}')"
+              >
                 <div class="scene-host" id="scene-host"></div>
+                <div class="shutter-overlay" id="shutter-overlay" aria-hidden="true">
+                  <div class="shutter-badge">ШЛЮЗ ЗАКРЫТ</div>
+                </div>
                 <div class="radio-toast" id="radio-toast" hidden></div>
                 <div class="feedback-overlay" id="feedback-overlay" hidden></div>
               </div>
@@ -144,7 +153,12 @@ export class GameView {
         </div>
 
         <!-- Full-screen State Overlay (Menu / Night Complete / Game Over / Victory) -->
-        <div class="screen-overlay" id="screen-overlay" hidden></div>
+        <div
+          class="screen-overlay"
+          id="screen-overlay"
+          style="--menu-bg: url('${menuBgUrl}')"
+          hidden
+        ></div>
 
         <!-- Native Modal Dialogs -->
         <dialog id="pass-dialog" class="kpp-dialog pass-dialog" closedby="any" aria-labelledby="pass-dialog-title"></dialog>
@@ -297,6 +311,7 @@ export class GameView {
     const rulesTitle = this.root.querySelector('#rules-title')!;
     const rulesList = this.root.querySelector('#rules-list')!;
     const sceneHost = this.root.querySelector('#scene-host')!;
+    const shutterEl = this.root.querySelector('#shutter-overlay') as HTMLElement;
     const radioToast = this.root.querySelector('#radio-toast') as HTMLElement;
     const feedbackEl = this.root.querySelector('#feedback-overlay') as HTMLElement;
     const passBtn = this.root.querySelector('#btn-pass') as HTMLButtonElement;
@@ -336,6 +351,11 @@ export class GameView {
       });
       passPlate.textContent = snapshot.currentCar.pass.plate;
     }
+
+    shutterEl.classList.toggle(
+      'is-closed',
+      snapshot.screen === 'feedback' && snapshot.feedback?.actionAnimation === 'gate_close'
+    );
 
     if (snapshot.activeHint && snapshot.screen === 'playing') {
       radioToast.hidden = false;
