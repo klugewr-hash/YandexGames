@@ -44,7 +44,8 @@ export type DifficultyMode = 'standard' | 'paranoia';
 export type TensionLevel = 'calm' | 'impatient' | 'critical';
 export type UpgradeId = 'cooler' | 'thermos' | 'scanner' | 'stabilizer';
 export type ShiftPhase = 'idle_empty' | 'arriving' | 'inspecting' | 'departing_allow' | 'departing_deny';
-export type WorkspaceView = 'monitor' | 'desk';
+export type WorkspaceView = 'monitor' | 'desk' | 'xray';
+export type XRayPhase = 'idle' | 'scanning' | 'ready';
 export type EndingId =
   | 'perfect_protocol'
   | 'cold_observer'
@@ -58,6 +59,13 @@ export interface ActiveHallucination {
   camera: CameraId;
   remainingSec: number;
   caption: string;
+}
+
+export interface DispatchCall {
+  id: string;
+  text: string;
+  remainingSec: number;
+  answered: boolean;
 }
 
 export interface UpgradeConfig {

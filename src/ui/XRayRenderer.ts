@@ -1,0 +1,227 @@
+import type { CarEncounter, XRayPhase } from '../engine/types';
+
+function renderXRayChassis(car: CarEncounter): string {
+  const type = car.vehicle.type;
+  if (type === 'van') {
+    return `
+      <!-- Van side wireframe -->
+      <rect x="48" y="48" width="212" height="82" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="192" y="54" width="60" height="32" fill="#041918" stroke="#28b896" stroke-width="1" />
+      <rect x="54" y="54" width="132" height="36" fill="#041816" stroke="#1b7a66" stroke-width="1" />
+      <!-- Cargo crates in back -->
+      <rect x="64" y="94" width="38" height="28" fill="none" stroke="#269e82" stroke-width="1.5" />
+      <line x1="64" y1="94" x2="102" y2="122" stroke="#1e7d67" stroke-width="1" />
+      <rect x="108" y="100" width="28" height="22" fill="none" stroke="#269e82" stroke-width="1.5" />
+      <!-- Engine block -->
+      <rect x="228" y="96" width="26" height="24" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+      <rect x="234" y="100" width="14" height="5" fill="#4ff5cc" opacity="0.5" />
+      <rect x="234" y="109" width="14" height="5" fill="#4ff5cc" opacity="0.5" />
+    `;
+  }
+  if (type === 'pickup') {
+    return `
+      <!-- Pickup side wireframe -->
+      <rect x="44" y="92" width="224" height="38" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="136" y="54" width="84" height="38" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="142" y="60" width="70" height="28" fill="#041918" stroke="#28b896" stroke-width="1" />
+      <!-- Truck bed cargo -->
+      <rect x="54" y="78" width="66" height="14" fill="none" stroke="#269e82" stroke-width="1.5" />
+      <rect x="62" y="96" width="54" height="24" fill="none" stroke="#1e7d67" stroke-width="1" />
+      <!-- Engine block -->
+      <rect x="224" y="98" width="34" height="22" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+      <rect x="230" y="102" width="22" height="4" fill="#4ff5cc" opacity="0.5" />
+      <rect x="230" y="110" width="22" height="4" fill="#4ff5cc" opacity="0.5" />
+    `;
+  }
+  if (type === 'suv') {
+    return `
+      <!-- SUV side wireframe -->
+      <rect x="48" y="88" width="218" height="42" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="74" y="52" width="146" height="36" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="82" y="58" width="130" height="26" fill="#041918" stroke="#28b896" stroke-width="1" />
+      <!-- Spare gear in trunk -->
+      <rect x="60" y="98" width="36" height="22" fill="none" stroke="#269e82" stroke-width="1.5" />
+      <!-- Engine block -->
+      <rect x="222" y="96" width="36" height="24" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+      <rect x="228" y="101" width="24" height="4" fill="#4ff5cc" opacity="0.5" />
+      <rect x="228" y="109" width="24" height="4" fill="#4ff5cc" opacity="0.5" />
+    `;
+  }
+  return `
+    <!-- Sedan side wireframe -->
+    <rect x="44" y="92" width="228" height="38" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+    <rect x="92" y="56" width="128" height="36" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+    <rect x="100" y="62" width="112" height="26" fill="#041918" stroke="#28b896" stroke-width="1" />
+    <!-- Trunk toolbox -->
+    <rect x="56" y="100" width="34" height="20" fill="none" stroke="#269e82" stroke-width="1.5" />
+    <!-- Engine block -->
+    <rect x="224" y="98" width="38" height="22" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+    <rect x="230" y="102" width="26" height="4" fill="#4ff5cc" opacity="0.5" />
+    <rect x="230" y="110" width="26" height="4" fill="#4ff5cc" opacity="0.5" />
+  `;
+}
+
+function renderHumanSkeleton(x: number, y: number, color = '#7bffdf'): string {
+  return `
+    <g fill="${color}">
+      <!-- Skull -->
+      <rect x="${x + 4}" y="${y}" width="12" height="11" />
+      <rect x="${x + 12}" y="${y + 4}" width="3" height="3" fill="#051a18" />
+      <!-- Neck & Spine -->
+      <rect x="${x + 7}" y="${y + 11}" width="3" height="24" />
+      <!-- Ribcage -->
+      <rect x="${x + 5}" y="${y + 14}" width="12" height="2" />
+      <rect x="${x + 5}" y="${y + 18}" width="13" height="2" />
+      <rect x="${x + 5}" y="${y + 22}" width="12" height="2" />
+      <rect x="${x + 6}" y="${y + 26}" width="10" height="2" />
+      <!-- Pelvis & Legs -->
+      <rect x="${x + 6}" y="${y + 32}" width="16" height="4" />
+      <rect x="${x + 19}" y="${y + 34}" width="4" height="16" />
+      <!-- Arm reaching forward -->
+      <rect x="${x + 12}" y="${y + 15}" width="14" height="3" />
+    </g>
+  `;
+}
+
+export function renderXRayScene(car: CarEncounter | null, phase: XRayPhase): string {
+  if (!car) {
+    return `
+      <svg class="xray-svg" viewBox="0 0 320 180" shape-rendering="crispEdges" role="img" aria-label="Рентген-сканер: нет автомобиля на линии">
+        <rect width="320" height="180" fill="#031211" />
+        <rect x="12" y="12" width="296" height="156" fill="#051a18" stroke="#1e6b5b" stroke-width="2" />
+        <text x="160" y="84" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="800" fill="#46c9a8">НЕТ ТРАНСПОРТА В ЗОНЕ СКАНИРОВАНИЯ</text>
+        <text x="160" y="102" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6.4" fill="#2c8570">ВЫЗОВИТЕ МАШИНУ К ШЛАГБАУМУ</text>
+      </svg>
+    `;
+  }
+
+  let interiorMarkup = '';
+  let bioStatus = 'БИО-СИГНАТУР: 1 · НОРМА';
+  let statusAlert = false;
+
+  if (phase === 'ready') {
+    if (car.driverState === 'normal') {
+      interiorMarkup += renderHumanSkeleton(174, 64, '#7bffdf');
+    } else if (car.driverState === 'empty') {
+      statusAlert = true;
+      bioStatus = '! КАБИНА ПУСТА — ВОДИТЕЛЬ НЕ ОБНАРУЖЕН';
+      interiorMarkup += `
+        <rect x="172" y="62" width="28" height="48" fill="#5e1414" opacity="0.28" stroke="#ff5c5c" stroke-width="1.5" stroke-dasharray="3 2" />
+        <text x="186" y="89" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#ff7575">0 БИО</text>
+      `;
+    } else if (car.driverState === 'distorted') {
+      statusAlert = true;
+      bioStatus = '! АНОМАЛЬНАЯ АНАТОМИЯ ВОДИТЕЛЯ';
+      interiorMarkup += `
+        <g fill="#ffcf6e">
+          <!-- Impossibly elongated curved spine & extra-tall skull -->
+          <rect x="178" y="44" width="12" height="24" />
+          <rect x="184" y="52" width="4" height="4" fill="#260c0c" />
+          <rect x="181" y="68" width="4" height="32" />
+          <rect x="174" y="72" width="18" height="2" />
+          <rect x="174" y="77" width="18" height="2" />
+          <rect x="174" y="82" width="18" height="2" />
+          <rect x="174" y="87" width="18" height="2" />
+          <rect x="174" y="92" width="18" height="2" />
+          <rect x="182" y="74" width="22" height="3" />
+          <rect x="182" y="82" width="20" height="3" />
+        </g>
+      `;
+    }
+
+    if (car.extraPassenger) {
+      statusAlert = true;
+      bioStatus = '! ОБНАРУЖЕН 2-Й БИО-ОБЪЕКТ НА ЗАДНЕМ СИДЕНЬЕ';
+      interiorMarkup += `
+        <g class="xray-alert-pulse">
+          ${renderHumanSkeleton(122, 68, '#ff7b54')}
+          <rect x="116" y="62" width="38" height="54" fill="none" stroke="#ff5c5c" stroke-width="1.5" stroke-dasharray="3 2" />
+        </g>
+      `;
+    }
+
+    if (car.handprintOnGlass) {
+      statusAlert = true;
+      bioStatus = '! КАРАНТИН: БИО-ЗАРАЖЕНИЕ (ЧЁРНАЯ САЖА)';
+      interiorMarkup += `
+        <g class="xray-alert-pulse">
+          <rect x="200" y="62" width="18" height="24" fill="#ff4747" opacity="0.28" stroke="#ff6666" stroke-width="1.5" />
+          <rect x="204" y="67" width="4" height="4" fill="#ff9470" />
+          <rect x="210" y="71" width="5" height="5" fill="#ff5c5c" />
+          <rect x="205" y="77" width="6" height="4" fill="#ff9470" />
+        </g>
+      `;
+    }
+  }
+
+  const scanBeam =
+    phase === 'scanning'
+      ? `
+        <g class="xray-scan-beam">
+          <rect x="0" y="20" width="24" height="134" fill="#52ffd5" opacity="0.26" />
+          <rect x="11" y="20" width="3" height="134" fill="#c7fff0" />
+        </g>
+        <text x="160" y="94" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="800" fill="#a8ffea">ИДЁТ ПРОСВЕТКА САЛОНА...</text>
+      `
+      : '';
+
+  const idlePrompt =
+    phase === 'idle'
+      ? `
+        <rect x="64" y="74" width="192" height="32" fill="#031715" opacity="0.92" stroke="#39e0b8" stroke-width="1.5" />
+        <text x="160" y="88" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="7.4" font-weight="800" fill="#7bffdf">ОБЪЕКТ ЗАФИКСИРОВАН: ${car.plate}</text>
+        <text x="160" y="100" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6" fill="#46b89c">НАЖМИТЕ «ЗАПУСТИТЬ РЕНТГЕН» НИЖЕ</text>
+      `
+      : '';
+
+  return `
+    <svg class="xray-svg" viewBox="0 0 320 180" shape-rendering="crispEdges" role="img" aria-label="Рентген автомобиля ${car.plate}">
+      <rect width="320" height="180" fill="#031211" />
+      <!-- Calibration grid -->
+      <g stroke="#0e3b33" stroke-width="1">
+        <line x1="0" y1="36" x2="320" y2="36" />
+        <line x1="0" y1="72" x2="320" y2="72" />
+        <line x1="0" y1="108" x2="320" y2="108" />
+        <line x1="0" y1="144" x2="320" y2="144" />
+        <line x1="64" y1="0" x2="64" y2="180" />
+        <line x1="128" y1="0" x2="128" y2="180" />
+        <line x1="192" y1="0" x2="192" y2="180" />
+        <line x1="256" y1="0" x2="256" y2="180" />
+      </g>
+
+      <!-- Ground baseline -->
+      <rect x="20" y="142" width="280" height="2" fill="#217865" />
+
+      <!-- Vehicle wireframe -->
+      <g opacity="${phase === 'idle' ? '0.42' : '1'}">
+        ${renderXRayChassis(car)}
+        <!-- Steering wheel -->
+        <rect x="198" y="82" width="4" height="14" fill="#4ff5cc" />
+        <rect x="202" y="86" width="12" height="3" fill="#2fa388" />
+        <!-- Wheels -->
+        <rect x="74" y="120" width="32" height="24" fill="#031211" stroke="#39e0b8" stroke-width="2" />
+        <rect x="84" y="126" width="12" height="12" fill="none" stroke="#248f75" stroke-width="1.5" />
+        <rect x="206" y="120" width="32" height="24" fill="#031211" stroke="#39e0b8" stroke-width="2" />
+        <rect x="216" y="126" width="12" height="12" fill="none" stroke="#248f75" stroke-width="1.5" />
+        ${interiorMarkup}
+      </g>
+
+      ${scanBeam}
+      ${idlePrompt}
+
+      <!-- Top telemetry bar -->
+      <rect x="8" y="6" width="304" height="13" fill="#051c19" stroke="#1f6e5c" stroke-width="1" />
+      <text x="14" y="15" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#7bffdf">РЕНТГЕН-КПП9 · ${car.vehicle.typeLabel.toUpperCase()} (${car.vehicle.colorLabel.toUpperCase()}) · ${car.plate}</text>
+
+      <!-- Bottom status bar -->
+      <rect x="8" y="158" width="304" height="15" fill="${statusAlert ? '#421212' : '#051f1b'}" stroke="${statusAlert ? '#ff5e5e' : '#2aa68a'}" stroke-width="1" />
+      <text x="14" y="168" font-family="'JetBrains Mono', monospace" font-size="6.4" font-weight="800" fill="${statusAlert ? '#ffcfcf' : '#8cffdf'}">${
+        phase === 'ready'
+          ? bioStatus
+          : phase === 'scanning'
+            ? 'СКАНИРОВАНИЕ ВНУТРЕННЕГО ОБЪЁМА...'
+            : 'СТАТУС: ОЖИДАНИЕ КОМАНДЫ ОПЕРАТОРА'
+      }</text>
+    </svg>
+  `;
+}

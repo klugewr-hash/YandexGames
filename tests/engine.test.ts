@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DISPATCH_BONUS,
   GameState,
   MAX_LIVES,
   PENALTY_PER_MISTAKE,
@@ -542,8 +543,8 @@ describe('6. Psychological horror & tension mechanics: overheat, patience, Dossi
     // Cannot turn spotlight back on while overheated
     expect(game.toggleSpotlight()).toBe(false);
 
-    // Cool down for 3.5 seconds (-26/s -> drops below 25 threshold)
-    for (let i = 0; i < 14; i += 1) {
+    // Cool down for 4.0 seconds (-22/s -> drops below 25 threshold)
+    for (let i = 0; i < 16; i += 1) {
       game.tick(0.25);
     }
     expect(game.getSnapshot().spotlightOverheated).toBe(false);
@@ -624,25 +625,29 @@ describe('6. Psychological horror & tension mechanics: overheat, patience, Dossi
   });
 });
 
-describe('7. Expansion: manual shift start, arrival/departure phases, Desk view, CAM-4 queue, 6 personas, Credits/Shop, and Hallucinations', () => {
-  it('starts in idle_empty with manualStart, transitions through arriving -> inspecting, and updates CAM-4 queue count', () => {
+describe('7. Expansion: Desk start, CAM-4 upcoming cars, X-Ray scanner, Fuse & Dispatch events, Credits/Shop, and Hallucinations', () => {
+  it('starts on Desk in idle_empty with manualStart, exposes exact upcomingCars for CAM-4, and animates arrival', () => {
     const storage = new GameStorage(createMemoryStorage());
     const game = new GameState({ storage });
 
     game.startNight(1, 3030, { manualStart: true });
     let snap = game.getSnapshot();
     expect(snap.screen).toBe('playing');
+    expect(snap.workspaceView).toBe('desk');
     expect(snap.shiftPhase).toBe('idle_empty');
     expect(snap.currentCar).toBeNull();
     expect(snap.remainingQueueCount).toBe(5);
+    expect(snap.upcomingCars).toHaveLength(5);
+    expect(snap.upcomingCars[0].plate).toBe(snap.cars[0].plate);
     expect(snap.patienceActive).toBe(false);
 
     // Cannot submit decision before calling first car
     expect(game.submitDecision('allow')).toBeNull();
 
-    // Switch to CAM-4 while road is empty
+    // Switch to CAM-4 while road is empty -> switches to monitor & cam4
     game.setCamera('cam4');
     expect(game.getSnapshot().activeCamera).toBe('cam4');
+    expect(game.getSnapshot().workspaceView).toBe('monitor');
 
     // Call first car -> switches to cam1 & arriving phase
     expect(game.callNextCar()).toBe(true);
@@ -651,6 +656,8 @@ describe('7. Expansion: manual shift start, arrival/departure phases, Desk view,
     expect(snap.activeCamera).toBe('cam1');
     expect(snap.currentCar).not.toBeNull();
     expect(snap.remainingQueueCount).toBe(4);
+    expect(snap.upcomingCars).toHaveLength(4);
+    expect(snap.upcomingCars[0].plate).toBe(snap.cars[1].plate);
 
     // Tick 1.0s (2x0.5s) -> completes arrival
     const evs1 = game.tick(0.5);
@@ -687,40 +694,69 @@ describe('7. Expansion: manual shift start, arrival/departure phases, Desk view,
     }
   });
 
-  it('supports stepping away from monitor to desk (pausing patience & turning off spotlight) and returning', () => {
+  it('slows patience gently at Desk/X-Ray, runs X-Ray scan to ready, handles fuse trip & dispatch radio bonus', () => {
     const storage = new GameStorage(createMemoryStorage());
     const game = new GameState({ storage });
 
     game.startNight(2, 4444);
-    expect(game.getSnapshot().workspaceView).toBe('monitor');
-    expect(game.getSnapshot().patienceActive).toBe(true);
     expect(game.toggleSpotlight()).toBe(true);
 
+    // Stepping to X-Ray turns off spotlight and slows patience progression to 35%
+    game.setWorkspaceView('xray');
+    expect(game.getSnapshot().workspaceView).toBe('xray');
+    expect(game.getSnapshot().spotlightOn).toBe(false);
+
+    expect(game.triggerXRayScan()).toBe(true);
+    expect(game.getSnapshot().xrayPhase).toBe('scanning');
+    const x1 = game.tick(0.5);
+    expect(x1).not.toContain('xray_ready');
+    const x2 = game.tick(0.5);
+    expect(x2).toContain('xray_ready');
+    expect(game.getSnapshot().xrayPhase).toBe('ready');
+
+    // Verify patience advanced gently (1.0s * 0.35 / 42s < 0.02)
+    expect(game.getSnapshot().patienceRatio).toBeGreaterThan(0);
+    expect(game.getSnapshot().patienceRatio).toBeLessThan(0.03);
+
+    // Advance time on Desk to trigger Dispatch call (14s) and Electrical Fuse trip (30s)
     game.setWorkspaceView('desk');
-    let snap = game.getSnapshot();
-    expect(snap.workspaceView).toBe('desk');
-    expect(snap.spotlightOn).toBe(false);
-    expect(snap.patienceActive).toBe(false);
-
-    // Ticking while at desk does not advance patience
-    for (let i = 0; i < 20; i += 1) {
-      game.tick(0.5);
+    let sawDispatchRing = false;
+    let sawFuseTrip = false;
+    for (let i = 0; i < 65; i += 1) {
+      const evs = game.tick(0.5);
+      if (evs.includes('dispatch_ring')) {
+        sawDispatchRing = true;
+        const beforeCredits = game.getSnapshot().save.credits;
+        const call = game.answerDispatchCall();
+        expect(call?.answered).toBe(true);
+        expect(game.getSnapshot().save.credits).toBe(beforeCredits + DISPATCH_BONUS);
+      }
+      if (evs.includes('fuse_trip')) {
+        sawFuseTrip = true;
+        expect(game.getSnapshot().fuseTripped).toBe(true);
+        // Spotlight blocked while fuse is tripped
+        game.setWorkspaceView('monitor');
+        expect(game.toggleSpotlight()).toBe(false);
+        game.setWorkspaceView('desk');
+        expect(game.resetFuse()).toBe(true);
+        expect(game.getSnapshot().fuseTripped).toBe(false);
+        break;
+      }
     }
-    expect(game.getSnapshot().patienceRatio).toBe(0);
-    expect(game.getSnapshot().screen).toBe('playing');
-
-    // Return to monitor resumes patience tracking
-    game.setWorkspaceView('monitor');
-    expect(game.getSnapshot().workspaceView).toBe('monitor');
-    expect(game.getSnapshot().patienceActive).toBe(true);
+    expect(sawDispatchRing).toBe(true);
+    expect(sawFuseTrip).toBe(true);
   });
 
-  it('awards credits, deducts mistake penalties, grants perfect night bonus, persists catch counts, and applies shop upgrades', () => {
+  it('awards credits, verifies clean original upgrade descriptions, persists catch counts, and applies shop upgrades', () => {
     const backend = createMemoryStorage();
     const storage = new GameStorage(backend);
     const game = new GameState({ storage });
 
     expect(UPGRADES).toHaveLength(4);
+    for (const u of UPGRADES) {
+      expect(u.description.toLowerCase()).not.toContain('papers');
+      expect(u.description.toLowerCase()).not.toContain('monkeys');
+    }
 
     // Complete Night 1 cleanly (5 cars * 50₽ + 150₽ perfect bonus = 400₽)
     game.startNight(1, 1234);
@@ -740,8 +776,8 @@ describe('7. Expansion: manual shift start, arrival/departure phases, Desk view,
 
     // Purchase stabilizer (380₽) -> leaves 20₽, grants 3 maxLives on next night
     expect(game.buyUpgrade('stabilizer')).toBe(true);
-    expect(game.buyUpgrade('stabilizer')).toBe(false); // no duplicate buy
-    expect(game.buyUpgrade('cooler')).toBe(false); // insufficient funds (20₽ < 180₽)
+    expect(game.buyUpgrade('stabilizer')).toBe(false);
+    expect(game.buyUpgrade('cooler')).toBe(false);
     expect(game.getSnapshot().save.credits).toBe(20);
     expect(game.getSnapshot().maxLives).toBe(MAX_LIVES + 1);
 
@@ -788,4 +824,5 @@ describe('7. Expansion: manual shift start, arrival/departure phases, Desk view,
     expect(res?.correct).toBe(true);
   });
 });
+
 

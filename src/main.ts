@@ -18,12 +18,26 @@ async function bootstrap(): Promise<void> {
   const sound = new SoundSynth(initialSave.muted);
 
   let autoAdvanceTimer: number | null = null;
+  let radioVoiceEnabled = true;
 
   const clearAutoAdvance = (): void => {
     if (autoAdvanceTimer !== null) {
       window.clearTimeout(autoAdvanceTimer);
       autoAdvanceTimer = null;
     }
+  };
+
+  const speakCurrentCar = (impatient = false): void => {
+    if (!radioVoiceEnabled) return;
+    const snap = state.getSnapshot();
+    const car = snap.currentCar;
+    if (!car || snap.shiftPhase !== 'inspecting') return;
+    const line = impatient ? car.impatientLine : car.intercomLine;
+    const profile =
+      car.driverState === 'distorted' || car.driverState === 'empty'
+        ? 'eerie'
+        : car.driver.personaId;
+    sound.playRadioVoice(line, profile);
   };
 
   const view = new GameView(appRoot, {
@@ -57,6 +71,34 @@ async function bootstrap(): Promise<void> {
       sound.playClick();
       state.setWorkspaceView(viewMode);
     },
+    onTriggerXRay() {
+      sound.unlock();
+      if (state.triggerXRayScan()) {
+        sound.playXRayScan();
+      } else {
+        sound.playError();
+      }
+    },
+    onResetFuse() {
+      sound.unlock();
+      if (state.resetFuse()) {
+        sound.playBreakerReset();
+      } else {
+        sound.playClick();
+      }
+    },
+    onAnswerDispatch() {
+      sound.unlock();
+      const call = state.answerDispatchCall();
+      if (call) {
+        sound.playCashChime();
+        if (radioVoiceEnabled) {
+          sound.playRadioVoice(call.text, 'dispatch');
+        }
+      } else {
+        sound.playClick();
+      }
+    },
     onSwitchCamera(camera) {
       sound.unlock();
       sound.playCamSwitch();
@@ -71,7 +113,7 @@ async function bootstrap(): Promise<void> {
       const changed = state.toggleSpotlight();
       if (changed) {
         sound.playSpotlight(!before.spotlightOn);
-      } else if (before.spotlightOverheated) {
+      } else if (before.spotlightOverheated || before.fuseTripped) {
         sound.playOverheatTrip();
       }
     },
@@ -116,7 +158,7 @@ async function bootstrap(): Promise<void> {
         if (decision === 'allow') {
           sound.playBarrierUp();
         } else {
-          sound.playGateClose();
+          sound.playRejectSignal();
         }
         window.setTimeout(() => sound.playEngineDepart(), 220);
         clearAutoAdvance();
@@ -152,7 +194,10 @@ async function bootstrap(): Promise<void> {
           sdk.gameplayStop();
         },
         onRewarded: () => {
-          state.requestRadioHint();
+          const hint = state.requestRadioHint();
+          if (hint && radioVoiceEnabled) {
+            sound.playRadioVoice(hint.text, 'dispatch');
+          }
         },
         onClose: () => {
           state.resume('ad');
@@ -169,6 +214,16 @@ async function bootstrap(): Promise<void> {
       sound.setMuted(nextMuted);
       state.setMuted(nextMuted);
       if (!nextMuted) sound.playClick();
+    },
+    onToggleRadioVoice() {
+      sound.unlock();
+      radioVoiceEnabled = !radioVoiceEnabled;
+      view.setRadioVoiceEnabled(radioVoiceEnabled);
+      if (radioVoiceEnabled) {
+        sound.playRadioVoice('Связь КПП-9 в норме', 'dispatch');
+      } else {
+        sound.playClick();
+      }
     },
     onPauseToggle(open) {
       sound.unlock();
@@ -265,7 +320,17 @@ async function bootstrap(): Promise<void> {
     if (events.length === 0) return;
     const snap = state.getSnapshot();
     for (const ev of events) {
-      if (ev === 'overheat') {
+      if (ev === 'car_arrived') {
+        speakCurrentCar(false);
+      } else if (ev === 'xray_ready') {
+        sound.playClick();
+      } else if (ev === 'fuse_trip') {
+        sound.playFuseTrip();
+      } else if (ev === 'dispatch_ring') {
+        sound.playDispatchRing();
+      } else if (ev === 'dispatch_missed') {
+        sound.playError();
+      } else if (ev === 'overheat') {
         sound.playOverheatTrip();
       } else if (ev === 'tension_impatient') {
         if (snap.currentCar?.anomalyId) {
@@ -273,6 +338,7 @@ async function bootstrap(): Promise<void> {
         } else {
           sound.playHorn();
         }
+        speakCurrentCar(true);
       } else if (ev === 'tension_critical') {
         sound.playGlassKnock();
       } else if (ev === 'timeout') {
@@ -334,7 +400,7 @@ async function bootstrap(): Promise<void> {
     } else if (event.code === 'KeyE') {
       sound.unlock();
       sound.playClick();
-      state.setWorkspaceView(snap.workspaceView === 'desk' ? 'monitor' : 'desk');
+      state.setWorkspaceView(snap.workspaceView === 'monitor' ? 'desk' : 'monitor');
     } else if (event.code === 'Space' && !snap.passOpen && !snap.journalOpen) {
       event.preventDefault();
       sound.unlock();
@@ -342,11 +408,15 @@ async function bootstrap(): Promise<void> {
         if (state.callNextCar()) sound.playEngineArrive();
         return;
       }
+      if (snap.workspaceView === 'xray') {
+        if (state.triggerXRayScan()) sound.playXRayScan();
+        return;
+      }
       const before = state.getSnapshot();
       const changed = state.toggleSpotlight();
       if (changed) {
         sound.playSpotlight(!before.spotlightOn);
-      } else if (before.spotlightOverheated) {
+      } else if (before.spotlightOverheated || before.fuseTripped) {
         sound.playOverheatTrip();
       }
     } else if (event.code === 'KeyP') {

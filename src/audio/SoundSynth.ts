@@ -382,6 +382,192 @@ export class SoundSynth {
     source.start(now);
   }
 
+  /**
+   * Low-bitrate garbled radio voice with bandpass radio filter & soft hiss bed.
+   * No mechanical typewriter clicks — pure muffled walkie-talkie syllable cadence.
+   */
+  playRadioVoice(
+    text: string,
+    profile:
+      | 'dispatch'
+      | 'trucker'
+      | 'engineer'
+      | 'medic'
+      | 'courier'
+      | 'veteran'
+      | 'inspector'
+      | 'eerie' = 'dispatch'
+  ): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+
+    const basePitchMap: Record<typeof profile, number> = {
+      dispatch: 172,
+      trucker: 112,
+      engineer: 158,
+      medic: 218,
+      courier: 146,
+      veteran: 104,
+      inspector: 165,
+      eerie: 84
+    };
+    const basePitch = basePitchMap[profile];
+    const clean = text.replace(/\s+/g, ' ').trim();
+    const syllableCount = Math.min(11, Math.max(5, Math.ceil(clean.length / 7)));
+    const totalDur = syllableCount * 0.085 + 0.14;
+
+    // Subtle radio carrier hiss bed underneath the speech
+    const hissLen = Math.floor(ctx.sampleRate * totalDur);
+    const hissBuf = ctx.createBuffer(1, hissLen, ctx.sampleRate);
+    const hissData = hissBuf.getChannelData(0);
+    for (let i = 0; i < hissLen; i += 1) {
+      const p = i / hissLen;
+      const env = p < 0.08 ? p / 0.08 : p > 0.9 ? (1 - p) / 0.1 : 1;
+      hissData[i] = (Math.random() * 2 - 1) * env;
+    }
+    const hissSrc = ctx.createBufferSource();
+    hissSrc.buffer = hissBuf;
+    const hissFilter = ctx.createBiquadFilter();
+    hissFilter.type = 'bandpass';
+    hissFilter.frequency.value = 1850;
+    hissFilter.Q.value = 1.8;
+    const hissGain = ctx.createGain();
+    hissGain.gain.value = 0.055;
+    hissSrc.connect(hissFilter);
+    hissFilter.connect(hissGain);
+    hissGain.connect(this.masterGain!);
+    hissSrc.start(now);
+
+    // Garbled vocal formant bursts through tight radio bandpass
+    const radioBand = ctx.createBiquadFilter();
+    radioBand.type = 'bandpass';
+    radioBand.frequency.value = profile === 'medic' ? 1280 : profile === 'eerie' ? 620 : 960;
+    radioBand.Q.value = 3.2;
+    radioBand.connect(this.masterGain!);
+
+    for (let i = 0; i < syllableCount; i += 1) {
+      const chCode = clean.charCodeAt((i * 5) % Math.max(1, clean.length)) || 65;
+      const stepOffset = 0.035 + i * 0.082;
+      const dur = 0.055 + (chCode % 3) * 0.012;
+      const pitchJitter = 0.86 + ((chCode % 9) / 9) * 0.28;
+      const freq = basePitch * pitchJitter;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = profile === 'eerie' ? 'triangle' : 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + stepOffset);
+      osc.frequency.linearRampToValueAtTime(
+        freq * (i % 2 === 0 ? 1.08 : 0.91),
+        now + stepOffset + dur
+      );
+      gain.gain.setValueAtTime(0.001, now + stepOffset);
+      gain.gain.linearRampToValueAtTime(0.11, now + stepOffset + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + stepOffset + dur);
+      osc.connect(gain);
+      gain.connect(radioBand);
+      osc.start(now + stepOffset);
+      osc.stop(now + stepOffset + dur + 0.01);
+    }
+  }
+
+  playXRayScan(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.linearRampToValueAtTime(520, now + 0.55);
+    osc.frequency.exponentialRampToValueAtTime(280, now + 0.95);
+    lfo.frequency.value = 26;
+    lfoGain.gain.value = 18;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.98);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 1.0);
+    lfo.stop(now + 1.0);
+  }
+
+  playFuseTrip(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.36);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  playBreakerReset(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.14);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  playDispatchRing(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [740, 980].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+      gain.gain.setValueAtTime(0.09, now + idx * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.09);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now + idx * 0.11);
+      osc.stop(now + idx * 0.11 + 0.1);
+    });
+  }
+
+  playRejectSignal(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [310, 220].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.13);
+      gain.gain.setValueAtTime(0.16, now + idx * 0.13);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.13 + 0.12);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now + idx * 0.13);
+      osc.stop(now + idx * 0.13 + 0.13);
+    });
+  }
+
   private canPlay(): boolean {
     return Boolean(this.ctx && this.masterGain && !this.muted && !this.suspended);
   }

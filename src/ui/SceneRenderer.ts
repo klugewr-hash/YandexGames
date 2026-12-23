@@ -11,11 +11,13 @@ import type {
 
 export interface SceneRenderOptions {
   car: CarEncounter | null;
+  upcomingCars: CarEncounter[];
   camera: CameraId;
   mode: GameMode;
   shiftPhase: ShiftPhase;
   remainingQueueCount: number;
   spotlightOn: boolean;
+  fuseTripped?: boolean;
   feedback: FeedbackState | null;
   highlightZone: HighlightZone | null;
   forestClose?: boolean;
@@ -285,15 +287,22 @@ function renderPixelCabin(car: CarEncounter, spotlightOn: boolean): string {
 
 function renderPixelHandprint(scale = 1, tx = 0, ty = 0): string {
   return `
-    <g class="glass-handprint" transform="translate(${tx} ${ty}) scale(${scale})" opacity="0.9">
+    <g class="glass-handprint" transform="translate(${tx} ${ty}) scale(${scale})" opacity="0.95">
+      <!-- Quarantine black soot smear + dripping streaks from inside glass -->
+      <rect x="129" y="79" width="16" height="19" fill="#2b1212" opacity="0.34" />
       <rect x="130" y="80" width="14" height="15" fill="#9cc4cc" opacity="0.16" />
-      <rect x="133" y="87" width="8" height="7" fill="#070a0d" />
-      <rect x="134" y="93" width="6" height="2" fill="#070a0d" />
-      <rect x="131" y="82" width="2" height="6" fill="#070a0d" />
-      <rect x="134" y="79" width="2" height="8" fill="#070a0d" />
-      <rect x="137" y="79" width="2" height="8" fill="#070a0d" />
-      <rect x="140" y="81" width="2" height="7" fill="#070a0d" />
-      <rect x="130" y="89" width="3" height="3" fill="#070a0d" />
+      <rect x="133" y="87" width="8" height="7" fill="#050708" />
+      <rect x="134" y="93" width="6" height="2" fill="#050708" />
+      <rect x="131" y="82" width="2" height="6" fill="#050708" />
+      <rect x="134" y="79" width="2" height="8" fill="#050708" />
+      <rect x="137" y="79" width="2" height="8" fill="#050708" />
+      <rect x="140" y="81" width="2" height="7" fill="#050708" />
+      <rect x="130" y="89" width="3" height="3" fill="#050708" />
+      <!-- Oily black soot drips running down inner windshield -->
+      <rect x="134" y="95" width="1" height="6" fill="#070a0b" />
+      <rect x="138" y="94" width="2" height="5" fill="#070a0b" />
+      <rect x="139" y="99" width="1" height="4" fill="#070a0b" />
+      <rect x="132" y="92" width="1" height="4" fill="#3a1616" opacity="0.7" />
     </g>
   `;
 }
@@ -350,29 +359,89 @@ function renderCam2Forest(
   highlightZone: HighlightZone | null,
   forestClose: boolean,
   criticalTension: boolean,
-  hallucination: ActiveHallucination | null
+  hallucination: ActiveHallucination | null,
+  fuseTripped: boolean
 ): string {
   const hasRealEyes = Boolean(car?.forestEyes);
-  const eyesMarkup = hasRealEyes
+
+  // Clear, unmistakable humanoid entity behind the chain-link fence
+  const entityBehindFence = hasRealEyes
     ? forestClose
       ? `
         <g class="forest-eyes is-close">
-          <rect x="150" y="42" width="44" height="72" fill="#04080a" opacity="0.86" />
-          <rect x="158" y="30" width="28" height="22" fill="#04080a" opacity="0.92" />
-          <rect x="160" y="41" width="8" height="6" fill="#ffdf6e" opacity="0.46" />
-          <rect x="176" y="41" width="8" height="6" fill="#ffdf6e" opacity="0.46" />
-          <rect x="162" y="42" width="4" height="3" fill="#fffbe0" />
-          <rect x="178" y="42" width="4" height="3" fill="#fffbe0" />
+          <!-- Tall hooded/gaunt figure right up against the chain-link fence -->
+          <rect x="134" y="66" width="56" height="92" fill="#091114" />
+          <rect x="136" y="66" width="52" height="3" fill="#4f787a" opacity="0.55" />
+          <rect x="144" y="34" width="36" height="36" fill="#0b1417" />
+          <rect x="148" y="30" width="28" height="6" fill="#0b1417" />
+          <rect x="146" y="34" width="32" height="2" fill="#6d9996" opacity="0.5" />
+          <!-- Pale gaunt face area behind mesh -->
+          <rect x="150" y="42" width="24" height="22" fill="#1e2d30" />
+          <!-- Wide unmistakable glowing pale-amber eyes staring through the fence -->
+          <rect x="151" y="48" width="9" height="6" fill="#ffe17d" opacity="0.5" />
+          <rect x="164" y="48" width="9" height="6" fill="#ffe17d" opacity="0.5" />
+          <rect x="153" y="49" width="5" height="4" fill="#fffbe6" />
+          <rect x="166" y="49" width="5" height="4" fill="#fffbe6" />
+          <rect x="155" y="50" width="2" height="2" fill="#0d1214" />
+          <rect x="168" y="50" width="2" height="2" fill="#0d1214" />
+          <!-- Arms reaching out toward the fence -->
+          <rect x="120" y="72" width="16" height="14" fill="#0b1417" />
+          <rect x="188" y="72" width="16" height="14" fill="#0b1417" />
         </g>
       `
       : `
         <g class="forest-eyes">
-          <rect x="172" y="58" width="24" height="36" fill="#050a0c" opacity="0.72" />
-          <rect x="176" y="52" width="16" height="12" fill="#050a0c" opacity="0.8" />
-          <rect x="177" y="59" width="5" height="4" fill="#ffd966" opacity="0.38" />
-          <rect x="187" y="59" width="5" height="4" fill="#ffd966" opacity="0.38" />
-          <rect x="178" y="60" width="3" height="2" fill="#fff9d6" />
-          <rect x="188" y="60" width="3" height="2" fill="#fff9d6" />
+          <!-- Clear standing humanoid figure behind the perimeter fence -->
+          <rect x="144" y="74" width="42" height="78" fill="#0a1215" />
+          <rect x="146" y="74" width="38" height="2" fill="#4d7578" opacity="0.55" />
+          <rect x="151" y="48" width="28" height="28" fill="#0c1518" />
+          <rect x="154" y="45" width="22" height="5" fill="#0c1518" />
+          <rect x="155" y="54" width="20" height="18" fill="#1b292c" />
+          <!-- Bright staring eyes through the wire -->
+          <rect x="156" y="59" width="7" height="5" fill="#ffdf70" opacity="0.48" />
+          <rect x="167" y="59" width="7" height="5" fill="#ffdf70" opacity="0.48" />
+          <rect x="157" y="60" width="4" height="3" fill="#fffbe3" />
+          <rect x="168" y="60" width="4" height="3" fill="#fffbe3" />
+          <rect x="159" y="61" width="1" height="1" fill="#0a0e10" />
+          <rect x="170" y="61" width="1" height="1" fill="#0a0e10" />
+          <!-- Arms holding onto fence -->
+          <rect x="132" y="78" width="14" height="12" fill="#0c1518" />
+          <rect x="184" y="78" width="14" height="12" fill="#0c1518" />
+        </g>
+      `
+    : '';
+
+  // Pale pixel fingers visibly clutching OVER the chain-link fence wire!
+  const handsGrippingFence = hasRealEyes
+    ? forestClose
+      ? `
+        <g class="fence-grip-hands">
+          <!-- Left hand gripping wire mesh -->
+          <rect x="116" y="71" width="11" height="15" fill="#7c8f88" />
+          <rect x="118" y="73" width="2" height="11" fill="#23302f" />
+          <rect x="121" y="73" width="2" height="11" fill="#23302f" />
+          <rect x="124" y="73" width="2" height="11" fill="#23302f" />
+          <rect x="116" y="71" width="11" height="2" fill="#b4c9c0" />
+          <!-- Right hand gripping wire mesh -->
+          <rect x="197" y="71" width="11" height="15" fill="#7c8f88" />
+          <rect x="199" y="73" width="2" height="11" fill="#23302f" />
+          <rect x="202" y="73" width="2" height="11" fill="#23302f" />
+          <rect x="205" y="73" width="2" height="11" fill="#23302f" />
+          <rect x="197" y="71" width="11" height="2" fill="#b4c9c0" />
+        </g>
+      `
+      : `
+        <g class="fence-grip-hands">
+          <!-- Left hand gripping wire mesh -->
+          <rect x="128" y="77" width="9" height="12" fill="#748780" />
+          <rect x="130" y="79" width="1" height="8" fill="#1e2929" />
+          <rect x="133" y="79" width="1" height="8" fill="#1e2929" />
+          <rect x="128" y="77" width="9" height="2" fill="#a8bdb5" />
+          <!-- Right hand gripping wire mesh -->
+          <rect x="193" y="77" width="9" height="12" fill="#748780" />
+          <rect x="195" y="79" width="1" height="8" fill="#1e2929" />
+          <rect x="198" y="79" width="1" height="8" fill="#1e2929" />
+          <rect x="193" y="77" width="9" height="2" fill="#a8bdb5" />
         </g>
       `
     : '';
@@ -381,7 +450,7 @@ function renderCam2Forest(
   const hallucinationMarkup =
     hallucination?.kind === 'cam2_stare'
       ? `
-        <g class="hallucination-layer" opacity="0.82">
+        <g class="hallucination-layer" opacity="0.86">
           <rect x="12" y="84" width="56" height="96" fill="#060a0c" />
           <rect x="20" y="62" width="40" height="34" fill="#080d10" />
           <rect x="26" y="75" width="8" height="4" fill="#e6f5ed" />
@@ -395,29 +464,30 @@ function renderCam2Forest(
 
   const motionBadge = hasRealEyes
     ? `
-      <rect x="10" y="156" width="${forestClose ? '146' : '124'}" height="14" fill="#5e1616" opacity="0.94" />
-      <rect x="10" y="156" width="${forestClose ? '146' : '124'}" height="1" fill="#ff6666" />
+      <rect x="10" y="156" width="${forestClose ? '164' : '150'}" height="14" fill="#5e1616" opacity="0.95" />
+      <rect x="10" y="156" width="${forestClose ? '164' : '150'}" height="1" fill="#ff6666" />
       <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6.2" font-weight="800" fill="#ffe0e0">${
-        forestClose ? '! ОБЪЕКТ У САМОЙ СЕТКИ' : '! ДВИЖЕНИЕ ЗА СЕТКОЙ'
+        forestClose ? '! КТО-ТО ДЕРЖИТСЯ ЗА СЕТКУ' : '! ОБЪЕКТ У ЗАБОРА ПЕРИМЕТРА'
       }</text>
     `
     : `
-      <rect x="10" y="156" width="118" height="14" fill="#102124" opacity="0.88" />
-      <rect x="10" y="156" width="118" height="1" fill="#467a80" />
-      <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6.2" font-weight="700" fill="#9cd1c8">ПЕРИМЕТР: БЕЗ ДВИЖЕНИЯ</text>
+      <rect x="10" y="156" width="124" height="14" fill="#102124" opacity="0.9" />
+      <rect x="10" y="156" width="124" height="1" fill="#467a80" />
+      <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6.2" font-weight="700" fill="#9cd1c8">ПЕРИМЕТР: ЗАБОР ЧИСТ</text>
     `;
 
   const hintRing =
     highlightZone === 'forest'
-      ? `<rect x="150" y="30" width="44" height="50" class="hint-ring" />`
+      ? `<rect x="122" y="34" width="84" height="72" class="hint-ring" />`
       : '';
 
   const glitchOverlay =
-    car?.radioStatic || (criticalTension && car?.anomalyId) || hallucination?.kind === 'cam2_stare'
+    car?.radioStatic || (criticalTension && car?.anomalyId) || hallucination?.kind === 'cam2_stare' || fuseTripped
       ? `
-        <g class="cam-glitch-bars" opacity="0.58">
+        <g class="cam-glitch-bars" opacity="0.62">
           <rect x="0" y="42" width="320" height="2" fill="#ff5252" />
           <rect x="0" y="112" width="320" height="1" fill="#8df5e4" />
+          ${fuseTripped ? `<rect x="0" y="0" width="320" height="180" fill="#050809" opacity="0.68" />` : ''}
         </g>
       `
       : '';
@@ -429,10 +499,39 @@ function renderCam2Forest(
       preserveAspectRatio="xMidYMax meet"
       shape-rendering="crispEdges"
       role="img"
-      aria-label="Камера CAM-02 Обочина: ${hasRealEyes ? 'в лесу за сеткой видны светящиеся глаза' : 'лесная обочина пуста'}"
+      aria-label="Камера CAM-02 Обочина: ${hasRealEyes ? 'у забора стоит фигура, держится руками за сетку и смотрит в камеру' : 'периметр за забором пуст'}"
     >
-      <rect x="0" y="0" width="320" height="180" fill="#143a33" opacity="0.16" />
-      ${eyesMarkup}
+      <defs>
+        <pattern id="chainLinkMesh" width="16" height="16" patternUnits="userSpaceOnUse">
+          <path d="M0 8 L8 0 L16 8 L8 16 Z" fill="none" stroke="#395252" stroke-width="1" opacity="0.65" />
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="320" height="180" fill="#102e28" opacity="0.22" />
+
+      <!-- Entity standing behind the perimeter chain-link fence -->
+      ${entityBehindFence}
+
+      <!-- Foreground steel perimeter chain-link fence -->
+      <g class="perimeter-fence">
+        <!-- Top barbed wire strands -->
+        <line x1="0" y1="22" x2="320" y2="22" stroke="#4f6969" stroke-width="1" />
+        <line x1="0" y1="28" x2="320" y2="28" stroke="#3a5252" stroke-width="1" />
+        <!-- Mesh wall -->
+        <rect x="0" y="30" width="320" height="128" fill="url(#chainLinkMesh)" />
+        <!-- Steel horizontal rails -->
+        <rect x="0" y="30" width="320" height="3" fill="#233033" />
+        <rect x="0" y="30" width="320" height="1" fill="#5e7a7a" />
+        <rect x="0" y="106" width="320" height="2" fill="#233033" opacity="0.7" />
+        <!-- Vertical steel fence posts -->
+        <rect x="74" y="18" width="6" height="142" fill="#1e292c" />
+        <rect x="75" y="18" width="2" height="142" fill="#4e6669" opacity="0.6" />
+        <rect x="242" y="18" width="6" height="142" fill="#1e292c" />
+        <rect x="243" y="18" width="2" height="142" fill="#4e6669" opacity="0.6" />
+      </g>
+
+      <!-- Entity hands wrapped OVER the fence wire! -->
+      ${handsGrippingFence}
+
       ${hallucinationMarkup}
       ${hintRing}
       ${motionBadge}
@@ -616,37 +715,141 @@ function renderCam3CabinZoom(
   `;
 }
 
+function renderSideProfileCar(
+  x: number,
+  y: number,
+  scale: number,
+  type: 'sedan' | 'suv' | 'van' | 'pickup',
+  hex: string,
+  accentHex: string,
+  headlightsOn: boolean,
+  plateTag?: string
+): string {
+  const s = scale.toFixed(2);
+  let bodySvg = '';
+  if (type === 'van') {
+    bodySvg = `
+      <rect x="0" y="6" width="56" height="24" fill="${hex}" />
+      <rect x="1" y="5" width="54" height="2" fill="${accentHex}" />
+      <rect x="38" y="9" width="14" height="10" fill="#13262e" />
+      <rect x="6" y="10" width="28" height="8" fill="${accentHex}" opacity="0.65" />
+    `;
+  } else if (type === 'suv') {
+    bodySvg = `
+      <rect x="0" y="16" width="56" height="14" fill="${hex}" />
+      <rect x="10" y="6" width="34" height="11" fill="${hex}" />
+      <rect x="13" y="8" width="12" height="8" fill="#13262e" />
+      <rect x="28" y="8" width="13" height="8" fill="#13262e" />
+      <rect x="12" y="5" width="30" height="1" fill="#4f6670" />
+    `;
+  } else if (type === 'pickup') {
+    bodySvg = `
+      <rect x="0" y="16" width="58" height="14" fill="${hex}" />
+      <rect x="24" y="7" width="20" height="10" fill="${hex}" />
+      <rect x="27" y="9" width="14" height="7" fill="#13262e" />
+      <rect x="2" y="14" width="20" height="2" fill="${accentHex}" />
+    `;
+  } else {
+    bodySvg = `
+      <rect x="0" y="17" width="56" height="13" fill="${hex}" />
+      <rect x="13" y="8" width="28" height="10" fill="${hex}" />
+      <rect x="16" y="10" width="10" height="7" fill="#13262e" />
+      <rect x="28" y="10" width="11" height="7" fill="#13262e" />
+    `;
+  }
+
+  const headBeam = headlightsOn
+    ? `
+      <polygon points="56,20 82,13 82,31 56,26" fill="#ffe18c" opacity="0.16" />
+      <rect x="54" y="20" width="3" height="5" fill="#fff7d1" />
+    `
+    : `<rect x="54" y="20" width="3" height="5" fill="#202a2e" />`;
+
+  const plateCallout = plateTag
+    ? `
+      <rect x="12" y="-11" width="38" height="9" fill="#0d1316" stroke="#85a6a0" stroke-width="0.8" />
+      <rect x="13" y="-10" width="36" height="7" fill="#ede6d5" />
+      <text x="31" y="-4.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="4.8" font-weight="800" fill="#121619">${plateTag}</text>
+    `
+    : '';
+
+  return `
+    <g transform="translate(${x} ${y}) scale(${s})">
+      <rect x="-2" y="30" width="62" height="4" fill="#04080a" opacity="0.65" />
+      ${bodySvg}
+      <!-- Dark outline trim & bumper -->
+      <rect x="0" y="28" width="57" height="2" fill="#141a1e" />
+      <!-- Red brake/tail light -->
+      <rect x="0" y="20" width="2" height="5" fill="#ff4747" />
+      <rect x="-3" y="19" width="3" height="7" fill="#ff3838" opacity="0.3" />
+      <!-- Front headlights -->
+      ${headBeam}
+      <!-- Wheels -->
+      <rect x="8" y="25" width="10" height="8" fill="#0d1114" />
+      <rect x="11" y="27" width="4" height="4" fill="#526269" />
+      <rect x="40" y="25" width="10" height="8" fill="#0d1114" />
+      <rect x="43" y="27" width="4" height="4" fill="#526269" />
+      ${plateCallout}
+    </g>
+  `;
+}
+
 function renderCam4Queue(
+  upcomingCars: CarEncounter[],
   remainingQueueCount: number,
   mode: GameMode,
-  hallucination: ActiveHallucination | null
+  hallucination: ActiveHallucination | null,
+  fuseTripped: boolean
 ): string {
-  // Draw receding cars lined up down the foggy highway (from farthest to closest)
-  const visibleSlots = Math.min(5, remainingQueueCount);
-  const queueCars: string[] = [];
+  // Side-angle highway view: cars lined up left-to-right waiting toward KPP-9 on the right
+  const previewList: Array<{
+    type: 'sedan' | 'suv' | 'van' | 'pickup';
+    hex: string;
+    accentHex: string;
+    headlightsOn: boolean;
+    plate?: string;
+  }> =
+    mode === 'endless'
+      ? [
+          { type: 'sedan', hex: '#435b6e', accentHex: '#2c3d4a', headlightsOn: true },
+          { type: 'suv', hex: '#3d5444', accentHex: '#28382d', headlightsOn: true },
+          { type: 'van', hex: '#8c7e62', accentHex: '#635843', headlightsOn: true },
+          { type: 'pickup', hex: '#6e3b38', accentHex: '#4a2624', headlightsOn: true }
+        ]
+      : upcomingCars.slice(0, 4).map((c, idx) => ({
+          type: c.vehicle.type,
+          hex: c.vehicle.hex,
+          accentHex: c.vehicle.accentHex,
+          headlightsOn: c.headlightsOn,
+          // Show exact error-free license plate tag on the lead waiting vehicle!
+          plate: idx === 0 ? c.plate : undefined
+        }));
 
-  for (let i = visibleSlots - 1; i >= 0; i -= 1) {
-    const t = i / 4; // 0 = nearest waiting car, 1 = farthest in mist
-    const y = Math.round(118 - t * 34);
-    const w = Math.round(44 - t * 24);
-    const h = Math.round(22 - t * 12);
-    const x = Math.round(160 - w / 2 + (i % 2 === 0 ? -4 : 4) * t);
-    const lightW = Math.max(3, Math.round(w * 0.18));
-    const lightH = Math.max(2, Math.round(h * 0.22));
-    const alpha = (0.95 - t * 0.45).toFixed(2);
-    queueCars.push(`
-      <g opacity="${alpha}">
-        <rect x="${x - 3}" y="${y + h}" width="${w + 6}" height="3" fill="#05090b" />
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#1a2429" />
-        <rect x="${x + 3}" y="${y + 2}" width="${Math.max(4, w - 6)}" height="${Math.max(3, Math.round(h * 0.4))}" fill="#0c1519" />
-        <!-- Twin warm waiting headlights + mist bloom -->
-        <rect x="${x + 1}" y="${y + h - lightH - 2}" width="${lightW + 2}" height="${lightH + 2}" fill="#ffd26a" opacity="0.35" />
-        <rect x="${x + w - lightW - 3}" y="${y + h - lightH - 2}" width="${lightW + 2}" height="${lightH + 2}" fill="#ffd26a" opacity="0.35" />
-        <rect x="${x + 2}" y="${y + h - lightH - 1}" width="${lightW}" height="${lightH}" fill="#fff4c4" />
-        <rect x="${x + w - lightW - 2}" y="${y + h - lightH - 1}" width="${lightW}" height="${lightH}" fill="#fff4c4" />
-      </g>
-    `);
-  }
+  // Draw cars from left (farthest back in queue) to right (closest to KPP-9 checkpoint)
+  const slots = [
+    { x: 222, y: 102, scale: 1.05 }, // 1st waiting (closest to KPP-9)
+    { x: 146, y: 103, scale: 0.96 }, // 2nd
+    { x: 76, y: 104, scale: 0.88 },  // 3rd
+    { x: 14, y: 106, scale: 0.8 }    // 4th
+  ];
+
+  const queueCarsMarkup = previewList
+    .map((item, idx) => {
+      const slot = slots[idx];
+      if (!slot) return '';
+      return renderSideProfileCar(
+        slot.x,
+        slot.y,
+        slot.scale,
+        item.type,
+        item.hex,
+        item.accentHex,
+        item.headlightsOn,
+        item.plate
+      );
+    })
+    .reverse()
+    .join('');
 
   // Eerie non-jumpscare hallucination: tall dark figure standing right in front of CAM-04 lens staring straight at you!
   const watcherSvg =
@@ -656,12 +859,10 @@ function renderCam4Queue(
           <rect x="116" y="72" width="88" height="108" fill="#06090b" opacity="0.96" />
           <rect x="132" y="34" width="56" height="48" fill="#090e11" />
           <rect x="136" y="30" width="48" height="8" fill="#090e11" />
-          <!-- Unblinking pale eyes staring directly into the CCTV lens -->
           <rect x="142" y="52" width="12" height="5" fill="#e8f3ec" />
           <rect x="166" y="52" width="12" height="5" fill="#e8f3ec" />
           <rect x="147" y="53" width="3" height="3" fill="#070a0c" />
           <rect x="171" y="53" width="3" height="3" fill="#070a0c" />
-          <!-- Faint static interference bar -->
           <rect x="0" y="64" width="320" height="2" fill="#8df5e4" opacity="0.45" />
           <rect x="0" y="128" width="320" height="1" fill="#ff5c5c" opacity="0.5" />
         </g>
@@ -672,8 +873,10 @@ function renderCam4Queue(
     mode === 'endless'
       ? 'ОЧЕРЕДЬ НА ШОССЕ: БЕСКОНЕЧНЫЙ ПОТОК'
       : remainingQueueCount === 0
-        ? 'ОЧЕРЕДЬ НА ШОССЕ: ПОСЛЕДНЯЯ МАШИНА У ШЛАГБАУМА'
-        : `ОЧЕРЕДЬ НА ШОССЕ: ЕЩЁ ${remainingQueueCount} АВТО`;
+        ? 'ОЧЕРЕДЬ ПУСТА · ПОСЛЕДНЯЯ МАШИНА У ПОСТА'
+        : `В ОЧЕРЕДИ: ${remainingQueueCount} АВТО${
+            previewList[0]?.plate ? ` · СЛЕДУЮЩАЯ: ${previewList[0].plate}` : ''
+          }`;
 
   return `
     <svg
@@ -684,19 +887,49 @@ function renderCam4Queue(
       role="img"
       aria-label="Камера CAM-04 Очередь: ${queueText}"
     >
-      <!-- Highway night mist overlay -->
-      <rect x="0" y="0" width="320" height="180" fill="#0b1a20" opacity="0.34" />
-      <!-- Waiting car line receding down the road -->
-      ${queueCars.join('')}
-      <!-- Distant queue signpost -->
-      <rect x="44" y="108" width="3" height="38" fill="#232c30" />
-      <rect x="34" y="102" width="24" height="10" fill="#182226" stroke="#53666e" stroke-width="1" />
-      <text x="46" y="109" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="4.8" font-weight="800" fill="#ffd27a">КПП-9</text>
-      <!-- Watching figure hallucination (non-jumpscare) -->
+      <!-- Night sky & pine forest horizon -->
+      <rect x="0" y="0" width="320" height="92" fill="#0b181d" />
+      <rect x="0" y="54" width="320" height="38" fill="#102226" />
+      <!-- Distant jagged pine silhouettes -->
+      <polygon points="0,84 18,52 34,84 52,48 70,84 94,56 116,84 138,44 160,84 186,54 208,84 232,46 254,84 280,52 304,84 320,62 320,96 0,96" fill="#081316" />
+      <!-- Highway sodium lamp posts casting warm light cones -->
+      <g>
+        <rect x="86" y="28" width="3" height="68" fill="#263338" />
+        <rect x="86" y="28" width="14" height="3" fill="#263338" />
+        <rect x="96" y="31" width="5" height="2" fill="#ffe082" />
+        <polygon points="98,33 56,142 140,142" fill="#ffd970" opacity="0.1" />
+        <rect x="246" y="28" width="3" height="68" fill="#263338" />
+        <rect x="234" y="28" width="14" height="3" fill="#263338" />
+        <rect x="234" y="31" width="5" height="2" fill="#ffe082" />
+        <polygon points="236,33 192,142 282,142" fill="#ffd970" opacity="0.12" />
+      </g>
+      <!-- Roadside metal guardrail -->
+      <rect x="0" y="94" width="320" height="4" fill="#324147" />
+      <rect x="0" y="94" width="320" height="1" fill="#637b85" />
+      <!-- Wet highway asphalt -->
+      <rect x="0" y="98" width="320" height="82" fill="#131c20" />
+      <rect x="0" y="138" width="320" height="2" fill="#25343b" />
+      <!-- Dashed amber road markings -->
+      <rect x="14" y="146" width="24" height="2" fill="#c99a3a" opacity="0.55" />
+      <rect x="64" y="146" width="24" height="2" fill="#c99a3a" opacity="0.55" />
+      <rect x="114" y="146" width="24" height="2" fill="#c99a3a" opacity="0.55" />
+      <rect x="164" y="146" width="24" height="2" fill="#c99a3a" opacity="0.55" />
+      <rect x="214" y="146" width="24" height="2" fill="#c99a3a" opacity="0.55" />
+      <rect x="264" y="146" width="24" height="2" fill="#c99a3a" opacity="0.55" />
+      <!-- Right-side KPP-9 direction signpost -->
+      <rect x="296" y="72" width="3" height="34" fill="#2c383d" />
+      <rect x="282" y="62" width="32" height="12" fill="#182226" stroke="#648085" stroke-width="1" />
+      <text x="298" y="70" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="5.2" font-weight="800" fill="#ffd27a">КПП-9 →</text>
+
+      <!-- Real side-profile queued cars in actual colors & body types! -->
+      ${queueCarsMarkup}
+
       ${watcherSvg}
+      ${fuseTripped ? `<rect x="0" y="0" width="320" height="180" fill="#050809" opacity="0.68" />` : ''}
+
       <!-- Bottom queue status bar -->
-      <rect x="10" y="156" width="212" height="14" fill="#101c20" opacity="0.92" />
-      <rect x="10" y="156" width="212" height="1" fill="#5aa19a" />
+      <rect x="10" y="156" width="276" height="14" fill="#0e1a1e" opacity="0.94" />
+      <rect x="10" y="156" width="276" height="1" fill="#5aa19a" />
       <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#c6f0e8">${queueText}</text>
     </svg>
   `;
@@ -705,11 +938,13 @@ function renderCam4Queue(
 export function renderCheckpointScene(options: SceneRenderOptions): string {
   const {
     car,
+    upcomingCars,
     camera,
     mode,
     shiftPhase,
     remainingQueueCount,
     spotlightOn,
+    fuseTripped = false,
     feedback,
     highlightZone,
     forestClose = false,
@@ -718,17 +953,26 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
   } = options;
 
   if (camera === 'cam2') {
-    return renderCam2Forest(car, highlightZone, forestClose, criticalTension, hallucination);
+    return renderCam2Forest(
+      car,
+      highlightZone,
+      forestClose,
+      criticalTension,
+      hallucination,
+      fuseTripped
+    );
   }
   if (camera === 'cam3') {
     return renderCam3CabinZoom(car, spotlightOn, highlightZone);
   }
   if (camera === 'cam4') {
-    return renderCam4Queue(remainingQueueCount, mode, hallucination);
+    return renderCam4Queue(upcomingCars, remainingQueueCount, mode, hallucination, fuseTripped);
   }
 
   const isBarrierOpen =
     feedback?.actionAnimation === 'barrier_up' || shiftPhase === 'departing_allow';
+  const isRejected =
+    feedback?.actionAnimation === 'gate_close' || shiftPhase === 'departing_deny';
   const vehicleMotionClass =
     shiftPhase === 'arriving'
       ? 'is-arriving'
@@ -990,6 +1234,33 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
         }
       </g>
 
+      ${
+        isRejected
+          ? `
+        <g class="reject-strobe-sign">
+          <rect x="88" y="34" width="144" height="22" fill="#3b0c0c" opacity="0.94" stroke="#ff4a4a" stroke-width="2" />
+          <rect x="92" y="38" width="10" height="14" fill="#ff3b3b" />
+          <rect x="218" y="38" width="10" height="14" fill="#ff3b3b" />
+          <text x="160" y="48.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.2" font-weight="800" fill="#ffe6e6">СТОП · РАЗВОРОТ</text>
+          <rect x="0" y="0" width="320" height="180" fill="#ff2a2a" opacity="0.1" />
+        </g>
+      `
+          : ''
+      }
+      ${
+        fuseTripped
+          ? `
+        <g class="fuse-blackout-layer">
+          <rect x="0" y="0" width="320" height="180" fill="#06090b" opacity="0.72" />
+          <rect x="0" y="64" width="320" height="3" fill="#ffae42" opacity="0.45" />
+          <rect x="0" y="102" width="320" height="2" fill="#ff5252" opacity="0.4" />
+          <rect x="52" y="74" width="216" height="30" fill="#17120c" stroke="#f0a848" stroke-width="1.5" />
+          <text x="160" y="87" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="7.2" font-weight="800" fill="#ffd97a">⚡ ПОТЕРЯ ПИТАНИЯ КАМЕР</text>
+          <text x="160" y="98" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="5.6" fill="#e0c79b">ВЕРНИТЕСЬ К СТОЛУ И ВКЛЮЧИТЕ ЭЛЕКТРОЩИТОК</text>
+        </g>
+      `
+          : ''
+      }
       ${glitchOverlaySvg}
     </svg>
   `;

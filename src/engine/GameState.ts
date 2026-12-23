@@ -22,6 +22,7 @@ import type {
   CarEncounter,
   DecisionResult,
   DifficultyMode,
+  DispatchCall,
   EndingConfig,
   EndingId,
   FeedbackState,
@@ -36,16 +37,17 @@ import type {
   ShiftPhase,
   TensionLevel,
   UpgradeId,
-  WorkspaceView
+  WorkspaceView,
+  XRayPhase
 } from './types';
 
 export const MAX_LIVES = 2;
 
 const SPOTLIGHT_HEAT_RATE: Record<DifficultyMode, number> = {
-  standard: 22,
-  paranoia: 30
+  standard: 34,
+  paranoia: 44
 };
-const SPOTLIGHT_COOL_RATE = 26;
+const SPOTLIGHT_COOL_RATE = 22;
 const SPOTLIGHT_RECOVERY_THRESHOLD = 25;
 
 const PATIENCE_DURATION: Record<DifficultyMode, number> = {
@@ -54,13 +56,24 @@ const PATIENCE_DURATION: Record<DifficultyMode, number> = {
 };
 
 const ARRIVAL_DURATION_SEC = 0.95;
+const XRAY_DURATION_SEC = 1.0;
 
 export const REWARD_PER_CAR: Record<DifficultyMode, number> = {
   standard: 50,
   paranoia: 75
 };
+export const DISPATCH_BONUS = 15;
 export const PENALTY_PER_MISTAKE = 40;
 export const PERFECT_NIGHT_BONUS = 150;
+
+const DISPATCH_LINES: string[] = [
+  'КПП-9, приём. На 4-м километре пропала связь с патрулём. Проверяй каждую кабину.',
+  'Дежурный, отзовись. По трассе идёт туман, возможны скачки напряжения на щитке.',
+  'Пост-9, база. Если на стекле изнутри чёрная сажа — немедленный разворот по карантину.',
+  'Слышишь меня, смена? У сетки на втором столбе кто-то ходит. Из будки не выходи.',
+  'КПП-9, проверка связи. Не задерживай чистые машины, но двойников из журнала не пускай.',
+  'Дежурный, напоминаю: рентген-сканер в будке просвечивает салон даже при перегреве лампы.'
+];
 
 export const PARANORMAL_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
   'distorted_driver',
@@ -77,7 +90,11 @@ export type TickEvent =
   | 'timeout'
   | 'lightning'
   | 'car_arrived'
-  | 'hallucination';
+  | 'hallucination'
+  | 'xray_ready'
+  | 'fuse_trip'
+  | 'dispatch_ring'
+  | 'dispatch_missed';
 
 export interface GameSnapshot {
   screen: GameScreen;
@@ -85,11 +102,15 @@ export interface GameSnapshot {
   difficulty: DifficultyMode;
   workspaceView: WorkspaceView;
   shiftPhase: ShiftPhase;
+  xrayPhase: XRayPhase;
+  fuseTripped: boolean;
+  dispatchCall: DispatchCall | null;
   nightNumber: number;
   nightConfig: NightConfig;
   briefing: BriefingConfig | null;
   activeEnding: EndingConfig | null;
   cars: CarEncounter[];
+  upcomingCars: CarEncounter[];
   currentCarIndex: number;
   currentCar: CarEncounter | null;
   remainingQueueCount: number;
@@ -135,6 +156,13 @@ export class GameState {
   private shiftPhase: ShiftPhase = 'inspecting';
   private arrivalTimer = 0;
   private animatedTransitions = false;
+  private xrayPhase: XRayPhase = 'idle';
+  private xrayTimer = 0;
+  private fuseTripped = false;
+  private fuseCooldown = 36;
+  private dispatchCall: DispatchCall | null = null;
+  private dispatchCooldown = 16;
+  private dispatchIndex = 0;
   private nightNumber = 1;
   private nightConfig: NightConfig;
   private briefing: BriefingConfig | null = null;
@@ -210,7 +238,6 @@ export class GameState {
 
   private isPatienceEnabled(): boolean {
     if (this.screen !== 'playing' || this.shiftPhase !== 'inspecting') return false;
-    if (this.workspaceView === 'desk') return false;
     if (this.mode === 'story' && this.nightNumber === 1 && this.currentCarIndex === 0) {
       return false;
     }
@@ -225,6 +252,16 @@ export class GameState {
       return this.cars.length;
     }
     return Math.max(0, this.cars.length - this.currentCarIndex - 1);
+  }
+
+  private computeUpcomingCars(): CarEncounter[] {
+    if (this.mode === 'endless') {
+      return [];
+    }
+    if (this.shiftPhase === 'idle_empty') {
+      return this.cars.slice(0, 5);
+    }
+    return this.cars.slice(this.currentCarIndex + 1, this.currentCarIndex + 6);
   }
 
   getSnapshot(): GameSnapshot {
@@ -250,11 +287,15 @@ export class GameState {
       difficulty: this.difficulty,
       workspaceView: this.workspaceView,
       shiftPhase: this.shiftPhase,
+      xrayPhase: this.xrayPhase,
+      fuseTripped: this.fuseTripped,
+      dispatchCall: this.dispatchCall ? { ...this.dispatchCall } : null,
       nightNumber: this.nightNumber,
       nightConfig: this.nightConfig,
       briefing: this.briefing,
       activeEnding: this.activeEnding,
       cars: this.cars,
+      upcomingCars: this.computeUpcomingCars(),
       currentCarIndex: this.currentCarIndex,
       currentCar,
       remainingQueueCount: this.computeRemainingQueue(),
@@ -372,12 +413,56 @@ export class GameState {
     if (this.screen !== 'playing' && this.screen !== 'feedback') return;
     if (this.workspaceView === view) return;
     this.workspaceView = view;
-    if (view === 'desk') {
+    if (view !== 'monitor') {
       this.spotlightOn = false;
       this.passOpen = false;
       this.journalOpen = false;
     }
     this.emit();
+  }
+
+  triggerXRayScan(): boolean {
+    if (
+      this.screen !== 'playing' ||
+      this.shiftPhase !== 'inspecting' ||
+      this.pauseReasons.size > 0 ||
+      this.fuseTripped ||
+      !this.cars[this.currentCarIndex]
+    ) {
+      return false;
+    }
+    if (this.xrayPhase !== 'idle') return false;
+    this.xrayPhase = 'scanning';
+    this.xrayTimer = XRAY_DURATION_SEC;
+    this.emit();
+    return true;
+  }
+
+  resetFuse(): boolean {
+    if (!this.fuseTripped || this.pauseReasons.size > 0) return false;
+    this.fuseTripped = false;
+    this.fuseCooldown = this.hasUpgrade('stabilizer') ? 58 : 34;
+    this.emit();
+    return true;
+  }
+
+  answerDispatchCall(): DispatchCall | null {
+    if (!this.dispatchCall || this.dispatchCall.answered || this.pauseReasons.size > 0) {
+      return null;
+    }
+    this.dispatchCall = {
+      ...this.dispatchCall,
+      answered: true,
+      remainingSec: 6.5
+    };
+    this.nightStats.earnedCredits += DISPATCH_BONUS;
+    this.save = this.storage.save({
+      ...this.save,
+      credits: this.save.credits + DISPATCH_BONUS
+    });
+    const answered = { ...this.dispatchCall };
+    this.emit();
+    return answered;
   }
 
   goToMenu(): void {
@@ -392,6 +477,8 @@ export class GameState {
     this.feedback = null;
     this.activeHint = null;
     this.activeHallucination = null;
+    this.fuseTripped = false;
+    this.dispatchCall = null;
     this.pauseReasons.delete('user');
     this.resetCarMeters();
     this.emit();
@@ -428,9 +515,13 @@ export class GameState {
       perfectBonus: 0
     };
     this.animatedTransitions = Boolean(options?.manualStart);
-    this.workspaceView = 'monitor';
+    this.workspaceView = options?.manualStart ? 'desk' : 'monitor';
     this.shiftPhase = options?.manualStart ? 'idle_empty' : 'inspecting';
     this.arrivalTimer = 0;
+    this.fuseTripped = false;
+    this.fuseCooldown = this.hasUpgrade('stabilizer') ? 54 : 30;
+    this.dispatchCall = null;
+    this.dispatchCooldown = 14;
     this.hallucinationCooldown = this.hasUpgrade('thermos') ? 20 : 12;
     this.resetCarMeters();
     this.activeHint = config.firstCarTutorialHint
@@ -479,13 +570,17 @@ export class GameState {
       perfectBonus: 0
     };
     this.animatedTransitions = Boolean(options?.manualStart);
-    this.workspaceView = 'monitor';
+    this.workspaceView = options?.manualStart ? 'desk' : 'monitor';
     this.shiftPhase = options?.manualStart ? 'idle_empty' : 'inspecting';
     this.arrivalTimer = 0;
+    this.fuseTripped = false;
+    this.fuseCooldown = this.hasUpgrade('stabilizer') ? 48 : 26;
+    this.dispatchCall = null;
+    this.dispatchCooldown = 16;
     this.hallucinationCooldown = this.hasUpgrade('thermos') ? 18 : 10;
     this.resetCarMeters();
     this.activeHint = {
-      text: 'Бесконечная смена: активны все 12 аномалий и все 4 камеры.',
+      text: 'Бесконечная смена: активны все 12 аномалий, рентген, щиток и рация.',
       zone: null
     };
 
@@ -600,6 +695,7 @@ export class GameState {
       this.screen !== 'playing' ||
       this.shiftPhase !== 'inspecting' ||
       this.workspaceView !== 'monitor' ||
+      this.fuseTripped ||
       this.pauseReasons.size > 0
     ) {
       return false;
@@ -690,6 +786,63 @@ export class GameState {
       return [];
     }
 
+    // 0b. X-Ray scan completion countdown
+    if (this.xrayPhase === 'scanning') {
+      this.xrayTimer -= dt;
+      if (this.xrayTimer <= 0) {
+        this.xrayTimer = 0;
+        this.xrayPhase = 'ready';
+        events.push('xray_ready');
+        changed = true;
+      }
+    }
+
+    // 0c. Booth time-management: Electrical fuse surge (Nights 2-5, Endless, or Paranoia)
+    const allowDistractions =
+      this.mode === 'endless' ||
+      this.nightNumber >= 2 ||
+      this.difficulty === 'paranoia';
+
+    if (allowDistractions && !this.fuseTripped) {
+      this.fuseCooldown -= dt;
+      if (this.fuseCooldown <= 0) {
+        this.fuseTripped = true;
+        this.spotlightOn = false;
+        events.push('fuse_trip');
+        changed = true;
+      }
+    }
+
+    // 0d. Booth time-management: Dispatch radio calls (Night 1 Car 2+ and all higher nights)
+    const allowDispatch = allowDistractions || this.currentCarIndex >= 1;
+    if (this.dispatchCall) {
+      this.dispatchCall.remainingSec -= dt;
+      if (this.dispatchCall.remainingSec <= 0) {
+        const wasMissed = !this.dispatchCall.answered;
+        this.dispatchCall = null;
+        this.dispatchCooldown = this.difficulty === 'paranoia' ? 22 : 30;
+        if (wasMissed) {
+          this.patienceElapsed += 5;
+          events.push('dispatch_missed');
+        }
+        changed = true;
+      }
+    } else if (allowDispatch) {
+      this.dispatchCooldown -= dt;
+      if (this.dispatchCooldown <= 0) {
+        const line = DISPATCH_LINES[this.dispatchIndex % DISPATCH_LINES.length];
+        this.dispatchIndex += 1;
+        this.dispatchCall = {
+          id: `dispatch-${this.dispatchIndex}`,
+          text: line,
+          remainingSec: 18,
+          answered: false
+        };
+        events.push('dispatch_ring');
+        changed = true;
+      }
+    }
+
     // Hallucination countdown & cooldown
     if (this.hallucinationCooldown > 0) {
       this.hallucinationCooldown = Math.max(0, this.hallucinationCooldown - dt);
@@ -704,8 +857,8 @@ export class GameState {
 
     // 1. Spotlight heat & overheat recovery
     const prevHeatRounded = Math.round(this.spotlightHeat);
-    const coolerMult = this.hasUpgrade('cooler') ? 0.65 : 1;
-    const coolSpeed = this.hasUpgrade('cooler') ? SPOTLIGHT_COOL_RATE * 1.35 : SPOTLIGHT_COOL_RATE;
+    const coolerMult = this.hasUpgrade('cooler') ? 0.58 : 1;
+    const coolSpeed = this.hasUpgrade('cooler') ? SPOTLIGHT_COOL_RATE * 1.45 : SPOTLIGHT_COOL_RATE;
 
     if (this.spotlightOn) {
       const rate = SPOTLIGHT_HEAT_RATE[this.difficulty] * coolerMult;
@@ -727,11 +880,12 @@ export class GameState {
       changed = true;
     }
 
-    // 2. Patience tension pressure
+    // 2. Patience tension pressure (runs slower at 35% while working at Desk or X-Ray)
     if (this.isPatienceEnabled()) {
       const maxPatience = this.getPatienceLimit();
       const prevRatioPct = Math.floor((this.patienceElapsed / maxPatience) * 100);
-      this.patienceElapsed += dt;
+      const speedMult = this.workspaceView === 'monitor' ? 1 : 0.35;
+      this.patienceElapsed += dt * speedMult;
       const ratio = this.patienceElapsed / maxPatience;
       const nextRatioPct = Math.floor(ratio * 100);
       if (nextRatioPct !== prevRatioPct) {
@@ -848,7 +1002,7 @@ export class GameState {
         headline:
           decision === 'allow'
             ? `ПРОПУЩЕНО · +${reward} ₽`
-            : `ШЛЮЗ ЗАКРЫТ · +${reward} ₽`,
+            : `ОТКАЗ · РАЗВОРОТ · +${reward} ₽`,
         reason: result.reason,
         carIndex: this.currentCarIndex,
         creditsDelta: reward
@@ -1027,6 +1181,8 @@ export class GameState {
     this.spotlightOn = false;
     this.spotlightHeat = 0;
     this.spotlightOverheated = false;
+    this.xrayPhase = 'idle';
+    this.xrayTimer = 0;
     this.patienceElapsed = 0;
     this.tensionLevel = 'calm';
   }
