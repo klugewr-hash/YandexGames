@@ -1,0 +1,151 @@
+[
+  {
+    "nightNumber": 1,
+    "title": "Ночь 1 — Инструктаж",
+    "shiftDate": "14.11",
+    "expiredDate": "13.11",
+    "carCount": 5,
+    "anomalyCount": 2,
+    "firstCarSafe": true,
+    "firstCarTutorialHint": "Сверь номер на бампере и в пропуске. Если всё чисто — жми ПРОПУСТИТЬ",
+    "rules": [
+      "Госномер на бампере совпадает с пропуском, стоит красная печать «КПП-9»",
+      "Ближний свет фар автомобиля должен быть включён"
+    ],
+    "allowedAnomalies": [
+      "plate_mismatch",
+      "missing_stamp",
+      "headlights_off"
+    ],
+    "featuredAnomalies": [
+      "plate_mismatch",
+      "missing_stamp",
+      "headlights_off"
+    ]
+  },
+  {
+    "nightNumber": 2,
+    "title": "Ночь 2 — Прожектор",
+    "shiftDate": "15.11",
+    "expiredDate": "14.11",
+    "carCount": 5,
+    "anomalyCount": 3,
+    "firstCarSafe": false,
+    "firstCarTutorialHint": "Сегодня проверяй дату, авто в пропуске и салон прожектором.",
+    "rules": [
+      "Пропуск: дата 15.11, печать «КПП-9», верные номер, тип и цвет авто",
+      "Ближний свет фар включён",
+      "Прожектор: в салоне только водитель (1 человек по регламенту)"
+    ],
+    "allowedAnomalies": [
+      "plate_mismatch",
+      "missing_stamp",
+      "headlights_off",
+      "expired_date",
+      "car_mismatch",
+      "extra_passenger"
+    ],
+    "featuredAnomalies": [
+      "expired_date",
+      "car_mismatch",
+      "extra_passenger"
+    ]
+  },
+  {
+    "nightNumber": 3,
+    "title": "Ночь 3 — Помехи",
+    "shiftDate": "16.11",
+    "expiredDate": "15.11",
+    "carCount": 6,
+    "anomalyCount": 3,
+    "firstCarSafe": true,
+    "firstCarTutorialHint": "Сверяй повторные машины по Журналу и следи за стеклом и рацией.",
+    "rules": [
+      "Пропуск (16.11, печать, номер, авто), включённые фары, 1 человек в салоне",
+      "Чистое лобовое стекло без следов; рация на подоконнике без красных помех",
+      "Дубли запрещены — сверяй номера по «Журналу проехавших»"
+    ],
+    "allowedAnomalies": [
+      "plate_mismatch",
+      "missing_stamp",
+      "headlights_off",
+      "expired_date",
+      "car_mismatch",
+      "extra_passenger",
+      "handprint_glass",
+      "duplicate_car",
+      "radio_static"
+    ],
+    "featuredAnomalies": [
+      "handprint_glass",
+      "duplicate_car",
+      "radio_static"
+    ]
+  },
+  {
+    "nightNumber": 4,
+    "title": "Ночь 4 — Туман",
+    "shiftDate": "17.11",
+    "expiredDate": "16.11",
+    "carCount": 6,
+    "anomalyCount": 4,
+    "firstCarSafe": true,
+    "firstCarTutorialHint": "Туман густеет: проверяй обочину за машиной и место водителя.",
+    "rules": [
+      "Пропуск (17.11, печать, номер, авто) и включённый ближний свет",
+      "Прожектор: за рулём есть водитель, лишних пассажиров нет",
+      "Чистое стекло, тихая рация, нет повторов в журнале проехавших",
+      "На лесной обочине в тумане за машиной никого быть не должно"
+    ],
+    "allowedAnomalies": [
+      "plate_mismatch",
+      "missing_stamp",
+      "headlights_off",
+      "expired_date",
+      "car_mismatch",
+      "extra_passenger",
+      "handprint_glass",
+      "duplicate_car",
+      "radio_static",
+      "forest_eyes",
+      "empty_driver_seat"
+    ],
+    "featuredAnomalies": [
+      "forest_eyes",
+      "empty_driver_seat"
+    ]
+  },
+  {
+    "nightNumber": 5,
+    "title": "Ночь 5 — Финал смены",
+    "shiftDate": "18.11",
+    "expiredDate": "17.11",
+    "carCount": 6,
+    "anomalyCount": 4,
+    "firstCarSafe": true,
+    "firstCarTutorialHint": "Последняя ночь. Проверяй всё — особенно лицо и силуэт водителя.",
+    "rules": [
+      "Пропуск (18.11, печать, номер, авто) и включённый ближний свет",
+      "Прожектор: один нормальный водитель за рулём, без искажений и пассажиров",
+      "Чистое стекло, спокойная рация, нет повторов в журнале проехавших",
+      "На обочине в тумане за машиной не должно быть чужих глаз"
+    ],
+    "allowedAnomalies": [
+      "plate_mismatch",
+      "missing_stamp",
+      "headlights_off",
+      "expired_date",
+      "car_mismatch",
+      "extra_passenger",
+      "handprint_glass",
+      "duplicate_car",
+      "radio_static",
+      "forest_eyes",
+      "empty_driver_seat",
+      "distorted_driver"
+    ],
+    "featuredAnomalies": [
+      "distorted_driver"
+    ]
+  }
+]

@@ -1,0 +1,213 @@
+export class SoundSynth {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private staticGain: GainNode | null = null;
+  private muted = false;
+  private suspended = false;
+  private staticActive = false;
+  private rainStarted = false;
+
+  constructor(initialMuted = false) {
+    this.muted = initialMuted;
+  }
+
+  unlock(): void {
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : 0.45;
+      this.masterGain.connect(this.ctx.destination);
+      this.startAmbience();
+    }
+
+    if (this.ctx.state === 'suspended' && !this.suspended) {
+      void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.45, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  setSuspended(suspended: boolean): void {
+    this.suspended = suspended;
+    if (!this.ctx) return;
+    if (suspended) {
+      if (this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
+    } else if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  setRadioStatic(active: boolean): void {
+    this.staticActive = active;
+    if (this.staticGain && this.ctx) {
+      this.staticGain.gain.setTargetAtTime(
+        active ? 0.14 : 0,
+        this.ctx.currentTime,
+        0.06
+      );
+    }
+  }
+
+  playClick(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(160, ctx.currentTime + 0.045);
+    gain.gain.setValueAtTime(0.22, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.055);
+  }
+
+  playSpotlight(on: boolean): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(on ? 190 : 280, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(on ? 340 : 120, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.18, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.12);
+  }
+
+  playPaper(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const length = Math.floor(ctx.sampleRate * 0.09);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1800;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.25;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain!);
+    source.start();
+  }
+
+  playBarrierUp(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(320, ctx.currentTime);
+    osc.frequency.linearRampToValueAtTime(520, ctx.currentTime + 0.22);
+    gain.gain.setValueAtTime(0.18, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.3);
+  }
+
+  playGateClose(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(150, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(52, ctx.currentTime + 0.26);
+    gain.gain.setValueAtTime(0.24, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.29);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.31);
+  }
+
+  playError(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [210, 145].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.24, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.16);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.18);
+    });
+  }
+
+  private canPlay(): boolean {
+    return Boolean(this.ctx && this.masterGain && !this.muted && !this.suspended);
+  }
+
+  private startAmbience(): void {
+    if (this.rainStarted || !this.ctx || !this.masterGain) return;
+    this.rainStarted = true;
+    const ctx = this.ctx;
+    const bufferSize = ctx.sampleRate * 2;
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i += 1) {
+      output[i] = Math.random() * 2 - 1;
+    }
+
+    // Rain / wind low-pass bed
+    const rainSource = ctx.createBufferSource();
+    rainSource.buffer = noiseBuffer;
+    rainSource.loop = true;
+    const rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = 'lowpass';
+    rainFilter.frequency.value = 620;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0.08;
+    rainSource.connect(rainFilter);
+    rainFilter.connect(this.rainGain);
+    this.rainGain.connect(this.masterGain);
+    rainSource.start();
+
+    // Radio static channel (muted unless radio_static anomaly is active)
+    const staticSource = ctx.createBufferSource();
+    staticSource.buffer = noiseBuffer;
+    staticSource.loop = true;
+    const staticFilter = ctx.createBiquadFilter();
+    staticFilter.type = 'bandpass';
+    staticFilter.frequency.value = 2400;
+    staticFilter.Q.value = 2.4;
+    this.staticGain = ctx.createGain();
+    this.staticGain.gain.value = this.staticActive ? 0.14 : 0;
+    staticSource.connect(staticFilter);
+    staticFilter.connect(this.staticGain);
+    this.staticGain.connect(this.masterGain);
+    staticSource.start();
+  }
+}

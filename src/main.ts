@@ -1,0 +1,247 @@
+import './styles/main.css';
+import { SoundSynth } from './audio/SoundSynth';
+import { GameState } from './engine/GameState';
+import { GameStorage } from './engine/Storage';
+import { YandexSdkBridge } from './sdk/yandexSdk';
+import { GameView } from './ui/GameView';
+
+async function bootstrap(): Promise<void> {
+  const appRoot = document.getElementById('app');
+  if (!appRoot) return;
+
+  const sdk = new YandexSdkBridge();
+  await sdk.init();
+
+  const storage = new GameStorage(undefined, sdk);
+  const state = new GameState({ storage });
+  const initialSave = state.getSnapshot().save;
+  const sound = new SoundSynth(initialSave.muted);
+
+  let autoAdvanceTimer: number | null = null;
+
+  const clearAutoAdvance = (): void => {
+    if (autoAdvanceTimer !== null) {
+      window.clearTimeout(autoAdvanceTimer);
+      autoAdvanceTimer = null;
+    }
+  };
+
+  const view = new GameView(appRoot, {
+    onStartNight(nightNumber) {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.startNight(nightNumber);
+      sdk.gameplayStart();
+    },
+    onToggleSpotlight() {
+      sound.unlock();
+      const willBeOn = !state.getSnapshot().spotlightOn;
+      state.toggleSpotlight();
+      sound.playSpotlight(willBeOn);
+    },
+    onTogglePass(open) {
+      sound.unlock();
+      sound.playPaper();
+      state.setPassOpen(open);
+    },
+    onToggleJournal(open) {
+      sound.unlock();
+      sound.playPaper();
+      state.setJournalOpen(open);
+    },
+    onDecision(decision) {
+      sound.unlock();
+      const result = state.submitDecision(decision);
+      if (!result) return;
+      if (result.correct) {
+        if (decision === 'allow') {
+          sound.playBarrierUp();
+        } else {
+          sound.playGateClose();
+        }
+        clearAutoAdvance();
+        autoAdvanceTimer = window.setTimeout(() => {
+          autoAdvanceTimer = null;
+          if (state.getSnapshot().screen === 'feedback') {
+            state.advanceAfterFeedback();
+          }
+        }, 1250);
+      } else {
+        sound.playError();
+      }
+    },
+    onAdvanceFeedback() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.advanceAfterFeedback();
+    },
+    async onRequestHint() {
+      sound.unlock();
+      sound.playClick();
+      await sdk.showRewardedVideo({
+        onOpen: () => {
+          state.pause('ad');
+          sound.setSuspended(true);
+          sdk.gameplayStop();
+        },
+        onRewarded: () => {
+          state.requestRadioHint();
+        },
+        onClose: () => {
+          state.resume('ad');
+          sound.setSuspended(document.hidden);
+          if (state.getSnapshot().screen === 'playing') {
+            sdk.gameplayStart();
+          }
+        }
+      });
+    },
+    onToggleMute() {
+      sound.unlock();
+      const nextMuted = !state.getSnapshot().save.muted;
+      sound.setMuted(nextMuted);
+      state.setMuted(nextMuted);
+      if (!nextMuted) sound.playClick();
+    },
+    onPauseToggle(open) {
+      sound.unlock();
+      sound.playClick();
+      if (open) {
+        state.pause('user');
+        sdk.gameplayStop();
+      } else {
+        state.resume('user');
+        state.resume('blur');
+        if (state.getSnapshot().screen === 'playing') {
+          sdk.gameplayStart();
+        }
+      }
+    },
+    onRestartNight() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.restartNight();
+      sdk.gameplayStart();
+    },
+    async onRewardContinue() {
+      sound.unlock();
+      sound.playClick();
+      await sdk.showRewardedVideo({
+        onOpen: () => {
+          state.pause('ad');
+          sound.setSuspended(true);
+          sdk.gameplayStop();
+        },
+        onRewarded: () => {
+          state.continueAfterReward();
+        },
+        onClose: () => {
+          state.resume('ad');
+          sound.setSuspended(document.hidden);
+          if (state.getSnapshot().screen === 'playing') {
+            sdk.gameplayStart();
+          }
+        }
+      });
+    },
+    async onNextNight() {
+      sound.unlock();
+      sound.playClick();
+      const nextNight = Math.min(5, state.getSnapshot().nightNumber + 1);
+      await sdk.showFullscreenAdv({
+        onOpen: () => {
+          state.pause('ad');
+          sound.setSuspended(true);
+          sdk.gameplayStop();
+        },
+        onClose: () => {
+          state.resume('ad');
+          sound.setSuspended(document.hidden);
+          state.startNight(nextNight);
+          sdk.gameplayStart();
+        }
+      });
+    },
+    onGoToMenu() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.goToMenu();
+      sdk.gameplayStop();
+    }
+  });
+
+  state.subscribe((snapshot) => {
+    view.render(snapshot);
+    const shouldPlayStatic =
+      snapshot.screen === 'playing' &&
+      !snapshot.paused &&
+      Boolean(snapshot.currentCar?.radioStatic);
+    sound.setRadioStatic(shouldPlayStatic);
+
+    if (
+      snapshot.screen === 'menu' ||
+      snapshot.screen === 'game_over' ||
+      snapshot.screen === 'night_complete' ||
+      snapshot.screen === 'victory'
+    ) {
+      sdk.gameplayStop();
+    }
+  });
+
+  // Auto-pause game and audio when tab loses focus or visibility
+  const handleBackground = (): void => {
+    sound.setSuspended(true);
+    const snap = state.getSnapshot();
+    if (snap.screen === 'playing' || snap.screen === 'feedback') {
+      state.pause('blur');
+      sdk.gameplayStop();
+    }
+  };
+
+  const handleForeground = (): void => {
+    if (!document.hidden && !state.getSnapshot().pauseReasons.includes('ad')) {
+      sound.setSuspended(false);
+    }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      handleBackground();
+    } else {
+      handleForeground();
+    }
+  });
+
+  window.addEventListener('blur', handleBackground);
+  window.addEventListener('focus', handleForeground);
+
+  // Desktop keyboard ergonomics
+  window.addEventListener('keydown', (event) => {
+    const snap = state.getSnapshot();
+    if (snap.screen !== 'playing' || snap.paused) return;
+    if (event.code === 'Space' && !snap.passOpen && !snap.journalOpen) {
+      event.preventDefault();
+      sound.unlock();
+      const willBeOn = !snap.spotlightOn;
+      state.toggleSpotlight();
+      sound.playSpotlight(willBeOn);
+    } else if (event.code === 'KeyP') {
+      sound.unlock();
+      sound.playPaper();
+      state.setPassOpen(!snap.passOpen);
+    } else if (event.code === 'KeyJ') {
+      sound.unlock();
+      sound.playPaper();
+      state.setJournalOpen(!snap.journalOpen);
+    }
+  });
+
+  await state.syncCloudProgress();
+  sdk.ready();
+}
+
+void bootstrap();

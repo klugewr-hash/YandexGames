@@ -1,0 +1,156 @@
+[
+  {
+    "id": "plate_mismatch",
+    "name": "Несовпадение госномера",
+    "category": "document",
+    "minNight": 1,
+    "requiresSpotlight": false,
+    "visualFlags": [],
+    "passOverride": {
+      "plateMismatch": true
+    },
+    "highlightZone": "pass",
+    "radioHint": "Сверь госномер на бампере машины с номером в пропуске.",
+    "failReason": "Госномер в пропуске не совпадал с номером на бампере."
+  },
+  {
+    "id": "missing_stamp",
+    "name": "Нет красной печати",
+    "category": "document",
+    "minNight": 1,
+    "requiresSpotlight": false,
+    "visualFlags": [],
+    "passOverride": {
+      "hasStamp": false
+    },
+    "highlightZone": "pass",
+    "radioHint": "Открой пропуск и проверь, стоит ли красная печать «КПП-9».",
+    "failReason": "На пропуске отсутствовала красная печать «КПП-9»."
+  },
+  {
+    "id": "expired_date",
+    "name": "Просроченная дата",
+    "category": "document",
+    "minNight": 2,
+    "requiresSpotlight": false,
+    "visualFlags": [],
+    "passOverride": {
+      "expiredDate": true
+    },
+    "highlightZone": "pass",
+    "radioHint": "Проверь дату смены в пропуске — она должна совпадать с сегодняшней.",
+    "failReason": "В пропуске была указана вчерашняя дата смены."
+  },
+  {
+    "id": "car_mismatch",
+    "name": "Другой автомобиль",
+    "category": "document",
+    "minNight": 2,
+    "requiresSpotlight": false,
+    "visualFlags": [],
+    "passOverride": {
+      "carMismatch": true
+    },
+    "highlightZone": "pass",
+    "radioHint": "Сверь марку и цвет автомобиля перед будкой с записью в пропуске.",
+    "failReason": "В пропуске был указан другой тип или цвет автомобиля."
+  },
+  {
+    "id": "headlights_off",
+    "name": "Выключенные фары",
+    "category": "vehicle",
+    "minNight": 1,
+    "requiresSpotlight": false,
+    "visualFlags": ["headlights_off"],
+    "passOverride": {},
+    "highlightZone": "scene",
+    "radioHint": "Проверь фары автомобиля — по регламенту ближний свет должен гореть.",
+    "failReason": "Машина подъехала с выключенными фарами."
+  },
+  {
+    "id": "handprint_glass",
+    "name": "Отпечаток на стекле",
+    "category": "vehicle",
+    "minNight": 3,
+    "requiresSpotlight": false,
+    "visualFlags": ["handprint_glass"],
+    "passOverride": {},
+    "highlightZone": "windshield",
+    "radioHint": "Внимательно осмотри лобовое стекло — нет ли на нём следов изнутри.",
+    "failReason": "На лобовом стекле изнутри остался тёмный отпечаток ладони."
+  },
+  {
+    "id": "duplicate_car",
+    "name": "Повторный заезд",
+    "category": "log",
+    "minNight": 3,
+    "requiresSpotlight": false,
+    "visualFlags": [],
+    "passOverride": {
+      "duplicateOfPassed": true
+    },
+    "highlightZone": "journal",
+    "radioHint": "Открой «Журнал проехавших» — возможно, эта машина уже проезжала ночью.",
+    "failReason": "Эта машина с тем же номером уже проезжала через КПП этой ночью."
+  },
+  {
+    "id": "forest_eyes",
+    "name": "Глаза в тумане",
+    "category": "environment",
+    "minNight": 4,
+    "requiresSpotlight": false,
+    "visualFlags": ["forest_eyes"],
+    "passOverride": {},
+    "highlightZone": "forest",
+    "radioHint": "Вглядись в лесную обочину в тумане позади машины.",
+    "failReason": "На обочине в тумане за машиной светились два неподвижных глаза."
+  },
+  {
+    "id": "extra_passenger",
+    "name": "Лишний пассажир",
+    "category": "cabin",
+    "minNight": 2,
+    "requiresSpotlight": true,
+    "visualFlags": ["extra_passenger"],
+    "passOverride": {},
+    "highlightZone": "spotlight",
+    "radioHint": "Включи ПРОЖЕКТОР и осмотри заднее сиденье салона.",
+    "failReason": "На заднем сиденье при свете прожектора был лишний силуэт."
+  },
+  {
+    "id": "empty_driver_seat",
+    "name": "Пустое место водителя",
+    "category": "cabin",
+    "minNight": 4,
+    "requiresSpotlight": true,
+    "visualFlags": ["empty_driver_seat"],
+    "passOverride": {},
+    "highlightZone": "spotlight",
+    "radioHint": "Включи ПРОЖЕКТОР и проверь, есть ли кто-нибудь за рулём.",
+    "failReason": "За рулём автомобиля никого не было."
+  },
+  {
+    "id": "distorted_driver",
+    "name": "Искажённый силуэт",
+    "category": "cabin",
+    "minNight": 5,
+    "requiresSpotlight": true,
+    "visualFlags": ["distorted_driver"],
+    "passOverride": {},
+    "highlightZone": "spotlight",
+    "radioHint": "Включи ПРОЖЕКТОР и присмотрись к пропорциям силуэта водителя.",
+    "failReason": "Силуэт водителя был неестественно вытянут и без черт лица."
+  },
+  {
+    "id": "radio_static",
+    "name": "Помехи на рации",
+    "category": "equipment",
+    "minNight": 3,
+    "requiresSpotlight": false,
+    "visualFlags": ["radio_static"],
+    "passOverride": {},
+    "highlightZone": "radio",
+    "radioHint": "Посмотри на рацию на подоконнике — нет ли красного сигнала и помех.",
+    "failReason": "Рация на подоконнике мигала красным и передавала тревожные помехи."
+  }
+]
