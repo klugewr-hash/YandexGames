@@ -173,7 +173,8 @@ describe('3. RuleEngine evaluation for all 12 anomalies and clean cars', () => {
       radioStatic: false,
       anomalyId: null,
       duplicateOfIndex: null,
-      intercomLine: 'Ночная смена, документы в порядке.'
+      intercomLine: 'Ночная смена, документы в порядке.',
+      impatientLine: 'Эй, дежурный, открывай уже!'
     };
   }
 
@@ -507,5 +508,108 @@ describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and 
     expect(game.getSnapshot().screen).toBe('playing');
     expect(game.getSnapshot().lives).toBe(1);
     expect(game.getSnapshot().endlessStreak).toBe(8);
+  });
+});
+
+describe('6. Psychological horror & tension mechanics: overheat, patience, Dossier 12/12, Paranoia 4th ending', () => {
+  it('heats spotlight, trips overheat at 100%, blocks toggling until cooled, then recovers', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+    game.startNight(2, 2020);
+
+    expect(game.toggleSpotlight()).toBe(true);
+    expect(game.getSnapshot().spotlightOn).toBe(true);
+
+    // Tick 5 seconds in 0.25s steps -> exceeds 100 heat at +22/s
+    let tripped = false;
+    for (let i = 0; i < 20; i += 1) {
+      const evs = game.tick(0.25);
+      if (evs.includes('overheat')) tripped = true;
+    }
+    expect(tripped).toBe(true);
+    expect(game.getSnapshot().spotlightOn).toBe(false);
+    expect(game.getSnapshot().spotlightOverheated).toBe(true);
+    // Cannot turn spotlight back on while overheated
+    expect(game.toggleSpotlight()).toBe(false);
+
+    // Cool down for 3.5 seconds (-26/s -> drops below 25 threshold)
+    for (let i = 0; i < 14; i += 1) {
+      game.tick(0.25);
+    }
+    expect(game.getSnapshot().spotlightOverheated).toBe(false);
+    expect(game.toggleSpotlight()).toBe(true);
+  });
+
+  it('keeps Night 1 Car 1 untimed, escalates tension on later cars, and triggers fair timeout loss', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+    game.startNight(1, 1111);
+
+    // Night 1 Car 1 tutorial must stay calm and untimed
+    expect(game.getSnapshot().patienceActive).toBe(false);
+    for (let i = 0; i < 40; i += 1) {
+      game.tick(0.5);
+    }
+    expect(game.getSnapshot().screen).toBe('playing');
+    expect(game.getSnapshot().tensionLevel).toBe('calm');
+
+    // Move to Car 2 where patience pressure is active
+    game.submitDecision('allow');
+    game.advanceAfterFeedback();
+    expect(game.getSnapshot().patienceActive).toBe(true);
+
+    let sawImpatient = false;
+    let sawCritical = false;
+    let sawTimeout = false;
+    for (let i = 0; i < 100; i += 1) {
+      const evs = game.tick(0.5);
+      if (evs.includes('tension_impatient')) sawImpatient = true;
+      if (evs.includes('tension_critical')) sawCritical = true;
+      if (evs.includes('timeout')) {
+        sawTimeout = true;
+        break;
+      }
+    }
+
+    expect(sawImpatient).toBe(true);
+    expect(sawCritical).toBe(true);
+    expect(sawTimeout).toBe(true);
+    expect(game.getSnapshot().screen).toBe('feedback');
+    expect(game.getSnapshot().lives).toBe(1);
+  });
+
+  it('tracks CAM-02 repeat inspections, Dossier anomaly discovery, and Paranoia 4th ending', () => {
+    const backend = createMemoryStorage();
+    const storage = new GameStorage(backend);
+    const game = new GameState({ storage });
+
+    game.setDifficulty('paranoia');
+    expect(game.getSnapshot().difficulty).toBe('paranoia');
+
+    game.startNight(5, 5151);
+    game.setCamera('cam2');
+    game.setCamera('cam1');
+    game.setCamera('cam2');
+    expect(game.getSnapshot().forestInspectCount).toBe(2);
+
+    // Complete Night 5 in Paranoia mode catching all anomalies
+    while (game.getSnapshot().screen === 'playing') {
+      const car = game.getSnapshot().currentCar!;
+      const res = game.submitDecision(car.anomalyId ? 'deny' : 'allow');
+      expect(res?.correct).toBe(true);
+      game.advanceAfterFeedback();
+    }
+
+    const snap = game.getSnapshot();
+    expect(snap.screen).toBe('victory');
+    expect(snap.activeEnding?.id).toBe('paranoia_master');
+    expect(snap.save.unlockedEndings).toContain('paranoia_master');
+    expect(snap.save.discoveredAnomalies.length).toBeGreaterThanOrEqual(3);
+
+    // Reload save and confirm Dossier + difficulty persisted
+    const reloaded = new GameStorage(backend).load();
+    expect(reloaded.difficulty).toBe('paranoia');
+    expect(reloaded.discoveredAnomalies).toEqual(snap.save.discoveredAnomalies);
+    expect(reloaded.unlockedEndings).toContain('paranoia_master');
   });
 });

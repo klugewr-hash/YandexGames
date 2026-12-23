@@ -6,6 +6,8 @@ export interface SceneRenderOptions {
   spotlightOn: boolean;
   feedback: FeedbackState | null;
   highlightZone: HighlightZone | null;
+  forestClose?: boolean;
+  criticalTension?: boolean;
 }
 
 function renderPixelVehicle(car: CarEncounter): string {
@@ -227,27 +229,45 @@ function renderPixelHandprint(scale = 1, tx = 0, ty = 0): string {
   `;
 }
 
-function renderCam2Forest(car: CarEncounter, highlightZone: HighlightZone | null): string {
+function renderCam2Forest(
+  car: CarEncounter,
+  highlightZone: HighlightZone | null,
+  forestClose: boolean,
+  criticalTension: boolean
+): string {
   const eyesMarkup = car.forestEyes
-    ? `
-      <g class="forest-eyes">
-        <!-- Faint dark crouching figure between pine trunks behind barbed wire -->
-        <rect x="172" y="58" width="24" height="36" fill="#050a0c" opacity="0.72" />
-        <rect x="176" y="52" width="16" height="12" fill="#050a0c" opacity="0.8" />
-        <!-- Two unmistakable glowing unblinking pixel eyes -->
-        <rect x="177" y="59" width="5" height="4" fill="#ffd966" opacity="0.38" />
-        <rect x="187" y="59" width="5" height="4" fill="#ffd966" opacity="0.38" />
-        <rect x="178" y="60" width="3" height="2" fill="#fff9d6" />
-        <rect x="188" y="60" width="3" height="2" fill="#fff9d6" />
-      </g>
-    `
+    ? forestClose
+      ? `
+        <g class="forest-eyes is-close">
+          <!-- Looming dark silhouette moved right up against the barbed-wire fence! -->
+          <rect x="150" y="42" width="44" height="72" fill="#04080a" opacity="0.86" />
+          <rect x="158" y="30" width="28" height="22" fill="#04080a" opacity="0.92" />
+          <rect x="160" y="41" width="8" height="6" fill="#ffdf6e" opacity="0.46" />
+          <rect x="176" y="41" width="8" height="6" fill="#ffdf6e" opacity="0.46" />
+          <rect x="162" y="42" width="4" height="3" fill="#fffbe0" />
+          <rect x="178" y="42" width="4" height="3" fill="#fffbe0" />
+        </g>
+      `
+      : `
+        <g class="forest-eyes">
+          <!-- Distant crouching figure between pine trunks behind barbed wire -->
+          <rect x="172" y="58" width="24" height="36" fill="#050a0c" opacity="0.72" />
+          <rect x="176" y="52" width="16" height="12" fill="#050a0c" opacity="0.8" />
+          <rect x="177" y="59" width="5" height="4" fill="#ffd966" opacity="0.38" />
+          <rect x="187" y="59" width="5" height="4" fill="#ffd966" opacity="0.38" />
+          <rect x="178" y="60" width="3" height="2" fill="#fff9d6" />
+          <rect x="188" y="60" width="3" height="2" fill="#fff9d6" />
+        </g>
+      `
     : '';
 
   const motionBadge = car.forestEyes
     ? `
-      <rect x="10" y="156" width="124" height="14" fill="#5e1616" opacity="0.92" />
-      <rect x="10" y="156" width="124" height="1" fill="#ff6666" />
-      <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6.2" font-weight="800" fill="#ffe0e0">! ДВИЖЕНИЕ ЗА СЕТКОЙ</text>
+      <rect x="10" y="156" width="${forestClose ? '146' : '124'}" height="14" fill="#5e1616" opacity="0.94" />
+      <rect x="10" y="156" width="${forestClose ? '146' : '124'}" height="1" fill="#ff6666" />
+      <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6.2" font-weight="800" fill="#ffe0e0">${
+        forestClose ? '! ОБЪЕКТ У САМОЙ СЕТКИ' : '! ДВИЖЕНИЕ ЗА СЕТКОЙ'
+      }</text>
     `
     : `
       <rect x="10" y="156" width="118" height="14" fill="#102124" opacity="0.88" />
@@ -257,17 +277,18 @@ function renderCam2Forest(car: CarEncounter, highlightZone: HighlightZone | null
 
   const hintRing =
     highlightZone === 'forest'
-      ? `<rect x="166" y="46" width="38" height="34" class="hint-ring" />`
+      ? `<rect x="150" y="30" width="44" height="50" class="hint-ring" />`
       : '';
 
-  const glitchOverlay = car.radioStatic
-    ? `
-      <g class="cam-glitch-bars" opacity="0.55">
-        <rect x="0" y="42" width="320" height="2" fill="#ff5252" />
-        <rect x="0" y="112" width="320" height="1" fill="#8df5e4" />
-      </g>
-    `
-    : '';
+  const glitchOverlay =
+    car.radioStatic || (criticalTension && car.anomalyId)
+      ? `
+        <g class="cam-glitch-bars" opacity="0.58">
+          <rect x="0" y="42" width="320" height="2" fill="#ff5252" />
+          <rect x="0" y="112" width="320" height="1" fill="#8df5e4" />
+        </g>
+      `
+      : '';
 
   return `
     <svg
@@ -278,7 +299,6 @@ function renderCam2Forest(car: CarEncounter, highlightZone: HighlightZone | null
       role="img"
       aria-label="Камера CAM-02 Обочина: ${car.forestEyes ? 'в лесу за сеткой видны светящиеся глаза' : 'лесная обочина пуста'}"
     >
-      <!-- Subtle night-vision green-teal perimeter wash -->
       <rect x="0" y="0" width="320" height="180" fill="#143a33" opacity="0.16" />
       ${eyesMarkup}
       ${hintRing}
@@ -451,10 +471,18 @@ function renderCam3CabinZoom(
 }
 
 export function renderCheckpointScene(options: SceneRenderOptions): string {
-  const { car, camera, spotlightOn, feedback, highlightZone } = options;
+  const {
+    car,
+    camera,
+    spotlightOn,
+    feedback,
+    highlightZone,
+    forestClose = false,
+    criticalTension = false
+  } = options;
 
   if (camera === 'cam2') {
-    return renderCam2Forest(car, highlightZone);
+    return renderCam2Forest(car, highlightZone, forestClose, criticalTension);
   }
   if (camera === 'cam3') {
     return renderCam3CabinZoom(car, spotlightOn, highlightZone);
@@ -534,15 +562,16 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
           ? `<rect x="92" y="102" width="136" height="28" class="hint-ring" />`
           : '';
 
-  const glitchOverlaySvg = car.radioStatic
-    ? `
-      <g class="cam-glitch-bars" opacity="0.55">
-        <rect x="0" y="34" width="320" height="2" fill="#ff5252" />
-        <rect x="0" y="96" width="320" height="1" fill="#8df5e4" />
-        <rect x="0" y="132" width="320" height="2" fill="#ff5252" opacity="0.7" />
-      </g>
-    `
-    : '';
+  const glitchOverlaySvg =
+    car.radioStatic || (criticalTension && car.anomalyId)
+      ? `
+        <g class="cam-glitch-bars" opacity="0.58">
+          <rect x="0" y="34" width="320" height="2" fill="#ff5252" />
+          <rect x="0" y="96" width="320" height="1" fill="#8df5e4" />
+          <rect x="0" y="132" width="320" height="2" fill="#ff5252" opacity="0.7" />
+        </g>
+      `
+      : '';
 
   return `
     <svg

@@ -1,4 +1,4 @@
-import type { EndingId, SaveData } from './types';
+import type { AnomalyId, DifficultyMode, EndingId, SaveData } from './types';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -11,10 +11,27 @@ export interface CloudSyncAdapter {
 }
 
 const STORAGE_KEY = 'kpp9_night_shift_save_v1';
+
 const VALID_ENDINGS: ReadonlySet<string> = new Set([
   'perfect_protocol',
   'cold_observer',
-  'narrow_escape'
+  'narrow_escape',
+  'paranoia_master'
+]);
+
+const VALID_ANOMALIES: ReadonlySet<string> = new Set([
+  'plate_mismatch',
+  'missing_stamp',
+  'expired_date',
+  'car_mismatch',
+  'headlights_off',
+  'handprint_glass',
+  'duplicate_car',
+  'forest_eyes',
+  'extra_passenger',
+  'empty_driver_seat',
+  'distorted_driver',
+  'radio_static'
 ]);
 
 export function createDefaultSaveData(): SaveData {
@@ -22,11 +39,13 @@ export function createDefaultSaveData(): SaveData {
     unlockedNight: 1,
     completedNights: [],
     unlockedEndings: [],
+    discoveredAnomalies: [],
     endlessBestStreak: 0,
     totalChecked: 0,
     totalCorrect: 0,
     bestAccuracy: 0,
-    muted: false
+    muted: false,
+    difficulty: 'standard'
   };
 }
 
@@ -73,6 +92,16 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ) as EndingId[])
     : [];
 
+  const discoveredAnomalies = Array.isArray(raw.discoveredAnomalies)
+    ? (Array.from(
+        new Set(
+          raw.discoveredAnomalies.filter(
+            (id): id is AnomalyId => typeof id === 'string' && VALID_ANOMALIES.has(id)
+          )
+        )
+      ) as AnomalyId[])
+    : [];
+
   const endlessBestStreak =
     typeof raw.endlessBestStreak === 'number' && Number.isFinite(raw.endlessBestStreak)
       ? Math.max(0, Math.floor(raw.endlessBestStreak))
@@ -93,15 +122,19 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ? Math.min(100, Math.round(raw.bestAccuracy))
       : 0;
 
+  const difficulty: DifficultyMode = raw.difficulty === 'paranoia' ? 'paranoia' : 'standard';
+
   return {
     unlockedNight,
     completedNights,
     unlockedEndings,
+    discoveredAnomalies,
     endlessBestStreak,
     totalChecked,
     totalCorrect,
     bestAccuracy,
-    muted: Boolean(raw.muted)
+    muted: Boolean(raw.muted),
+    difficulty
   };
 }
 
@@ -158,11 +191,15 @@ export class GameStorage {
         unlockedEndings: Array.from(
           new Set([...local.unlockedEndings, ...remote.unlockedEndings])
         ),
+        discoveredAnomalies: Array.from(
+          new Set([...local.discoveredAnomalies, ...remote.discoveredAnomalies])
+        ),
         endlessBestStreak: Math.max(local.endlessBestStreak, remote.endlessBestStreak),
         totalChecked: Math.max(local.totalChecked, remote.totalChecked),
         totalCorrect: Math.max(local.totalCorrect, remote.totalCorrect),
         bestAccuracy: Math.max(local.bestAccuracy, remote.bestAccuracy),
-        muted: local.muted
+        muted: local.muted,
+        difficulty: local.difficulty
       };
       return this.save(merged);
     } catch {

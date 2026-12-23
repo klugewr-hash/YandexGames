@@ -3,9 +3,11 @@ export class SoundSynth {
   private masterGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private staticGain: GainNode | null = null;
+  private dreadGain: GainNode | null = null;
   private muted = false;
   private suspended = false;
   private staticActive = false;
+  private dreadActive = false;
   private rainStarted = false;
 
   constructor(initialMuted = false) {
@@ -62,6 +64,23 @@ export class SoundSynth {
     }
   }
 
+  /**
+   * Psychological dread contrast: when a paranormal anomaly arrives,
+   * rain fades into eerie near-silence while a low beating sub-drone swells.
+   */
+  setDreadMode(active: boolean): void {
+    if (this.dreadActive === active) return;
+    this.dreadActive = active;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(active ? 0.012 : 0.08, now, 0.55);
+    }
+    if (this.dreadGain) {
+      this.dreadGain.gain.setTargetAtTime(active ? 0.075 : 0, now, 0.65);
+    }
+  }
+
   playClick(): void {
     if (!this.canPlay()) return;
     const ctx = this.ctx!;
@@ -114,6 +133,92 @@ export class SoundSynth {
     gain.connect(this.masterGain!);
     osc.start();
     osc.stop(ctx.currentTime + 0.12);
+  }
+
+  playOverheatTrip(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(78, now + 0.28);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start(now);
+    osc.stop(now + 0.32);
+  }
+
+  playHorn(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [350, 440].forEach((freq) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      filter.type = 'bandpass';
+      filter.frequency.value = 820;
+      filter.Q.value = 1.6;
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.setValueAtTime(0.11, now + 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now);
+      osc.stop(now + 0.34);
+    });
+  }
+
+  playGlassKnock(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [0, 0.16, 0.33].forEach((offset) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(88, now + offset + 0.06);
+      gain.gain.setValueAtTime(0.28, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.075);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.08);
+    });
+  }
+
+  playThunder(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const length = Math.floor(ctx.sampleRate * 1.4);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      const env = Math.pow(1 - i / length, 1.8);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.exponentialRampToValueAtTime(55, now + 1.3);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.38);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain!);
+    source.start(now);
   }
 
   playPaper(): void {
@@ -211,13 +316,13 @@ export class SoundSynth {
     rainFilter.type = 'lowpass';
     rainFilter.frequency.value = 620;
     this.rainGain = ctx.createGain();
-    this.rainGain.gain.value = 0.08;
+    this.rainGain.gain.value = this.dreadActive ? 0.012 : 0.08;
     rainSource.connect(rainFilter);
     rainFilter.connect(this.rainGain);
     this.rainGain.connect(this.masterGain);
     rainSource.start();
 
-    // Radio static channel (muted unless radio_static anomaly is active)
+    // Radio static channel
     const staticSource = ctx.createBufferSource();
     staticSource.buffer = noiseBuffer;
     staticSource.loop = true;
@@ -231,5 +336,22 @@ export class SoundSynth {
     staticFilter.connect(this.staticGain);
     this.staticGain.connect(this.masterGain);
     staticSource.start();
+
+    // Sub-bass psychological dread drone (detuned beating 54Hz + 56.5Hz)
+    this.dreadGain = ctx.createGain();
+    this.dreadGain.gain.value = this.dreadActive ? 0.075 : 0;
+    const dreadFilter = ctx.createBiquadFilter();
+    dreadFilter.type = 'lowpass';
+    dreadFilter.frequency.value = 140;
+    dreadFilter.connect(this.dreadGain);
+    this.dreadGain.connect(this.masterGain);
+
+    [54, 56.5].forEach((freq) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      osc.connect(dreadFilter);
+      osc.start();
+    });
   }
 }

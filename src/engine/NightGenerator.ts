@@ -122,14 +122,25 @@ export function formatVehicleLabel(vehicle: Pick<VehicleInfo, 'typeLabel' | 'col
   return `${vehicle.typeLabel} · ${vehicle.colorLabel}`;
 }
 
-function pickIntercomLine(anomalyId: AnomalyId | null, rng: () => number): string {
+function pickIntercomLine(
+  anomalyId: AnomalyId | null,
+  rng: () => number,
+  deceptive = false
+): string {
   if (anomalyId) {
     const pool = DIALOGUE.byAnomaly[anomalyId];
-    if (pool && pool.length > 0 && rng() < 0.72) {
+    const tellChance = deceptive ? 0.35 : 0.72;
+    if (pool && pool.length > 0 && rng() < tellChance) {
       return pickRandom(pool, rng);
     }
   }
   return pickRandom(DIALOGUE.clean, rng);
+}
+
+function pickImpatientLine(anomalyId: AnomalyId | null, rng: () => number): string {
+  return anomalyId
+    ? pickRandom(DIALOGUE.impatientAnomaly, rng)
+    : pickRandom(DIALOGUE.impatientClean, rng);
 }
 
 function generateUniquePlate(usedPlates: Set<string>, rng: () => number): string {
@@ -249,7 +260,8 @@ function selectAnomaliesForNight(
 export function generateNightEncounters(
   night: NightConfig,
   seed: number = night.nightNumber * 1009 + 37,
-  anomalies: AnomalyConfig[] = ANOMALIES
+  anomalies: AnomalyConfig[] = ANOMALIES,
+  deceptive = false
 ): CarEncounter[] {
   const rng = createRng(seed);
   const anomalyMap = createAnomalyMap(anomalies);
@@ -315,7 +327,8 @@ export function generateNightEncounters(
         radioStatic: false,
         anomalyId: 'duplicate_car',
         duplicateOfIndex: sourceCar.index,
-        intercomLine: pickIntercomLine('duplicate_car', rng)
+        intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
+        impatientLine: pickImpatientLine('duplicate_car', rng)
       });
       continue;
     }
@@ -350,7 +363,8 @@ export function generateNightEncounters(
       radioStatic: false,
       anomalyId,
       duplicateOfIndex: null,
-      intercomLine: pickIntercomLine(anomalyId, rng)
+      intercomLine: pickIntercomLine(anomalyId, rng, deceptive),
+      impatientLine: pickImpatientLine(anomalyId, rng)
     };
 
     if (anomalyCfg) {
@@ -368,13 +382,13 @@ export function generateEndlessCar(
   passedLog: PassedLogEntry[],
   previousCars: CarEncounter[],
   seed: number,
-  anomalies: AnomalyConfig[] = ANOMALIES
+  anomalies: AnomalyConfig[] = ANOMALIES,
+  deceptive = false
 ): CarEncounter {
   const rng = createRng(seed + index * 9973);
   const anomalyMap = createAnomalyMap(anomalies);
   const usedPlates = new Set<string>(previousCars.map((c) => c.plate));
 
-  // First car in Endless is always clean so duplicate_car can safely appear later
   const isAnomalous = index > 0 && rng() < 0.56;
   let anomalyId: AnomalyId | null = null;
 
@@ -414,7 +428,8 @@ export function generateEndlessCar(
       radioStatic: false,
       anomalyId: 'duplicate_car',
       duplicateOfIndex: sourceLog.carIndex,
-      intercomLine: pickIntercomLine('duplicate_car', rng)
+      intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
+      impatientLine: pickImpatientLine('duplicate_car', rng)
     };
   }
 
@@ -446,7 +461,8 @@ export function generateEndlessCar(
     radioStatic: false,
     anomalyId,
     duplicateOfIndex: null,
-    intercomLine: pickIntercomLine(anomalyId, rng)
+    intercomLine: pickIntercomLine(anomalyId, rng, deceptive),
+    impatientLine: pickImpatientLine(anomalyId, rng)
   };
 
   if (anomalyId) {

@@ -52,9 +52,13 @@ async function bootstrap(): Promise<void> {
     },
     onToggleSpotlight() {
       sound.unlock();
-      const willBeOn = !state.getSnapshot().spotlightOn;
-      state.toggleSpotlight();
-      sound.playSpotlight(willBeOn);
+      const before = state.getSnapshot();
+      const changed = state.toggleSpotlight();
+      if (changed) {
+        sound.playSpotlight(!before.spotlightOn);
+      } else if (before.spotlightOverheated) {
+        sound.playOverheatTrip();
+      }
     },
     onTogglePass(open) {
       sound.unlock();
@@ -65,6 +69,16 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       sound.playPaper();
       state.setJournalOpen(open);
+    },
+    onToggleDossier(open) {
+      sound.unlock();
+      sound.playPaper();
+      state.setDossierOpen(open);
+    },
+    onSetDifficulty(difficulty) {
+      sound.unlock();
+      sound.playClick();
+      state.setDifficulty(difficulty);
     },
     onDecision(decision) {
       sound.unlock();
@@ -196,6 +210,7 @@ async function bootstrap(): Promise<void> {
       !snapshot.paused &&
       Boolean(snapshot.currentCar?.radioStatic);
     sound.setRadioStatic(shouldPlayStatic);
+    sound.setDreadMode(snapshot.dreadActive);
 
     if (
       snapshot.screen === 'menu' ||
@@ -207,6 +222,31 @@ async function bootstrap(): Promise<void> {
       sdk.gameplayStop();
     }
   });
+
+  // 10Hz real-time tick for spotlight heat, patience pressure, and late-night storm lightning
+  window.setInterval(() => {
+    const events = state.tick(0.1);
+    if (events.length === 0) return;
+    const snap = state.getSnapshot();
+    for (const ev of events) {
+      if (ev === 'overheat') {
+        sound.playOverheatTrip();
+      } else if (ev === 'tension_impatient') {
+        if (snap.currentCar?.anomalyId) {
+          sound.playGlassKnock();
+        } else {
+          sound.playHorn();
+        }
+      } else if (ev === 'tension_critical') {
+        sound.playGlassKnock();
+      } else if (ev === 'timeout') {
+        sound.playError();
+      } else if (ev === 'lightning') {
+        view.triggerLightningFlash();
+        window.setTimeout(() => sound.playThunder(), 320);
+      }
+    }
+  }, 100);
 
   const handleBackground = (): void => {
     sound.setSuspended(true);
@@ -252,9 +292,13 @@ async function bootstrap(): Promise<void> {
     } else if (event.code === 'Space' && !snap.passOpen && !snap.journalOpen) {
       event.preventDefault();
       sound.unlock();
-      const willBeOn = !snap.spotlightOn;
-      state.toggleSpotlight();
-      sound.playSpotlight(willBeOn);
+      const before = state.getSnapshot();
+      const changed = state.toggleSpotlight();
+      if (changed) {
+        sound.playSpotlight(!before.spotlightOn);
+      } else if (before.spotlightOverheated) {
+        sound.playOverheatTrip();
+      }
     } else if (event.code === 'KeyP') {
       sound.unlock();
       sound.playPaper();

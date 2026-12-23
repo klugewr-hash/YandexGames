@@ -40,7 +40,13 @@ export type HighlightZone =
 
 export type CameraId = 'cam1' | 'cam2' | 'cam3';
 export type GameMode = 'story' | 'endless';
-export type EndingId = 'perfect_protocol' | 'cold_observer' | 'narrow_escape';
+export type DifficultyMode = 'standard' | 'paranoia';
+export type TensionLevel = 'calm' | 'impatient' | 'critical';
+export type EndingId =
+  | 'perfect_protocol'
+  | 'cold_observer'
+  | 'narrow_escape'
+  | 'paranoia_master';
 
 export interface PassOverride {
   plateMismatch?: boolean;
@@ -98,6 +104,8 @@ export interface StoryConfig {
 
 export interface DialogueConfig {
   clean: string[];
+  impatientClean: string[];
+  impatientAnomaly: string[];
   byAnomaly: Record<AnomalyId, string[]>;
 }
 
@@ -141,6 +149,7 @@ export interface CarEncounter {
   anomalyId: AnomalyId | null;
   duplicateOfIndex: number | null;
   intercomLine: string;
+  impatientLine: string;
 }
 
 export interface PassedLogEntry {
@@ -196,9 +205,11 @@ export interface SaveData {
   unlockedNight: number;
   completedNights: number[];
   unlockedEndings: EndingId[];
+  discoveredAnomalies: AnomalyId[];
   endlessBestStreak: number;
   totalChecked: number;
   totalCorrect: number;
   bestAccuracy: number;
   muted: boolean;
+  difficulty: DifficultyMode;
 }
