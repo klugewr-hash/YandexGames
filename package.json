@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:play": "node scripts/build-playable.mjs",
+    "verify": "npm test && npm run build && npm run build:play",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

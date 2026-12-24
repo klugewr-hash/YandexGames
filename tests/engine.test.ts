@@ -433,7 +433,7 @@ describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and 
 
     game.startNight(4, 4040, { showBriefing: true });
     expect(game.getSnapshot().screen).toBe('briefing');
-    expect(game.getSnapshot().briefing?.fileName).toBe('АРХИВ_04.TXT');
+    expect(game.getSnapshot().briefing?.fileName).toBe('Записка, лист 4');
 
     game.confirmBriefing();
     let snap = game.getSnapshot();

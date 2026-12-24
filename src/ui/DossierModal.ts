@@ -2,13 +2,13 @@ import { ANOMALIES } from '../engine/NightGenerator';
 import type { AnomalyConfig, AnomalyId } from '../engine/types';
 
 const METHOD_LABELS: Record<AnomalyConfig['highlightZone'], string> = {
-  pass: 'ПРОПУСК.DOC',
+  pass: 'Пропуск',
   scene: 'CAM-1 Въезд',
   windshield: 'CAM-3 Салон',
-  journal: 'ЖУРНАЛ.LOG',
+  journal: 'Журнал проехавших',
   forest: 'CAM-2 Лес',
-  spotlight: 'CAM-3 + Прожектор',
-  radio: 'Рация / Помехи'
+  spotlight: 'CAM-3 и прожектор',
+  radio: 'Рация и помехи'
 };
 
 function getThreatInfo(item: AnomalyConfig): { label: string; cls: string } {
@@ -40,12 +40,12 @@ export function renderDossierMarkup(
         <article class="dossier-item is-locked">
           <div class="dossier-item-head">
             <span class="dossier-code">#${num}</span>
-            <strong class="dossier-name">[ ЗАПИСЬ ЗАСЕКРЕЧЕНА ]</strong>
+            <strong class="dossier-name">Запись не открыта</strong>
             <span class="threat-badge ${threat.cls}">${threat.label}</span>
           </div>
           <p class="dossier-meta">
-            Первое появление: Ночь ${item.minNight} · Канал: ${METHOD_LABELS[item.highlightZone]}.
-            Отсеки эту аномалию шлюзом, чтобы открыть полную статью Альманаха.
+            Появляется с ночи ${item.minNight}, канал проверки: ${METHOD_LABELS[item.highlightZone]}.
+            Разверните такую машину на посту, чтобы открыть запись.
           </p>
         </article>
       `;
@@ -60,25 +60,25 @@ export function renderDossierMarkup(
         <p class="dossier-desc">${item.failReason}</p>
         <div class="dossier-foot">
           <span class="dossier-tag">${METHOD_LABELS[item.highlightZone]}</span>
-          <span class="dossier-count">Отсечено раз: ${count}</span>
+          <span class="dossier-count">Отсечено: ${count}</span>
         </div>
       </article>
     `;
   }).join('');
 
   return `
-    <div class="os-window modal-card dossier-card">
-      <div class="os-titlebar os-titlebar-amber">
-        <span class="os-title-text">АЛЬМАНАХ.DB — СПРАВОЧНИК АНОМАЛИЙ (${discovered.length}/${ANOMALIES.length})</span>
-        <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-      </div>
+    <div class="paper-card modal-card dossier-card">
       <div class="modal-body">
+        <div class="paper-head">
+          <span>КПП-9</span>
+          <span>Полевой справочник</span>
+        </div>
         <div class="modal-head">
-          <h1 id="dossier-dialog-title">Альманах аномалий (${discovered.length}/12)</h1>
+          <h1 id="dossier-dialog-title">Альманах аномалий (${discovered.length}/${ANOMALIES.length})</h1>
           <button type="button" class="retro-btn" data-action="close-dossier" autofocus>Закрыть</button>
         </div>
         <p class="modal-subtitle">
-          Полевой справочник сектора КПП-9: угрозы, каналы обнаружения и личная статистика поимки.
+          Записи дежурных по сектору: признаки угроз, каналы проверки и личный счёт отсечений.
         </p>
         <div class="dossier-grid" tabindex="0" role="region" aria-label="Альманах аномалий КПП-9">
           ${cards}

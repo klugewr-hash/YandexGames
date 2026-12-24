@@ -384,6 +384,11 @@ export class GameState {
       this.dossierOpen = false;
       this.passOpen = false;
       this.journalOpen = false;
+      if (this.screen === 'playing' || this.screen === 'feedback') {
+        this.pauseReasons.add('shop');
+      }
+    } else {
+      this.pauseReasons.delete('shop');
     }
     this.emit();
   }
@@ -480,6 +485,7 @@ export class GameState {
     this.fuseTripped = false;
     this.dispatchCall = null;
     this.pauseReasons.delete('user');
+    this.pauseReasons.delete('shop');
     this.resetCarMeters();
     this.emit();
   }
@@ -504,6 +510,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.pauseReasons.delete('user');
+    this.pauseReasons.delete('shop');
     this.passedLog = [];
     this.feedback = null;
     this.activeEnding = null;
@@ -523,6 +530,8 @@ export class GameState {
     this.dispatchCall = null;
     this.dispatchCooldown = 14;
     this.hallucinationCooldown = this.hasUpgrade('thermos') ? 20 : 12;
+    this.hallucinationCounter = 0;
+    this.lightningCooldown = 14;
     this.resetCarMeters();
     this.activeHint = config.firstCarTutorialHint
       ? { text: config.firstCarTutorialHint, zone: null }
@@ -560,6 +569,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.pauseReasons.delete('user');
+    this.pauseReasons.delete('shop');
     this.feedback = null;
     this.activeEnding = null;
     this.nightStats = {
@@ -578,9 +588,11 @@ export class GameState {
     this.dispatchCall = null;
     this.dispatchCooldown = 16;
     this.hallucinationCooldown = this.hasUpgrade('thermos') ? 18 : 10;
+    this.hallucinationCounter = 0;
+    this.lightningCooldown = 14;
     this.resetCarMeters();
     this.activeHint = {
-      text: 'Бесконечная смена: активны все 12 аномалий, рентген, щиток и рация.',
+      text: 'Бесконечная смена: все 12 аномалий, рентген, щиток и рация.',
       zone: null
     };
 
@@ -1069,9 +1081,6 @@ export class GameState {
 
     if (!willFailNight && car) {
       this.nightStats.checked += 1;
-      if (!car.anomalyId) {
-        this.recordPassedCar(car);
-      }
     }
 
     this.feedback = {

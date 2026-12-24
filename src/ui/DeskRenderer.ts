@@ -9,7 +9,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
   const hasCar = Boolean(snapshot.currentCar && snapshot.shiftPhase === 'inspecting');
 
   const pcStatus = fuseAlert
-    ? '⚡ НЕТ ПИТАНИЯ'
+    ? 'НЕТ ПИТАНИЯ'
     : isEmpty
       ? `ОЧЕРЕДЬ: ${snapshot.mode === 'endless' ? '∞' : snapshot.remainingQueueCount}`
       : `АВТО: ${snapshot.currentCar?.plate ?? '—'}`;
@@ -33,8 +33,8 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
   return `
     <div class="booth-room-stage">
       <div class="booth-room-header">
-        <span class="booth-room-title">БУДКА КПП-9 · РАБОЧЕЕ МЕСТО ДЕЖУРНОГО</span>
-        <span class="booth-room-hint">Наводи на приборы на столе и стене — жёлтая рамка показывает доступные действия</span>
+        <span class="booth-room-title">БУДКА КПП-9 · СТОЛ ДЕЖУРНОГО</span>
+        <span class="booth-room-hint">Наведите на прибор: жёлтая рамка показывает доступные действия</span>
       </div>
 
       ${
@@ -73,7 +73,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
             <rect x="34" y="${fuseAlert ? '52' : '40'}" width="12" height="12" fill="${fuseAlert ? '#d94538' : '#d6a442'}" />
             <rect x="20" y="34" width="40" height="2" fill="#5e6b64" />
           </svg>
-          <span class="hotspot-status ${fuseAlert ? 'is-alert' : ''}">${fuseAlert ? '⚡ СБОЙ! ВКЛЮЧИТЬ' : '220V · НОРМА'}</span>
+          <span class="hotspot-status ${fuseAlert ? 'is-alert' : ''}">${fuseAlert ? 'СБОЙ · ВКЛЮЧИТЬ' : '220В · НОРМА'}</span>
         </button>
 
         <!-- 2. Main Surveillance PC "ОКО-КПП" (center desk) -->
@@ -225,8 +225,7 @@ export function renderXRayWorkspaceMarkup(snapshot: GameSnapshot): string {
   return `
     <div class="os-window xray-console-window">
       <div class="os-titlebar os-titlebar-xray">
-        <span class="os-title-text">РЕНТГЕН-КПП9 · ПРОСВЕТКА САЛОНА И КУЗОВА</span>
-        <span class="os-win-dots" aria-hidden="true"><span>X</span></span>
+        <span class="os-title-text">РЕНТГЕН КПП-9 · ПРОСВЕТКА САЛОНА И КУЗОВА</span>
       </div>
       <div class="xray-console-body">
         <div class="xray-screen-wrap">

@@ -1255,7 +1255,7 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
           <rect x="0" y="64" width="320" height="3" fill="#ffae42" opacity="0.45" />
           <rect x="0" y="102" width="320" height="2" fill="#ff5252" opacity="0.4" />
           <rect x="52" y="74" width="216" height="30" fill="#17120c" stroke="#f0a848" stroke-width="1.5" />
-          <text x="160" y="87" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="7.2" font-weight="800" fill="#ffd97a">⚡ ПОТЕРЯ ПИТАНИЯ КАМЕР</text>
+          <text x="160" y="87" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="7.2" font-weight="800" fill="#ffd97a">ПОТЕРЯ ПИТАНИЯ КАМЕР</text>
           <text x="160" y="98" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="5.6" fill="#e0c79b">ВЕРНИТЕСЬ К СТОЛУ И ВКЛЮЧИТЕ ЭЛЕКТРОЩИТОК</text>
         </g>
       `

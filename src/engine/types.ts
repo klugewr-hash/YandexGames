@@ -229,7 +229,7 @@ export type GameScreen =
   | 'game_over'
   | 'victory';
 
-export type PauseReason = 'user' | 'blur' | 'ad';
+export type PauseReason = 'user' | 'blur' | 'ad' | 'shop';
 
 export interface FeedbackState {
   correct: boolean;
@@ -268,4 +268,5 @@ export interface SaveData {
   bestAccuracy: number;
   muted: boolean;
   difficulty: DifficultyMode;
+  updatedAt: number;
 }

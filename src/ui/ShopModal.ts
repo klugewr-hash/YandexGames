@@ -14,13 +14,13 @@ export function renderShopMarkup(credits: number, owned: UpgradeId[]): string {
             <strong class="shop-name">${u.name}</strong>
             <span class="shop-tag">${u.shortTag}</span>
           </div>
-          <span class="shop-price">${isOwned ? 'КУПЛЕНО' : `${u.price} ₽`}</span>
+          <span class="shop-price">${isOwned ? 'УСТАНОВЛЕНО' : `${u.price} ₽`}</span>
         </div>
         <p class="shop-desc">${u.description}</p>
         <div class="shop-item-foot">
           ${
             isOwned
-              ? `<span class="shop-installed">УСТАНОВЛЕНО НА ПОСТУ ✓</span>`
+              ? `<span class="shop-installed">Установлено на посту</span>`
               : `<button
                   type="button"
                   class="btn-primary shop-buy-btn"
@@ -35,18 +35,18 @@ export function renderShopMarkup(credits: number, owned: UpgradeId[]): string {
   }).join('');
 
   return `
-    <div class="os-window modal-card shop-card">
-      <div class="os-titlebar">
-        <span class="os-title-text">СНАБЖЕНИЕ.EXE — ПРЕМИИ И ОБОРУДОВАНИЕ</span>
-        <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-      </div>
+    <div class="paper-card modal-card shop-card">
       <div class="modal-body">
+        <div class="paper-head">
+          <span>КПП-9</span>
+          <span>Заявка на снабжение</span>
+        </div>
         <div class="modal-head">
-          <h1 id="shop-dialog-title">Снабжение поста · Баланс: ${credits} ₽</h1>
+          <h1 id="shop-dialog-title">Снабжение поста · ${credits} ₽</h1>
           <button type="button" class="retro-btn" data-action="close-shop" autofocus>Закрыть</button>
         </div>
         <p class="modal-subtitle">
-          За каждую верную проверку начисляется премия (+50 ₽ / +75 ₽ в Паранойе), а за смену без ошибок — бонус +150 ₽.
+          За верную проверку пост платит +50 ₽ (в Паранойе +75 ₽), за смену без ошибок — ещё +150 ₽.
         </p>
         <div class="shop-grid" tabindex="0" role="region" aria-label="Улучшения поста КПП-9">
           ${items}

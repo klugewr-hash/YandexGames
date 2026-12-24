@@ -127,10 +127,10 @@ export class GameView {
 
           <!-- Monitor Mode: 3-Column Surveillance OS (Left column collapses to expand camera!) -->
           <main class="booth-grid" id="monitor-workspace">
-            <!-- Left Window: Collapsible РЕГЛАМЕНТ.TXT -->
+            <!-- Left Window: Collapsible РЕГЛАМЕНТ -->
             <aside class="os-window rules-tablet" id="rules-tablet" aria-label="Правила ночи">
               <div class="os-titlebar os-titlebar-amber">
-                <span class="os-title-text">РЕГЛАМЕНТ.TXT</span>
+                <span class="os-title-text">РЕГЛАМЕНТ</span>
                 <button
                   type="button"
                   class="os-collapse-btn"
@@ -234,7 +234,7 @@ export class GameView {
                   id="btn-pass"
                   aria-label="Открыть пропуск"
                 >
-                  <span class="pass-preview-badge">ПРОПУСК.DOC</span>
+                  <span class="pass-preview-badge">ПРОПУСК</span>
                   <span class="pass-preview-plate" id="pass-preview-plate">— — —</span>
                   <span class="pass-preview-hint">[ОТКРЫТЬ]</span>
                 </button>
@@ -245,17 +245,16 @@ export class GameView {
                   id="btn-journal"
                   aria-label="Открыть журнал проехавших"
                 >
-                  <span class="journal-btn-title">ЖУРНАЛ.LOG</span>
+                  <span class="journal-btn-title">ЖУРНАЛ</span>
                   <span class="journal-btn-count" id="journal-count">0</span>
                 </button>
               </div>
             </section>
 
-            <!-- Right Window: ПУЛЬТ_КПП.EXE -->
+            <!-- Right Window: ПУЛЬТ КПП-9 -->
             <aside class="os-window control-window" aria-label="Пульт дежурного">
               <div class="os-titlebar">
-                <span class="os-title-text">ПУЛЬТ_КПП.EXE</span>
-                <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
+                <span class="os-title-text">ПУЛЬТ КПП-9</span>
               </div>
               <div class="control-console">
                 <button
@@ -703,9 +702,9 @@ export class GameView {
     if (awayFromMonitor) {
       btnDesk.textContent = 'К монитору';
     } else if (snapshot.fuseTripped) {
-      btnDesk.textContent = '⚡ Щиток!';
+      btnDesk.textContent = 'Щиток: сбой';
     } else if (snapshot.dispatchCall && !snapshot.dispatchCall.answered) {
-      btnDesk.textContent = '📻 Рация!';
+      btnDesk.textContent = 'Рация: вызов';
     } else {
       btnDesk.textContent = 'К столу';
     }
@@ -823,7 +822,7 @@ export class GameView {
 
     camOsdRight.textContent = `${snapshot.nightConfig.shiftDate} · ${
       snapshot.fuseTripped
-        ? '⚡ СБОЙ ЩИТКА'
+        ? 'СБОЙ ЩИТКА'
         : snapshot.spotlightOverheated
           ? 'ИК ПЕРЕГРЕВ'
           : snapshot.spotlightOn
@@ -946,8 +945,7 @@ export class GameView {
       feedbackEl.innerHTML = `
         <div class="os-window feedback-card">
           <div class="os-titlebar ${snapshot.feedback.correct ? '' : 'os-titlebar-danger'}">
-            <span class="os-title-text">${snapshot.feedback.correct ? 'СИСТЕМА · ОК' : 'ТРЕВОГА · КПП-9'}</span>
-            <span class="os-win-dots" aria-hidden="true"><span>!</span></span>
+            <span class="os-title-text">${snapshot.feedback.correct ? 'ПРОВЕРКА ПРОЙДЕНА' : 'НАРУШЕНИЕ · КПП-9'}</span>
           </div>
           <div class="feedback-body">
             <p class="feedback-headline">${snapshot.feedback.headline}</p>
@@ -1000,7 +998,7 @@ export class GameView {
     if (snapshot.screen === 'menu') {
       const continueNight = snapshot.save.unlockedNight;
       const primaryLabel =
-        continueNight > 1 ? `Продолжить: Ночь ${continueNight}` : 'Начать смену';
+        continueNight > 1 ? `Продолжить: Ночь ${continueNight}` : 'Заступить на смену';
       const overallAccuracy =
         snapshot.save.totalChecked > 0
           ? Math.round((snapshot.save.totalCorrect / snapshot.save.totalChecked) * 100)
@@ -1009,21 +1007,21 @@ export class GameView {
       const isParanoia = snapshot.difficulty === 'paranoia';
 
       overlay.innerHTML = `
-        <div class="os-window overlay-card menu-card">
-          <div class="os-titlebar ${isParanoia ? 'os-titlebar-danger' : ''}">
-            <span class="os-title-text">ОКО-КПП v2.1 — ТЕРМИНАЛ ДЕЖУРНОГО</span>
-            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-          </div>
+        <div class="paper-card overlay-card menu-card">
           <div class="overlay-body">
-            <div class="menu-badge ${isParanoia ? 'is-danger' : ''}">
-              ${isParanoia ? 'РЕЖИМ ПАРАНОЙЯ · +75 ₽ ЗА АВТО' : `СЕКТОР 9 · БАЛАНС: ${snapshot.save.credits} ₽`}
+            <div class="paper-head">
+              <span>Пост КПП-9</span>
+              <span>Ночное дежурство</span>
+            </div>
+            <div class="paper-stamp ${isParanoia ? 'is-danger' : ''}">
+              ${isParanoia ? 'Режим: Паранойя (+75 ₽ за авто)' : `Баланс поста: ${snapshot.save.credits} ₽`}
             </div>
             <h1 class="menu-title">Ночная смена: КПП-9</h1>
             <p class="menu-lead">
-              4 камеры наблюдения, разные водители, премии за смены, улучшения будки и 12 видов аномалий.
+              Проверяй машины на въезде по камерам, пропускам и рентгену. Не пропускай то, чему здесь не место.
             </p>
 
-            <div class="difficulty-row" role="group" aria-label="Сложность, Альманах и Снабжение">
+            <div class="difficulty-row" role="group" aria-label="Режим сложности">
               <button
                 type="button"
                 class="diff-btn ${!isParanoia ? 'is-selected' : ''}"
@@ -1038,16 +1036,19 @@ export class GameView {
                 data-difficulty="paranoia"
                 aria-pressed="${isParanoia}"
               >Паранойя</button>
+            </div>
+
+            <div class="menu-nav-row" role="navigation" aria-label="Справочник и снабжение">
               <button
                 type="button"
-                class="diff-btn diff-dossier"
+                class="menu-link"
                 data-action="open-dossier"
-              >Альманах: ${snapshot.save.discoveredAnomalies.length}/12</button>
+              >Альманах <span>${snapshot.save.discoveredAnomalies.length}/12</span></button>
               <button
                 type="button"
-                class="diff-btn diff-shop"
+                class="menu-link"
                 data-action="open-shop"
-              >Снабжение (${snapshot.save.credits} ₽)</button>
+              >Снабжение <span>${snapshot.save.credits} ₽</span></button>
             </div>
 
             <div class="menu-primary-row">
@@ -1089,8 +1090,8 @@ export class GameView {
 
             ${
               overallAccuracy !== null
-                ? `<p class="menu-stats">Проверено: <strong>${snapshot.save.totalChecked}</strong> · Точность: <strong>${overallAccuracy}%</strong> · Улучшения: <strong>${snapshot.save.upgrades.length}/4</strong> · Концовки: <strong>${snapshot.save.unlockedEndings.length}/4</strong></p>`
-                : `<p class="menu-stats">5 ночей · 4 камеры · 12 аномалий · 4 улучшения · 4 концовки</p>`
+                ? `<p class="menu-stats">Проверено машин: <strong>${snapshot.save.totalChecked}</strong>, точность <strong>${overallAccuracy}%</strong>, концовок <strong>${snapshot.save.unlockedEndings.length}/4</strong></p>`
+                : `<p class="menu-stats">Пять ночных смен, 4 камеры наблюдения, рентген-сканер и 12 аномалий</p>`
             }
           </div>
         </div>
@@ -1101,13 +1102,13 @@ export class GameView {
     if (snapshot.screen === 'briefing' && snapshot.briefing) {
       const b = snapshot.briefing;
       overlay.innerHTML = `
-        <div class="os-window overlay-card briefing-card">
-          <div class="os-titlebar os-titlebar-amber">
-            <span class="os-title-text">${b.fileName} — ВХОДЯЩАЯ ЗАПИСКА</span>
-            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-          </div>
+        <div class="paper-card overlay-card briefing-card">
           <div class="overlay-body briefing-body">
-            <p class="briefing-author">ОТ: ${b.author}</p>
+            <div class="paper-head">
+              <span>Служебная записка</span>
+              <span>${b.fileName}</span>
+            </div>
+            <p class="briefing-author">От: ${b.author}</p>
             <h1 class="overlay-title">${b.heading}</h1>
             <div class="briefing-lines">
               ${b.lines.map((line) => `<p>${line}</p>`).join('')}
@@ -1130,16 +1131,16 @@ export class GameView {
       const lastReason = snapshot.feedback?.reason ?? 'Исчерпан лимит ошибок на смене.';
       const endlessRow =
         snapshot.mode === 'endless'
-          ? `<p class="menu-stats">Проверено подряд: <strong>${snapshot.endlessStreak}</strong> · Личный рекорд: <strong>${snapshot.save.endlessBestStreak}</strong></p>`
+          ? `<p class="menu-stats">Проверено подряд: <strong>${snapshot.endlessStreak}</strong>, личный рекорд: <strong>${snapshot.save.endlessBestStreak}</strong></p>`
           : '';
       overlay.innerHTML = `
-        <div class="os-window overlay-card gameover-card">
-          <div class="os-titlebar os-titlebar-danger">
-            <span class="os-title-text">ОШИБКА ДОПУСКА · КПП-9</span>
-            <span class="os-win-dots" aria-hidden="true"><span>!</span></span>
-          </div>
+        <div class="paper-card overlay-card gameover-card">
           <div class="overlay-body">
-            <div class="menu-badge is-danger">ТРЕВОГА · 0 ЖИЗНЕЙ</div>
+            <div class="paper-head">
+              <span>КПП-9</span>
+              <span>Допуск закрыт</span>
+            </div>
+            <div class="paper-stamp is-danger">0 жизней</div>
             <h1 class="overlay-title">${snapshot.mode === 'endless' ? 'Бесконечная смена окончена' : 'Смена провалена'}</h1>
             <p class="overlay-reason">${lastReason}</p>
             ${endlessRow}
@@ -1168,13 +1169,13 @@ export class GameView {
       const shiftTotalEarned =
         Math.max(0, snapshot.nightStats.earnedCredits) + snapshot.nightStats.perfectBonus;
       overlay.innerHTML = `
-        <div class="os-window overlay-card complete-card">
-          <div class="os-titlebar">
-            <span class="os-title-text">ОТЧЁТ_СМЕНЫ.LOG</span>
-            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-          </div>
+        <div class="paper-card overlay-card complete-card">
           <div class="overlay-body">
-            <div class="menu-badge is-ok">СМЕНА ЗАВЕРШЕНА · +${shiftTotalEarned} ₽</div>
+            <div class="paper-head">
+              <span>КПП-9</span>
+              <span>Отчёт за смену</span>
+            </div>
+            <div class="paper-stamp is-ok">Смена сдана · +${shiftTotalEarned} ₽</div>
             <h1 class="overlay-title">Ночь ${snapshot.nightNumber} пройдена</h1>
             <div class="stats-grid">
               <div class="stat-box">
@@ -1192,7 +1193,7 @@ export class GameView {
             </div>
             ${
               snapshot.nightStats.perfectBonus > 0
-                ? `<p class="menu-stats">Идеальная смена без ошибок: бонус <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>!</p>`
+                ? `<p class="menu-stats">Смена без единой ошибки: доплата <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>.</p>`
                 : ''
             }
             <div class="overlay-actions">
@@ -1223,14 +1224,14 @@ export class GameView {
           : 100;
       const ending = snapshot.activeEnding;
       overlay.innerHTML = `
-        <div class="os-window overlay-card victory-card">
-          <div class="os-titlebar os-titlebar-amber">
-            <span class="os-title-text">ИТОГ_НЕДЕЛИ.LOG</span>
-            <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-          </div>
+        <div class="paper-card overlay-card victory-card">
           <div class="overlay-body">
-            <div class="menu-badge is-ok">${ending ? ending.badge : 'РАССВЕТ · КПП-9'}</div>
-            <h1 class="overlay-title">${ending ? ending.title : 'Все 5 ночей пройдены!'}</h1>
+            <div class="paper-head">
+              <span>КПП-9</span>
+              <span>Итог недели</span>
+            </div>
+            <div class="paper-stamp is-ok">${ending ? ending.badge : 'Периметр удержан'}</div>
+            <h1 class="overlay-title">${ending ? ending.title : 'Все 5 ночей пройдены'}</h1>
             <p class="menu-lead">
               ${ending ? ending.description : 'Периметр КПП-9 удержан до конца недели.'}
             </p>
@@ -1248,7 +1249,7 @@ export class GameView {
                 <strong class="stat-value">${snapshot.save.unlockedEndings.length}/4</strong>
               </div>
             </div>
-            <p class="menu-stats">Общая точность: <strong>${totalAcc}%</strong> · Баланс: <strong>${snapshot.save.credits} ₽</strong></p>
+            <p class="menu-stats">Общая точность: <strong>${totalAcc}%</strong>, баланс: <strong>${snapshot.save.credits} ₽</strong></p>
             <div class="overlay-actions">
               <button type="button" class="btn-primary btn-large" data-action="start-endless">
                 Бесконечная смена
@@ -1321,22 +1322,23 @@ export class GameView {
 
     const showPauseModal =
       (snapshot.screen === 'playing' || snapshot.screen === 'feedback') &&
-      snapshot.paused &&
-      !snapshot.pauseReasons.includes('ad');
+      (snapshot.pauseReasons.includes('user') || snapshot.pauseReasons.includes('blur')) &&
+      !snapshot.pauseReasons.includes('ad') &&
+      !snapshot.shopOpen;
 
     if (showPauseModal) {
       const autoReason = snapshot.pauseReasons.includes('blur')
-        ? 'Терминал автоматически приостановлен при потере фокуса вкладки.'
-        : 'Смена поставлена на паузу.';
+        ? 'Смена поставлена на паузу: вкладка потеряла фокус.'
+        : 'Смена на паузе.';
 
       if (this.pauseSettingsOpen) {
         this.pauseDialog.innerHTML = `
-          <div class="os-window modal-card pause-card">
-            <div class="os-titlebar os-titlebar-amber">
-              <span class="os-title-text">НАСТРОЙКИ.EXE</span>
-              <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-            </div>
+          <div class="paper-card modal-card pause-card">
             <div class="modal-body">
+              <div class="paper-head">
+                <span>КПП-9</span>
+                <span>Настройки</span>
+              </div>
               <div class="modal-head">
                 <h1 id="pause-dialog-title">Настройки</h1>
               </div>
@@ -1356,12 +1358,12 @@ export class GameView {
         `;
       } else {
         this.pauseDialog.innerHTML = `
-          <div class="os-window modal-card pause-card">
-            <div class="os-titlebar os-titlebar-amber">
-              <span class="os-title-text">ПАУЗА.EXE</span>
-              <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-            </div>
+          <div class="paper-card modal-card pause-card">
             <div class="modal-body">
+              <div class="paper-head">
+                <span>КПП-9</span>
+                <span>Пауза</span>
+              </div>
               <div class="modal-head">
                 <h1 id="pause-dialog-title">Пауза</h1>
               </div>

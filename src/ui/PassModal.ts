@@ -49,7 +49,7 @@ export function renderPassDocumentMarkup(
 
   const dupBadge =
     scanner?.enabled && scanner.duplicateFound
-      ? `<span class="scanner-alert">! СКАНЕР: ДУБЛЬ В ЖУРНАЛ.LOG</span>`
+      ? `<span class="scanner-alert">! СКАНЕР: ДУБЛЬ В ЖУРНАЛЕ</span>`
       : '';
 
   const dateBadge =
@@ -58,16 +58,12 @@ export function renderPassDocumentMarkup(
       : '';
 
   return `
-    <div class="os-window pass-window" data-action="close-pass" title="Нажмите, чтобы закрыть пропуск">
-      <div class="os-titlebar os-titlebar-amber">
-        <span class="os-title-text">ПРОПУСК.DOC — ${pass.driverCode}${scanner?.enabled ? ' [АВТО-СВЕРКА]' : ''}</span>
-        <span class="os-win-dots" aria-hidden="true"><span>_</span><span>×</span></span>
-      </div>
+    <div class="paper-card pass-window" data-action="close-pass" title="Нажмите, чтобы убрать пропуск">
       <div class="pass-sheet">
         <div class="pass-sheet-header">
           <div>
-            <p class="pass-kicker">СЕКТОР 9 · ДОСЬЕ ВЪЕЗДА</p>
-            <h1 id="pass-dialog-title" class="pass-title">ПРОПУСК КПП-9</h1>
+            <p class="pass-kicker">ПОСТ КПП-9 · ДОКУМЕНТ НА ВЪЕЗД</p>
+            <h1 id="pass-dialog-title" class="pass-title">Пропуск${scanner?.enabled ? ' · автосверка' : ''}</h1>
           </div>
           <span class="pass-code">${pass.driverCode}</span>
         </div>

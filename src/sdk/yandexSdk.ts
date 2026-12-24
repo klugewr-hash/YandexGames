@@ -177,9 +177,17 @@ export class YandexSdkBridge implements CloudSyncAdapter {
     });
   }
 
-  async saveCloudData(data: SaveData): Promise<void> {
-    if (!this.player) return;
-    await this.player.setData(data as unknown as Record<string, unknown>, true);
+  private cloudSaveChain: Promise<void> = Promise.resolve();
+
+  saveCloudData(data: SaveData): Promise<void> {
+    const snapshot = JSON.parse(JSON.stringify(data)) as Record<string, unknown>;
+    this.cloudSaveChain = this.cloudSaveChain
+      .catch(() => {})
+      .then(async () => {
+        if (!this.player) return;
+        await this.player.setData(snapshot, true);
+      });
+    return this.cloudSaveChain;
   }
 
   async loadCloudData(): Promise<Partial<SaveData> | null> {

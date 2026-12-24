@@ -84,7 +84,7 @@ export function evaluateDecision(
       anomalyId: primaryAnomalyId,
       detectedAnomalies: detected,
       reason,
-      carPassed: false
+      carPassed: decision === 'allow'
     };
   }
 
@@ -104,8 +104,8 @@ export function evaluateDecision(
     expectedDecision: 'allow',
     anomalyId: null,
     detectedAnomalies: [],
-    reason: 'Машина была полностью чистой — её следовало пропустить.',
-    carPassed: true
+    reason: 'Машина была чистой — её следовало пропустить.',
+    carPassed: false
   };
 }
 

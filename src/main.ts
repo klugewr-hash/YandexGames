@@ -19,6 +19,7 @@ async function bootstrap(): Promise<void> {
 
   let autoAdvanceTimer: number | null = null;
   let radioVoiceEnabled = true;
+  let adBusy = false;
 
   const clearAutoAdvance = (): void => {
     if (autoAdvanceTimer !== null) {
@@ -136,6 +137,12 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       sound.playClick();
       state.setShopOpen(open);
+      const snap = state.getSnapshot();
+      if (open) {
+        sdk.gameplayStop();
+      } else if (snap.screen === 'playing' && !snap.paused) {
+        sdk.gameplayStart();
+      }
     },
     onBuyUpgrade(id) {
       sound.unlock();
@@ -185,28 +192,34 @@ async function bootstrap(): Promise<void> {
       }
     },
     async onRequestHint() {
+      if (adBusy) return;
+      adBusy = true;
       sound.unlock();
       sound.playClick();
-      await sdk.showRewardedVideo({
-        onOpen: () => {
-          state.pause('ad');
-          sound.setSuspended(true);
-          sdk.gameplayStop();
-        },
-        onRewarded: () => {
-          const hint = state.requestRadioHint();
-          if (hint && radioVoiceEnabled) {
-            sound.playRadioVoice(hint.text, 'dispatch');
+      try {
+        await sdk.showRewardedVideo({
+          onOpen: () => {
+            state.pause('ad');
+            sound.setSuspended(true);
+            sdk.gameplayStop();
+          },
+          onRewarded: () => {
+            const hint = state.requestRadioHint();
+            if (hint && radioVoiceEnabled) {
+              sound.playRadioVoice(hint.text, 'dispatch');
+            }
+          },
+          onClose: () => {
+            state.resume('ad');
+            sound.setSuspended(document.hidden);
+            if (state.getSnapshot().screen === 'playing' && !state.getSnapshot().paused) {
+              sdk.gameplayStart();
+            }
           }
-        },
-        onClose: () => {
-          state.resume('ad');
-          sound.setSuspended(document.hidden);
-          if (state.getSnapshot().screen === 'playing') {
-            sdk.gameplayStart();
-          }
-        }
-      });
+        });
+      } finally {
+        adBusy = false;
+      }
     },
     onToggleMute() {
       sound.unlock();
@@ -234,7 +247,7 @@ async function bootstrap(): Promise<void> {
       } else {
         state.resume('user');
         state.resume('blur');
-        if (state.getSnapshot().screen === 'playing') {
+        if (state.getSnapshot().screen === 'playing' && !state.getSnapshot().paused) {
           sdk.gameplayStart();
         }
       }
@@ -247,42 +260,54 @@ async function bootstrap(): Promise<void> {
       sdk.gameplayStart();
     },
     async onRewardContinue() {
+      if (adBusy) return;
+      adBusy = true;
       sound.unlock();
       sound.playClick();
-      await sdk.showRewardedVideo({
-        onOpen: () => {
-          state.pause('ad');
-          sound.setSuspended(true);
-          sdk.gameplayStop();
-        },
-        onRewarded: () => {
-          state.continueAfterReward();
-        },
-        onClose: () => {
-          state.resume('ad');
-          sound.setSuspended(document.hidden);
-          if (state.getSnapshot().screen === 'playing') {
-            sdk.gameplayStart();
+      try {
+        await sdk.showRewardedVideo({
+          onOpen: () => {
+            state.pause('ad');
+            sound.setSuspended(true);
+            sdk.gameplayStop();
+          },
+          onRewarded: () => {
+            state.continueAfterReward();
+          },
+          onClose: () => {
+            state.resume('ad');
+            sound.setSuspended(document.hidden);
+            if (state.getSnapshot().screen === 'playing' && !state.getSnapshot().paused) {
+              sdk.gameplayStart();
+            }
           }
-        }
-      });
+        });
+      } finally {
+        adBusy = false;
+      }
     },
     async onNextNight() {
+      if (adBusy) return;
+      adBusy = true;
       sound.unlock();
       sound.playClick();
       const nextNight = Math.min(5, state.getSnapshot().nightNumber + 1);
-      await sdk.showFullscreenAdv({
-        onOpen: () => {
-          state.pause('ad');
-          sound.setSuspended(true);
-          sdk.gameplayStop();
-        },
-        onClose: () => {
-          state.resume('ad');
-          sound.setSuspended(document.hidden);
-          state.startNight(nextNight, undefined, { showBriefing: true, manualStart: true });
-        }
-      });
+      try {
+        await sdk.showFullscreenAdv({
+          onOpen: () => {
+            state.pause('ad');
+            sound.setSuspended(true);
+            sdk.gameplayStop();
+          },
+          onClose: () => {
+            state.resume('ad');
+            sound.setSuspended(document.hidden);
+            state.startNight(nextNight, undefined, { showBriefing: true, manualStart: true });
+          }
+        });
+      } finally {
+        adBusy = false;
+      }
     },
     onGoToMenu() {
       sound.unlock();
@@ -381,6 +406,11 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('keydown', (event) => {
     const snap = state.getSnapshot();
     if (snap.screen !== 'playing' || snap.paused) return;
+    if (snap.passOpen || snap.journalOpen || snap.dossierOpen || snap.shopOpen) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (event.code === 'Space' && target?.closest('button, a')) return;
     if (event.code === 'Digit1') {
       sound.unlock();
       sound.playCamSwitch();

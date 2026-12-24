@@ -55,7 +55,8 @@ export function createDefaultSaveData(): SaveData {
     totalCorrect: 0,
     bestAccuracy: 0,
     muted: false,
-    difficulty: 'standard'
+    difficulty: 'standard',
+    updatedAt: 0
   };
 }
 
@@ -142,21 +143,26 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       : 0;
 
   const totalChecked =
-    typeof raw.totalChecked === 'number' && raw.totalChecked >= 0
+    typeof raw.totalChecked === 'number' && Number.isFinite(raw.totalChecked) && raw.totalChecked >= 0
       ? Math.floor(raw.totalChecked)
       : 0;
 
   const totalCorrect =
-    typeof raw.totalCorrect === 'number' && raw.totalCorrect >= 0
+    typeof raw.totalCorrect === 'number' && Number.isFinite(raw.totalCorrect) && raw.totalCorrect >= 0
       ? Math.min(totalChecked, Math.floor(raw.totalCorrect))
       : 0;
 
   const bestAccuracy =
-    typeof raw.bestAccuracy === 'number' && raw.bestAccuracy >= 0
+    typeof raw.bestAccuracy === 'number' && Number.isFinite(raw.bestAccuracy) && raw.bestAccuracy >= 0
       ? Math.min(100, Math.round(raw.bestAccuracy))
       : 0;
 
   const difficulty: DifficultyMode = raw.difficulty === 'paranoia' ? 'paranoia' : 'standard';
+
+  const updatedAt =
+    typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt >= 0
+      ? Math.floor(raw.updatedAt)
+      : 0;
 
   return {
     unlockedNight,
@@ -170,8 +176,9 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     totalChecked,
     totalCorrect,
     bestAccuracy,
-    muted: Boolean(raw.muted),
-    difficulty
+    muted: raw.muted === true,
+    difficulty,
+    updatedAt
   };
 }
 
@@ -199,7 +206,7 @@ export class GameStorage {
   }
 
   save(data: SaveData): SaveData {
-    const clean = sanitizeSaveData(data);
+    const clean = sanitizeSaveData({ ...data, updatedAt: Date.now() });
     if (this.backend) {
       try {
         this.backend.setItem(STORAGE_KEY, JSON.stringify(clean));
@@ -220,35 +227,22 @@ export class GameStorage {
       const remoteRaw = await this.cloud.loadCloudData();
       if (!remoteRaw) return local;
       const remote = sanitizeSaveData(remoteRaw);
-      const mergedCounts: Partial<Record<AnomalyId, number>> = { ...local.anomalyCatchCounts };
-      for (const [k, v] of Object.entries(remote.anomalyCatchCounts)) {
-        const key = k as AnomalyId;
-        if (typeof v === 'number') {
-          mergedCounts[key] = Math.max(mergedCounts[key] ?? 0, v);
+      // Newest whole save wins so spending credits on one device cannot be duplicated by another.
+      if (remote.updatedAt > local.updatedAt) {
+        if (this.backend) {
+          try {
+            this.backend.setItem(STORAGE_KEY, JSON.stringify(remote));
+          } catch {
+            // Ignore storage errors
+          }
         }
+        return remote;
       }
-      const merged: SaveData = {
-        unlockedNight: Math.max(local.unlockedNight, remote.unlockedNight),
-        completedNights: Array.from(
-          new Set([...local.completedNights, ...remote.completedNights])
-        ).sort((a, b) => a - b),
-        unlockedEndings: Array.from(
-          new Set([...local.unlockedEndings, ...remote.unlockedEndings])
-        ),
-        discoveredAnomalies: Array.from(
-          new Set([...local.discoveredAnomalies, ...remote.discoveredAnomalies])
-        ),
-        anomalyCatchCounts: mergedCounts,
-        credits: Math.max(local.credits, remote.credits),
-        upgrades: Array.from(new Set([...local.upgrades, ...remote.upgrades])),
-        endlessBestStreak: Math.max(local.endlessBestStreak, remote.endlessBestStreak),
-        totalChecked: Math.max(local.totalChecked, remote.totalChecked),
-        totalCorrect: Math.max(local.totalCorrect, remote.totalCorrect),
-        bestAccuracy: Math.max(local.bestAccuracy, remote.bestAccuracy),
-        muted: local.muted,
-        difficulty: local.difficulty
-      };
-      return this.save(merged);
+      if (local.updatedAt > remote.updatedAt) {
+        void this.cloud.saveCloudData(local).catch(() => {});
+        return local;
+      }
+      return local;
     } catch {
       return local;
     }
