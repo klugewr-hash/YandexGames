@@ -11,10 +11,18 @@ export interface CorkboardRenderState {
   activeTab: CorkboardTab;
   selectedClueId: string | null;
   activeTapeId: string | null;
+  investigationProgress?: number;
 }
 
 export function renderCorkboardMarkup(state: CorkboardRenderState): string {
-  const { completedNight, worldFlags, activeTab, selectedClueId, activeTapeId } = state;
+  const {
+    completedNight,
+    worldFlags,
+    activeTab,
+    selectedClueId,
+    activeTapeId,
+    investigationProgress
+  } = state;
 
   const unlockedClues = CORKBOARD.clues.filter(
     (c) => c.unlockNight <= completedNight || worldFlags.discoveredClues.includes(c.id)
@@ -146,7 +154,7 @@ export function renderCorkboardMarkup(state: CorkboardRenderState): string {
       <div class="modal-body">
         <div class="paper-head">
           <span>КПП-9 · Казарма</span>
-          <span>Расследование Сектора-9</span>
+          <span>${typeof investigationProgress === 'number' ? `Расследование · ${investigationProgress}%` : 'Расследование Сектора-9'}</span>
         </div>
         <div class="modal-head">
           <h1 id="corkboard-dialog-title">Пробковая доска и кассетник</h1>

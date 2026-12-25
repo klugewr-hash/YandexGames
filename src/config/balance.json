@@ -46,7 +46,8 @@
     "gridCostStabilized": 26,
     "gridCoolBase": 5.5,
     "gridCoolStabilized": 8.0,
-    "breachCoolSlowdown": 0.78
+    "breachCoolSlowdown": 0.78,
+    "reserveBatteryCostMult": 0.65
   },
   "timings": {
     "arrivalDurationSec": 0.95,
@@ -56,6 +57,18 @@
     "dispatchMissedPenaltySec": 5,
     "hallucinationCooldownBase": 14,
     "hallucinationCooldownThermos": 26,
-    "autoAdvanceMs": 1450
+    "autoAdvanceMs": 1450,
+    "doorKnockDurationBase": 18,
+    "doorKnockDurationHeavyBolt": 28
+  },
+  "radioSpoof": {
+    "minNight": 8,
+    "blockBonus": 20,
+    "trapPenalty": 25,
+    "trapLucidityLoss": 6,
+    "falseRejectPenalty": 15
+  },
+  "consumables": {
+    "clarityPillsLucidityBoost": 25
   }
 }

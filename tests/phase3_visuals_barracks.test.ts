@@ -68,7 +68,11 @@ describe('Phase 3: Classic Main Menu, 6 Biomes, 8 Vehicles, 6 NPCs & Barracks', 
     }
 
     const nightBiomes = NIGHTS.map((n) => n.weatherBiome);
-    expect(nightBiomes).toEqual(['rain', 'fog', 'storm', 'snow', 'ash']);
+    expect(nightBiomes).toHaveLength(14);
+    expect(nightBiomes.slice(0, 5)).toEqual(['rain', 'fog', 'storm', 'snow', 'ash']);
+    for (const biome of nightBiomes) {
+      expect(expected).toContain(biome);
+    }
 
     const dailyA = buildDailyShift('2026-12-25');
     expect(expected).toContain(dailyA.nightConfig.weatherBiome);

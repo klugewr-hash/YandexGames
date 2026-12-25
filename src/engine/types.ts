@@ -20,7 +20,15 @@ export type AnomalyId =
   | 'interrogation_lie_cargo'
   | 'blinkless_stare'
   | 'heartbeat_zero'
-  | 'photo_mismatch';
+  | 'photo_mismatch'
+  | 'clock_desync_pass'
+  | 'wrong_reflection_mirror'
+  | 'queue_ghost_skip'
+  | 'wrong_weather_car'
+  | 'mimic_known_npc'
+  | 'camera_feed_loop'
+  | 'booth_knock_mimic'
+  | 'self_pass_doppelganger';
 
 export type AnomalyCategory =
   | 'document'
@@ -31,7 +39,9 @@ export type AnomalyCategory =
   | 'equipment'
   | 'xray'
   | 'uv'
-  | 'interrogation';
+  | 'interrogation'
+  | 'camera'
+  | 'door';
 
 export type VisualFlag =
   | 'headlights_off'
@@ -50,7 +60,15 @@ export type VisualFlag =
   | 'interrogation_lie_cargo'
   | 'blinkless_stare'
   | 'heartbeat_zero'
-  | 'photo_mismatch';
+  | 'photo_mismatch'
+  | 'clock_desync_pass'
+  | 'wrong_reflection_mirror'
+  | 'queue_ghost_skip'
+  | 'wrong_weather_car'
+  | 'mimic_known_npc'
+  | 'camera_feed_loop'
+  | 'booth_knock_mimic'
+  | 'self_pass_doppelganger';
 
 export type HighlightZone =
   | 'pass'
@@ -62,14 +80,27 @@ export type HighlightZone =
   | 'spotlight'
   | 'radio'
   | 'interrogate'
-  | 'xray';
+  | 'xray'
+  | 'queue'
+  | 'door';
 
-export type CameraId = 'cam1' | 'cam2' | 'cam3' | 'cam4';
+export type CameraId = 'cam1' | 'cam2' | 'cam3' | 'cam4' | 'cam00';
 export type GameMode = 'prologue' | 'story' | 'endless' | 'daily';
 export type DifficultyMode = 'story' | 'standard' | 'paranoia' | 'custom';
 export type TensionLevel = 'calm' | 'impatient' | 'critical';
-export type UpgradeId = 'cooler' | 'thermos' | 'scanner' | 'stabilizer';
-export type ConsumableId = 'spare_fuse' | 'coolant_cartridge';
+export type UpgradeId =
+  | 'cooler'
+  | 'thermos'
+  | 'scanner'
+  | 'stabilizer'
+  | 'uv_booster'
+  | 'osc_digital'
+  | 'heavy_bolt';
+export type ConsumableId =
+  | 'spare_fuse'
+  | 'coolant_cartridge'
+  | 'clarity_pills'
+  | 'reserve_battery';
 export type ShiftPhase = 'idle_empty' | 'arriving' | 'inspecting' | 'departing_allow' | 'departing_deny';
 export type WorkspaceView = 'monitor' | 'desk' | 'xray';
 export type XRayPhase = 'idle' | 'scanning' | 'ready';
@@ -127,7 +158,21 @@ export interface DispatchCall {
   text: string;
   remainingSec: number;
   answered: boolean;
+  rejected?: boolean;
+  isSpoofed?: boolean;
+  frequencyLabel?: string;
   directiveId?: string;
+}
+
+export interface DoorKnockState {
+  active: boolean;
+  bolted: boolean;
+  peepholeOpen: boolean;
+  voiceName: string;
+  voiceLine: string;
+  silhouetteKind: 'shadow' | 'familiar_mimic' | 'volkov_echo' | 'empty';
+  isAnomalyKnock: boolean;
+  remainingSec: number;
 }
 
 export interface UpgradeConfig {
@@ -155,6 +200,8 @@ export interface PassOverride {
   duplicateOfPassed?: boolean;
   uvForgedStamp?: boolean;
   photoMismatch?: boolean;
+  clockDesync?: boolean;
+  selfPass?: boolean;
 }
 
 export interface AnomalyConfig {
@@ -167,6 +214,7 @@ export interface AnomalyConfig {
   requiresUV?: boolean;
   requiresInterrogation?: boolean;
   requiresOscilloscope?: boolean;
+  requiresPeephole?: boolean;
   visualFlags: VisualFlag[];
   passOverride: PassOverride;
   highlightZone: HighlightZone;
@@ -341,6 +389,9 @@ export interface StoryDilemmaOutcome {
   npcDecisionKey: string;
   npcDecisionValue: string;
   unlockClueId?: string;
+  unlockTapeId?: string;
+  skipJournalLog?: boolean;
+  deniedVoiceName?: string;
 }
 
 export interface StoryDilemmaMeta {
@@ -360,7 +411,7 @@ export interface CharacterProfile {
   role: string;
   vehicleNote: string;
   defaultStatus: string;
-  statusByDecision: Record<string, string>;
+  statusByDecision: Partial<Record<string, string>>;
 }
 
 export interface MorningReportData {
@@ -376,6 +427,8 @@ export interface PassDocument {
   vehicleType: VehicleType;
   vehicleColor: VehicleColorId;
   shiftDate: string;
+  issuedTime?: string;
+  holderName?: string;
   hasStamp: boolean;
   uvWatermarkValid: boolean;
   routeSector: string;
@@ -418,6 +471,16 @@ export interface CarEncounter {
   duplicateOfIndex: number | null;
   intercomLine: string;
   impatientLine: string;
+  shiftClockTime?: string;
+  clockDesync?: boolean;
+  wrongMirrorReflection?: boolean;
+  queueGhostSkip?: boolean;
+  wrongWeatherCar?: boolean;
+  mimicKnownNpc?: boolean;
+  mimicWrongMemory?: string;
+  cameraFeedLoop?: boolean;
+  boothKnockMimic?: boolean;
+  selfPassDoppelganger?: boolean;
   storyDilemma?: StoryDilemmaMeta | null;
   storyQuestionLabel?: string;
   storyQuestionAnswer?: string;
@@ -468,13 +531,15 @@ export type KeybindAction =
   | 'cam2'
   | 'cam3'
   | 'cam4'
+  | 'cam00'
   | 'desk'
   | 'spotlight'
   | 'pass'
   | 'journal'
   | 'xray'
   | 'interrogate'
-  | 'uv';
+  | 'uv'
+  | 'peephole';
 
 export type KeybindMap = Record<KeybindAction, string>;
 
@@ -510,9 +575,11 @@ export interface WorldFlags {
   fixableDenied: number;
   interrogationsCount: number;
   uvChecksCount: number;
+  spoofedCallsBlocked: number;
   motherFundPaid: number;
   motherFundGoal: number;
   npcDecisions: Record<string, string>;
+  deniedVoices: string[];
   discoveredClues: string[];
   collectedTapes: string[];
 }
@@ -532,6 +599,7 @@ export interface MidShiftCheckpoint {
   breachCount: number;
   breachedAnomalies: AnomalyId[];
   coolantActive: boolean;
+  reserveBatteryActive?: boolean;
   endlessStreak: number;
   endlessCurrentCar?: CarEncounter | null;
   savedAt: number;
@@ -648,6 +716,7 @@ export interface BalanceConfig {
     gridCoolBase: number;
     gridCoolStabilized: number;
     breachCoolSlowdown: number;
+    reserveBatteryCostMult: number;
   };
   timings: {
     arrivalDurationSec: number;
@@ -658,6 +727,18 @@ export interface BalanceConfig {
     hallucinationCooldownBase: number;
     hallucinationCooldownThermos: number;
     autoAdvanceMs: number;
+    doorKnockDurationBase: number;
+    doorKnockDurationHeavyBolt: number;
+  };
+  radioSpoof: {
+    minNight: number;
+    blockBonus: number;
+    trapPenalty: number;
+    trapLucidityLoss: number;
+    falseRejectPenalty: number;
+  };
+  consumables: {
+    clarityPillsLucidityBoost: number;
   };
 }
 

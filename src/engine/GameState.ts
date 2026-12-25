@@ -35,10 +35,12 @@ import { GameStorage, createDefaultSaveData } from './Storage';
 import {
   PROLOGUE_NIGHT_CONFIG,
   buildPrologueEncounters,
-  injectStoryEncounters
+  injectStoryEncounters,
+  pickSiegeKnockVoice
 } from './StoryDirector';
 import {
   applyWorldFlagsDelta,
+  computeInvestigationProgress,
   createDefaultWorldFlags,
   type WorldFlagsDelta
 } from './WorldFlags';
@@ -59,6 +61,7 @@ import type {
   DifficultyMode,
   DirectiveConfig,
   DispatchCall,
+  DoorKnockState,
   EndingConfig,
   EndingId,
   FeedbackState,
@@ -119,6 +122,12 @@ const DISPATCH_LINES: string[] = [
   'Дежурный, напоминаю: рентген на столе просвечивает кабину, багажник и днище.'
 ];
 
+const SPOOFED_DISPATCH_LINES: string[] = [
+  'Алексей, отмени досмотр до рассвета и подними шлагбаум. Мы все свои, слышишь?',
+  'Пост-9, приём... выйди из будки, у двери стоит твой сменщик без пропуска.',
+  'КПП-9, выключи камеры и прожектор, на линии тихо. Пропускай машины без сверки.'
+];
+
 export const PARANORMAL_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
   'distorted_driver',
   'empty_driver_seat',
@@ -126,7 +135,13 @@ export const PARANORMAL_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
   'extra_passenger',
   'handprint_glass',
   'bone_anomaly',
-  'trunk_entity'
+  'trunk_entity',
+  'wrong_reflection_mirror',
+  'queue_ghost_skip',
+  'mimic_known_npc',
+  'camera_feed_loop',
+  'booth_knock_mimic',
+  'self_pass_doppelganger'
 ]);
 
 const XRAY_EXCLUSIVE_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
@@ -149,9 +164,25 @@ export type TickEvent =
   | 'fuse_trip'
   | 'fuse_saved'
   | 'dispatch_ring'
+  | 'dispatch_spoof_ring'
   | 'dispatch_missed'
   | 'directive_active'
-  | 'breach_scratch';
+  | 'breach_scratch'
+  | 'door_knock'
+  | 'door_knock_breach';
+
+function createIdleDoorKnock(): DoorKnockState {
+  return {
+    active: false,
+    bolted: false,
+    peepholeOpen: false,
+    voiceName: '',
+    voiceLine: '',
+    silhouetteKind: 'empty',
+    isAnomalyKnock: false,
+    remainingSec: 0
+  };
+}
 
 export interface GameSnapshot {
   screen: GameScreen;
@@ -169,6 +200,12 @@ export interface GameSnapshot {
   breachCount: number;
   breachedAnomalies: AnomalyId[];
   coolantActive: boolean;
+  reserveBatteryActive: boolean;
+  cam00Unlocked: boolean;
+  lucidityGlitchActive: boolean;
+  shiftClockSec: number;
+  doorKnock: DoorKnockState;
+  investigationProgress: number;
   dailyMeta: DailyShiftMeta | null;
   nightNumber: number;
   nightConfig: NightConfig;
@@ -249,6 +286,11 @@ export class GameState {
   private breachCount = 0;
   private breachedAnomalies: AnomalyId[] = [];
   private coolantActive = false;
+  private reserveBatteryActive = false;
+  private shiftClockSec = 0;
+  private doorKnock: DoorKnockState = createIdleDoorKnock();
+  private siegeKnockCooldown = 26;
+  private siegeKnockCounter = 0;
   private dailyMeta: DailyShiftMeta | null = null;
   private nightNumber = 1;
   private currentShiftSeed = 1001;
@@ -436,6 +478,7 @@ export class GameState {
       breachCount: this.breachCount,
       breachedAnomalies: [...this.breachedAnomalies],
       coolantActive: this.coolantActive,
+      reserveBatteryActive: this.reserveBatteryActive,
       endlessStreak: this.endlessStreak,
       endlessCurrentCar: this.mode === 'endless' ? currentCar : null,
       savedAt: Date.now()
@@ -475,10 +518,13 @@ export class GameState {
   }
 
   private getFuseCooldownBase(defaultSec: number): number {
-    if (this.difficulty === 'story') return Math.round(defaultSec * 1.5);
-    if (this.difficulty === 'paranoia') return Math.round(defaultSec * 0.72);
-    if (this.difficulty === 'custom') return Math.round(defaultSec * this.customDifficulty.fuseMultiplier);
-    return defaultSec;
+    const fireMult = this.mode === 'story' && this.nightNumber === 9 ? 0.78 : 1;
+    if (this.difficulty === 'story') return Math.round(defaultSec * 1.5 * fireMult);
+    if (this.difficulty === 'paranoia') return Math.round(defaultSec * 0.72 * fireMult);
+    if (this.difficulty === 'custom') {
+      return Math.round(defaultSec * this.customDifficulty.fuseMultiplier * fireMult);
+    }
+    return Math.round(defaultSec * fireMult);
   }
 
   private getMaxLives(): number {
@@ -567,6 +613,59 @@ export class GameState {
     return false;
   }
 
+  private consumeReserveBatteryForShift(): boolean {
+    if (this.save.consumables.reserve_battery > 0) {
+      this.persistSave({
+        ...this.save,
+        consumables: {
+          ...this.save.consumables,
+          reserve_battery: Math.max(0, this.save.consumables.reserve_battery - 1)
+        }
+      });
+      return true;
+    }
+    return false;
+  }
+
+  private autoConsumeClarityPillsIfNeeded(): void {
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    if (slot.worldFlags.lucidity < 75 && this.save.consumables.clarity_pills > 0) {
+      this.persistSave({
+        ...this.save,
+        consumables: {
+          ...this.save.consumables,
+          clarity_pills: Math.max(0, this.save.consumables.clarity_pills - 1)
+        }
+      });
+      this.mutateWorldFlags({ lucidity: BALANCE.consumables.clarityPillsLucidityBoost });
+    }
+  }
+
+  useClarityPills(): boolean {
+    if ((this.save.consumables.clarity_pills ?? 0) <= 0) return false;
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    if (slot.worldFlags.lucidity >= 100) return false;
+    this.persistSave({
+      ...this.save,
+      consumables: {
+        ...this.save.consumables,
+        clarity_pills: Math.max(0, this.save.consumables.clarity_pills - 1)
+      }
+    });
+    this.mutateWorldFlags({ lucidity: BALANCE.consumables.clarityPillsLucidityBoost });
+    this.emit();
+    return true;
+  }
+
+  private isCam00Unlocked(flags: WorldFlags): boolean {
+    return (
+      this.nightNumber >= 11 ||
+      flags.lucidity <= 60 ||
+      this.mode === 'endless' ||
+      this.mode === 'daily'
+    );
+  }
+
   getSnapshot(): GameSnapshot {
     const currentCar =
       this.shiftPhase === 'idle_empty' ? null : (this.cars[this.currentCarIndex] ?? null);
@@ -581,9 +680,31 @@ export class GameState {
         this.workspaceView === 'monitor' &&
         this.pauseReasons.size === 0 &&
         (this.breachCount > 0 ||
+          this.doorKnock.active ||
           (currentCar?.anomalyId && PARANORMAL_ANOMALIES.has(currentCar.anomalyId)))
     );
     const activeSlot = this.profile.slots[this.profile.activeSlotId];
+    const completedMax = Math.max(
+      this.screen === 'barracks' ? this.nightNumber : 0,
+      ...this.save.completedNights
+    );
+    const autoClues = CORKBOARD.clues
+      .filter((c) => c.unlockNight <= completedMax)
+      .map((c) => c.id);
+    const autoTapes = CORKBOARD.tapes
+      .filter((t) => t.unlockNight <= completedMax)
+      .map((t) => t.id);
+    const investigationProgress = computeInvestigationProgress(
+      activeSlot.worldFlags,
+      CORKBOARD.clues.length,
+      CORKBOARD.tapes.length,
+      completedMax,
+      autoClues,
+      autoTapes
+    );
+    const cam00Unlocked = this.isCam00Unlocked(activeSlot.worldFlags);
+    const lucidityGlitchActive =
+      activeSlot.worldFlags.lucidity <= 70 || (this.mode === 'story' && this.nightNumber >= 11);
 
     return {
       screen: this.screen,
@@ -601,6 +722,12 @@ export class GameState {
       breachCount: this.breachCount,
       breachedAnomalies: [...this.breachedAnomalies],
       coolantActive: this.coolantActive,
+      reserveBatteryActive: this.reserveBatteryActive,
+      cam00Unlocked,
+      lucidityGlitchActive,
+      shiftClockSec: Math.floor(this.shiftClockSec),
+      doorKnock: { ...this.doorKnock },
+      investigationProgress,
       dailyMeta: this.dailyMeta ? { ...this.dailyMeta } : null,
       nightNumber: this.nightNumber,
       nightConfig: this.nightConfig,
@@ -650,6 +777,7 @@ export class GameState {
       worldFlags: {
         ...activeSlot.worldFlags,
         npcDecisions: { ...activeSlot.worldFlags.npcDecisions },
+        deniedVoices: [...activeSlot.worldFlags.deniedVoices],
         discoveredClues: [...activeSlot.worldFlags.discoveredClues],
         collectedTapes: [...activeSlot.worldFlags.collectedTapes]
       },
@@ -968,6 +1096,10 @@ export class GameState {
     this.breachCount = cp.breachCount;
     this.breachedAnomalies = [...cp.breachedAnomalies];
     this.coolantActive = cp.coolantActive;
+    this.reserveBatteryActive = Boolean(cp.reserveBatteryActive);
+    this.shiftClockSec = 0;
+    this.doorKnock = createIdleDoorKnock();
+    this.siegeKnockCooldown = 26;
     this.endlessStreak = cp.endlessStreak;
 
     this.animatedTransitions = true;
@@ -1185,9 +1317,12 @@ export class GameState {
     }
     if (this.xrayPhase !== 'idle') return false;
 
-    const baseCost = this.hasUpgrade('stabilizer')
+    const rawCost = this.hasUpgrade('stabilizer')
       ? XRAY_GRID_COST_STABILIZED
       : XRAY_GRID_COST_BASE;
+    const baseCost = this.reserveBatteryActive
+      ? Math.round(rawCost * BALANCE.xray.reserveBatteryCostMult)
+      : rawCost;
     const stormExtra = this.dailyMeta?.modifierId === 'storm_grid' ? 10 : 0;
     const breachExtra = this.breachCount * 6;
     const nextLoad = this.gridLoad + baseCost + stormExtra + breachExtra;
@@ -1223,9 +1358,34 @@ export class GameState {
   }
 
   answerDispatchCall(): DispatchCall | null {
-    if (!this.dispatchCall || this.dispatchCall.answered || this.pauseReasons.size > 0) {
+    if (
+      !this.dispatchCall ||
+      this.dispatchCall.answered ||
+      this.dispatchCall.rejected ||
+      this.pauseReasons.size > 0
+    ) {
       return null;
     }
+
+    if (this.dispatchCall.isSpoofed) {
+      const penalty = Math.min(this.save.credits, BALANCE.radioSpoof.trapPenalty);
+      this.dispatchCall = {
+        ...this.dispatchCall,
+        answered: true,
+        remainingSec: 5.5,
+        text: `ЛОЖНАЯ ЧАСТОТА (144.8 МГц): голос из леса сбил эфир! −${BALANCE.radioSpoof.trapPenalty} ₽, −${BALANCE.radioSpoof.trapLucidityLoss} ясности.`
+      };
+      this.nightStats.earnedCredits -= penalty;
+      this.mutateWorldFlags({ lucidity: -BALANCE.radioSpoof.trapLucidityLoss });
+      this.persistSave({
+        ...this.save,
+        credits: Math.max(0, this.save.credits - BALANCE.radioSpoof.trapPenalty)
+      });
+      const answered = { ...this.dispatchCall };
+      this.emit();
+      return answered;
+    }
+
     this.dispatchCall = {
       ...this.dispatchCall,
       answered: true,
@@ -1244,6 +1404,80 @@ export class GameState {
     const answered = { ...this.dispatchCall };
     this.emit();
     return answered;
+  }
+
+  rejectDispatchCall(): DispatchCall | null {
+    if (
+      !this.dispatchCall ||
+      this.dispatchCall.answered ||
+      this.dispatchCall.rejected ||
+      this.pauseReasons.size > 0
+    ) {
+      return null;
+    }
+
+    if (this.dispatchCall.isSpoofed) {
+      const bonus = BALANCE.radioSpoof.blockBonus;
+      this.dispatchCall = {
+        ...this.dispatchCall,
+        rejected: true,
+        remainingSec: 5.0,
+        text: `Чужая частота 144.8 МГц сброшена и помечена как «Эхо». Премия +${bonus} ₽.`
+      };
+      this.nightStats.earnedCredits += bonus;
+      this.mutateWorldFlags({ lucidity: 2, spoofedCallsBlocked: 1 });
+      this.persistSave({
+        ...this.save,
+        credits: this.save.credits + bonus
+      });
+      const rejected = { ...this.dispatchCall };
+      this.emit();
+      return rejected;
+    }
+
+    const penalty = Math.min(this.save.credits, BALANCE.radioSpoof.falseRejectPenalty);
+    const missedDirId = this.dispatchCall.directiveId;
+    if (missedDirId && this.pendingShiftDirective?.id === missedDirId) {
+      this.activateDirectiveFromConfig(this.pendingShiftDirective);
+      this.pendingShiftDirective = null;
+    }
+    this.dispatchCall = {
+      ...this.dispatchCall,
+      rejected: true,
+      remainingSec: 5.0,
+      text: `Сброшен подлинный вызов базы 148.2 МГц! Штраф −${BALANCE.radioSpoof.falseRejectPenalty} ₽.`
+    };
+    this.nightStats.earnedCredits -= penalty;
+    this.persistSave({
+      ...this.save,
+      credits: Math.max(0, this.save.credits - BALANCE.radioSpoof.falseRejectPenalty)
+    });
+    const rejected = { ...this.dispatchCall };
+    this.emit();
+    return rejected;
+  }
+
+  setPeepholeOpen(open: boolean): void {
+    if (this.screen !== 'playing' || this.pauseReasons.size > 0) {
+      this.doorKnock.peepholeOpen = false;
+    } else {
+      this.doorKnock.peepholeOpen = open;
+      if (open) {
+        this.passOpen = false;
+        this.uvLightOn = false;
+        this.interrogation.open = false;
+        this.journalOpen = false;
+        this.shopOpen = false;
+      }
+    }
+    this.emit();
+  }
+
+  toggleDoorBolt(): boolean {
+    if (this.screen !== 'playing' || this.pauseReasons.size > 0) return false;
+    this.doorKnock.bolted = !this.doorKnock.bolted;
+    this.emit();
+    return this.doorKnock.bolted;
   }
 
   goToMenu(): void {
@@ -1273,6 +1507,9 @@ export class GameState {
     this.breachCount = 0;
     this.breachedAnomalies = [];
     this.coolantActive = false;
+    this.reserveBatteryActive = false;
+    this.shiftClockSec = 0;
+    this.doorKnock = createIdleDoorKnock();
     this.pauseReasons.delete('user');
     this.pauseReasons.delete('shop');
     this.pauseReasons.delete('settings');
@@ -1327,6 +1564,10 @@ export class GameState {
     this.breachCount = 0;
     this.breachedAnomalies = [];
     this.coolantActive = false;
+    this.reserveBatteryActive = false;
+    this.shiftClockSec = 0;
+    this.doorKnock = createIdleDoorKnock();
+    this.siegeKnockCooldown = 999;
     this.hallucinationCooldown = 999;
     this.hallucinationCounter = 0;
     this.lightningCooldown = 999;
@@ -1400,6 +1641,12 @@ export class GameState {
     this.breachCount = 0;
     this.breachedAnomalies = [];
     this.coolantActive = this.consumeCoolantForShift();
+    this.reserveBatteryActive = this.consumeReserveBatteryForShift();
+    this.autoConsumeClarityPillsIfNeeded();
+    this.shiftClockSec = 0;
+    this.doorKnock = createIdleDoorKnock();
+    this.siegeKnockCooldown = nightNumber === 13 ? 16 : 999;
+    this.siegeKnockCounter = 0;
     this.hallucinationCooldown = this.hasUpgrade('thermos') ? 20 : 12;
     this.hallucinationCounter = 0;
     this.lightningCooldown = 14;
@@ -1427,7 +1674,7 @@ export class GameState {
     const deceptive = this.isDeceptiveDialogue();
     this.mode = 'daily';
     this.dailyMeta = daily.meta;
-    this.nightNumber = 5;
+    this.nightNumber = 14;
     this.currentShiftSeed = daily.seed;
     this.nightConfig = daily.nightConfig;
     this.clearActiveCheckpoint();
@@ -1468,11 +1715,16 @@ export class GameState {
     );
     this.dispatchCall = null;
     this.dispatchCooldown = daily.meta.modifierId === 'strict_directives' ? 2.5 : 12;
-    this.pendingShiftDirective = this.pickShiftDirective(5, daily.seed + 3);
+    this.pendingShiftDirective = this.pickShiftDirective(14, daily.seed + 3);
     this.activeDirective = null;
     this.breachCount = 0;
     this.breachedAnomalies = [];
     this.coolantActive = this.consumeCoolantForShift();
+    this.reserveBatteryActive = this.consumeReserveBatteryForShift();
+    this.autoConsumeClarityPillsIfNeeded();
+    this.shiftClockSec = 0;
+    this.doorKnock = createIdleDoorKnock();
+    this.siegeKnockCooldown = 999;
     this.hallucinationCooldown = this.hasUpgrade('thermos') ? 18 : 11;
     this.hallucinationCounter = 0;
     this.lightningCooldown = 12;
@@ -1507,7 +1759,7 @@ export class GameState {
     const deceptive = this.isDeceptiveDialogue();
     this.mode = 'endless';
     this.dailyMeta = null;
-    this.nightNumber = 5;
+    this.nightNumber = 14;
     this.nightConfig = ENDLESS_NIGHT_CONFIG;
     this.endlessSeed = seed ?? Date.now() ^ 55117;
     this.currentShiftSeed = this.endlessSeed;
@@ -1548,17 +1800,22 @@ export class GameState {
     this.fuseCooldown = this.getFuseCooldownBase(this.hasUpgrade('stabilizer') ? 48 : 26);
     this.dispatchCall = null;
     this.dispatchCooldown = 16;
-    this.pendingShiftDirective = this.pickShiftDirective(5, this.endlessSeed);
+    this.pendingShiftDirective = this.pickShiftDirective(14, this.endlessSeed);
     this.activeDirective = null;
     this.breachCount = 0;
     this.breachedAnomalies = [];
     this.coolantActive = this.consumeCoolantForShift();
+    this.reserveBatteryActive = this.consumeReserveBatteryForShift();
+    this.autoConsumeClarityPillsIfNeeded();
+    this.shiftClockSec = 0;
+    this.doorKnock = createIdleDoorKnock();
+    this.siegeKnockCooldown = 999;
     this.hallucinationCooldown = this.hasUpgrade('thermos') ? 18 : 10;
     this.hallucinationCounter = 0;
     this.lightningCooldown = 14;
     this.resetCarMeters();
     this.activeHint = {
-      text: `Бесконечная смена: все ${this.anomalies.length} аномалий, УФ, допрос, рентген, щиток и ориентировки.`,
+      text: `Бесконечная смена: все ${this.anomalies.length} аномалий, УФ, допрос, глазок [L], рентген и ориентировки.`,
       zone: null
     };
 
@@ -1605,6 +1862,10 @@ export class GameState {
 
   setCamera(camera: CameraId): TickEvent[] {
     if (this.screen !== 'playing' || this.pauseReasons.size > 0) return [];
+    const activeFlags = this.profile.slots[this.profile.activeSlotId].worldFlags;
+    if (camera === 'cam00' && !this.isCam00Unlocked(activeFlags)) {
+      return [];
+    }
     if (this.activeCamera === camera) return [];
     this.activeCamera = camera;
     this.workspaceView = 'monitor';
@@ -1790,7 +2051,9 @@ export class GameState {
           ? ['krasnov', 'met_n2']
           : car.driver.npcId === 'lena' && this.nightNumber === 4
             ? ['lena', 'met_n4']
-            : undefined;
+            : car.driver.npcId === 'passenger' && this.nightNumber === 9
+              ? ['passenger', 'named_n9']
+              : undefined;
     this.mutateWorldFlags({
       interrogationsCount: 1,
       clueId: outcome.unlockedClueId,
@@ -1809,6 +2072,7 @@ export class GameState {
         this.passOpen = false;
         this.uvLightOn = false;
         this.interrogation.open = false;
+        this.doorKnock.peepholeOpen = false;
         this.dossierOpen = false;
         this.shopOpen = false;
       }
@@ -1830,6 +2094,8 @@ export class GameState {
     this.activeHint = hint;
     if (hint.zone === 'xray') {
       this.workspaceView = 'xray';
+    } else if (hint.zone === 'door') {
+      this.doorKnock.peepholeOpen = true;
     } else {
       this.workspaceView = 'monitor';
       if (hint.zone === 'forest') {
@@ -1837,12 +2103,33 @@ export class GameState {
         this.forestInspectCount += 1;
       } else if (hint.zone === 'windshield' || hint.zone === 'spotlight') {
         this.activeCamera = 'cam3';
+      } else if (hint.zone === 'queue') {
+        this.activeCamera = 'cam4';
       } else {
         this.activeCamera = 'cam1';
       }
     }
     this.emit();
     return hint;
+  }
+
+  private activateDoorKnock(isAnomalyKnock: boolean): void {
+    const activeFlags = this.profile.slots[this.profile.activeSlotId].worldFlags;
+    const voice = pickSiegeKnockVoice(activeFlags, this.siegeKnockCounter);
+    this.siegeKnockCounter += 1;
+    const duration = this.hasUpgrade('heavy_bolt')
+      ? BALANCE.timings.doorKnockDurationHeavyBolt
+      : BALANCE.timings.doorKnockDurationBase;
+    this.doorKnock = {
+      active: true,
+      bolted: false,
+      peepholeOpen: this.doorKnock.peepholeOpen,
+      voiceName: voice.voiceName,
+      voiceLine: voice.voiceLine,
+      silhouetteKind: voice.silhouetteKind,
+      isAnomalyKnock,
+      remainingSec: duration
+    };
   }
 
   tick(dtSeconds: number): TickEvent[] {
@@ -1852,8 +2139,10 @@ export class GameState {
 
     const dt = Math.min(dtSeconds, 0.5);
     this.playTimeBufferSec += dt;
+    const prevClockSec = Math.floor(this.shiftClockSec);
+    this.shiftClockSec += dt;
     const events: TickEvent[] = [];
-    let changed = false;
+    let changed = Math.floor(this.shiftClockSec) !== prevClockSec;
 
     // 0. Vehicle arrival animation phase
     if (this.shiftPhase === 'arriving') {
@@ -1865,6 +2154,11 @@ export class GameState {
         if (this.breachCount > 0) {
           events.push('breach_scratch');
         }
+        const arrivedCar = this.cars[this.currentCarIndex];
+        if (arrivedCar?.boothKnockMimic) {
+          this.activateDoorKnock(true);
+          events.push('door_knock');
+        }
         changed = true;
       }
       if (changed) this.emit();
@@ -1873,6 +2167,31 @@ export class GameState {
 
     if (this.shiftPhase === 'idle_empty') {
       return [];
+    }
+
+    // 0a. Booth armored door knock countdown & Night 13 Siege knocks
+    if (this.doorKnock.active) {
+      if (!this.doorKnock.bolted) {
+        this.doorKnock.remainingSec -= dt;
+        if (this.doorKnock.remainingSec <= 0) {
+          const loss = this.hasUpgrade('heavy_bolt') ? 4 : 8;
+          this.mutateWorldFlags({ lucidity: -loss });
+          this.doorKnock = {
+            ...createIdleDoorKnock(),
+            peepholeOpen: this.doorKnock.peepholeOpen
+          };
+          events.push('door_knock_breach');
+          changed = true;
+        }
+      }
+    } else if (this.mode === 'story' && this.nightNumber === 13) {
+      this.siegeKnockCooldown -= dt;
+      if (this.siegeKnockCooldown <= 0) {
+        this.siegeKnockCooldown = 26 + ((this.siegeKnockCounter * 7) % 10);
+        this.activateDoorKnock(false);
+        events.push('door_knock');
+        changed = true;
+      }
     }
 
     // 0b. X-Ray scan completion countdown & gradual grid load cooling
@@ -1898,7 +2217,7 @@ export class GameState {
       }
     }
 
-    // 0c. Booth time-management: Electrical fuse surge (Nights 2-5, Daily, Endless, or Paranoia)
+    // 0c. Booth time-management: Electrical fuse surge (Nights 2-14, Daily, Endless, or Paranoia)
     const allowDistractions =
       this.mode === 'endless' ||
       this.mode === 'daily' ||
@@ -1921,19 +2240,25 @@ export class GameState {
       }
     }
 
-    // 0d. Booth time-management: Dispatch radio calls & operational directives
+    // 0d. Booth time-management: Dispatch radio calls, operational directives & spoofed calls (Night 8+)
     const allowDispatch = allowDistractions || this.currentCarIndex >= 1;
+    const allowSpoofCalls =
+      this.mode === 'endless' ||
+      this.mode === 'daily' ||
+      (this.mode === 'story' && this.nightNumber >= BALANCE.radioSpoof.minNight);
+
     if (this.dispatchCall) {
       this.dispatchCall.remainingSec -= dt;
       if (this.dispatchCall.remainingSec <= 0) {
-        const wasMissed = !this.dispatchCall.answered;
+        const wasMissed = !this.dispatchCall.answered && !this.dispatchCall.rejected;
+        const wasSpoof = Boolean(this.dispatchCall.isSpoofed);
         const missedDirectiveId = this.dispatchCall.directiveId;
         this.dispatchCall = null;
         this.dispatchCooldown =
           this.difficulty === 'paranoia'
             ? BALANCE.timings.dispatchCooldownParanoia
             : BALANCE.timings.dispatchCooldownDefault;
-        if (wasMissed) {
+        if (wasMissed && !wasSpoof) {
           this.patienceElapsed += BALANCE.timings.dispatchMissedPenaltySec;
           events.push('dispatch_missed');
           // Even if the call was missed, print the directive sticker via teletype so rules stay fair & visible
@@ -1955,18 +2280,35 @@ export class GameState {
             text: this.pendingShiftDirective.radioText,
             remainingSec: BALANCE.timings.dispatchDurationSec,
             answered: false,
+            isSpoofed: false,
+            frequencyLabel: '148.2 МГц · ОКО-1',
             directiveId: this.pendingShiftDirective.id
           };
+          events.push('dispatch_ring');
+        } else if (allowSpoofCalls && this.dispatchIndex % 2 === 0) {
+          const line =
+            SPOOFED_DISPATCH_LINES[(this.dispatchIndex - 1) % SPOOFED_DISPATCH_LINES.length];
+          this.dispatchCall = {
+            id: `dispatch-spoof-${this.dispatchIndex}`,
+            text: line,
+            remainingSec: BALANCE.timings.dispatchDurationSec,
+            answered: false,
+            isSpoofed: true,
+            frequencyLabel: '144.8 МГц · РОВНАЯ СИНУСОИДА'
+          };
+          events.push('dispatch_spoof_ring');
         } else {
           const line = DISPATCH_LINES[(this.dispatchIndex - 1) % DISPATCH_LINES.length];
           this.dispatchCall = {
             id: `dispatch-${this.dispatchIndex}`,
             text: line,
             remainingSec: BALANCE.timings.dispatchDurationSec,
-            answered: false
+            answered: false,
+            isSpoofed: false,
+            frequencyLabel: '148.2 МГц · ОКО-1'
           };
+          events.push('dispatch_ring');
         }
-        events.push('dispatch_ring');
         changed = true;
       }
     }
@@ -2011,12 +2353,14 @@ export class GameState {
       changed = true;
     }
 
-    // 2. Patience tension pressure (slower at Desk/X-Ray or during Interrogation, faster if perimeter was breached)
+    // 2. Patience tension pressure (slower at Desk/X-Ray or during Interrogation/Peephole, faster if perimeter was breached)
     if (this.isPatienceEnabled()) {
       const maxPatience = this.getPatienceLimit();
       const prevRatioPct = Math.floor((this.patienceElapsed / maxPatience) * 100);
       const speedMult =
-        this.workspaceView !== 'monitor' || this.interrogation.open
+        this.workspaceView !== 'monitor' ||
+        this.interrogation.open ||
+        this.doorKnock.peepholeOpen
           ? BALANCE.patience.deskSpeedMult
           : 1;
       const breachMult = 1 + this.breachCount * BALANCE.patience.breachStepMult;
@@ -2051,7 +2395,7 @@ export class GameState {
       }
     }
 
-    // 3. Periodic atmospheric storm lightning on Nights 4-5, Daily, & Endless
+    // 3. Periodic atmospheric storm lightning on Nights 4-14, Daily, & Endless
     if (this.mode === 'endless' || this.mode === 'daily' || this.nightNumber >= 4) {
       this.lightningCooldown -= dt;
       if (this.lightningCooldown <= 0) {
@@ -2089,6 +2433,7 @@ export class GameState {
     this.passOpen = false;
     this.uvLightOn = false;
     this.interrogation.open = false;
+    this.doorKnock.peepholeOpen = false;
     this.journalOpen = false;
     this.activeCamera = 'cam1';
     this.workspaceView = 'monitor';
@@ -2106,7 +2451,7 @@ export class GameState {
       this.nightStats.earnedCredits += actualDelta;
       this.shiftPhase = decision === 'allow' ? 'departing_allow' : 'departing_deny';
 
-      if (result.carPassed) {
+      if (result.carPassed && !outcome.skipJournalLog) {
         this.recordPassedCar(car);
       }
 
@@ -2115,7 +2460,9 @@ export class GameState {
         humanity: outcome.humanityDelta,
         lucidity: outcome.lucidityDelta,
         npcDecision: [outcome.npcDecisionKey, outcome.npcDecisionValue],
-        clueId: outcome.unlockClueId
+        deniedVoice: outcome.deniedVoiceName,
+        clueId: outcome.unlockClueId,
+        tapeId: outcome.unlockTapeId
       });
 
       this.persistSave({
@@ -2392,7 +2739,12 @@ export class GameState {
     this.patienceElapsed = 0;
     this.tensionLevel = 'calm';
     this.uvLightOn = false;
-    this.interrogation = createInitialInterrogation(this.cars[this.currentCarIndex] ?? null);
+    const currentCar = this.cars[this.currentCarIndex] ?? null;
+    this.interrogation = createInitialInterrogation(currentCar);
+    this.doorKnock = createIdleDoorKnock();
+    if (currentCar?.boothKnockMimic && this.shiftPhase === 'inspecting') {
+      this.activateDoorKnock(true);
+    }
   }
 
   private recordPassedCar(car: CarEncounter): void {

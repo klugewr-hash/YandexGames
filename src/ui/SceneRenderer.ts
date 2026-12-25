@@ -26,24 +26,39 @@ export interface SceneRenderOptions {
   criticalTension?: boolean;
   hallucination?: ActiveHallucination | null;
   weatherBiome?: WeatherBiome;
+  lucidity?: number;
 }
 
 function renderRoofWeatherCap(
   x: number,
   y: number,
   width: number,
-  weatherBiome: WeatherBiome
+  weatherBiome: WeatherBiome,
+  dryOverride = false
 ): string {
+  if (dryOverride) {
+    return `
+      <rect x="${x + 4}" y="${y + 1}" width="${Math.max(16, width - 8)}" height="2" fill="#e8f7ff" opacity="0.48" />
+      <rect x="${x + 12}" y="${y + 3}" width="18" height="1" fill="#ffffff" opacity="0.6" />
+    `;
+  }
   if (weatherBiome === 'snow') {
     return `
-      <rect x="${x}" y="${y - 3}" width="${width}" height="4" fill="#d9e8f2" opacity="0.92" />
-      <rect x="${x + 6}" y="${y - 4}" width="${Math.max(12, width - 12)}" height="2" fill="#f2f8fc" opacity="0.88" />
+      <rect x="${x}" y="${y - 3}" width="${width}" height="4" fill="#d9e8f2" opacity="0.94" />
+      <rect x="${x + 6}" y="${y - 5}" width="${Math.max(12, width - 12)}" height="3" fill="#f2f8fc" opacity="0.9" />
     `;
   }
   if (weatherBiome === 'ash') {
     return `
-      <rect x="${x}" y="${y - 2}" width="${width}" height="3" fill="#635748" opacity="0.82" />
-      <rect x="${x + 10}" y="${y - 3}" width="${Math.max(10, width - 22)}" height="2" fill="#85745f" opacity="0.7" />
+      <rect x="${x}" y="${y - 2}" width="${width}" height="4" fill="#6b5e4e" opacity="0.88" />
+      <rect x="${x + 8}" y="${y - 4}" width="${Math.max(12, width - 18)}" height="2" fill="#9c8a72" opacity="0.78" />
+    `;
+  }
+  if (weatherBiome === 'rain' || weatherBiome === 'storm' || weatherBiome === 'fog' || weatherBiome === 'blackout') {
+    return `
+      <rect x="${x + 2}" y="${y - 1}" width="${Math.max(10, width - 4)}" height="2" fill="#7cb8c4" opacity="0.34" />
+      <rect x="${x + 14}" y="${y + 2}" width="3" height="6" fill="#9bd2de" opacity="0.28" />
+      <rect x="${x + Math.floor(width * 0.68)}" y="${y + 2}" width="3" height="7" fill="#9bd2de" opacity="0.28" />
     `;
   }
   return '';
@@ -51,6 +66,7 @@ function renderRoofWeatherCap(
 
 function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rain'): string {
   const { hex, accentHex, type } = car.vehicle;
+  const isDryAnomaly = Boolean(car.wrongWeatherCar);
 
   if (type === 'ambulance') {
     return `
@@ -70,7 +86,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
         <rect x="156" y="60" width="8" height="9" fill="#d9e0dc" />
         <rect x="159" y="61" width="2" height="7" fill="#c93232" />
         <rect x="157" y="64" width="6" height="2" fill="#c93232" />
-        ${renderRoofWeatherCap(100, 57, 120, weatherBiome)}
+        ${renderRoofWeatherCap(100, 57, 120, weatherBiome, isDryAnomaly)}
         <rect x="128" y="106" width="64" height="10" fill="#101518" />
         <rect x="131" y="108" width="58" height="2" fill="#2b383f" />
         <rect x="131" y="112" width="58" height="2" fill="#2b383f" />
@@ -91,7 +107,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
         <rect x="108" y="48" width="2" height="20" fill="#0d1215" opacity="0.45" />
         <rect x="159" y="48" width="2" height="20" fill="#0d1215" opacity="0.45" />
         <rect x="210" y="48" width="2" height="20" fill="#0d1215" opacity="0.45" />
-        ${renderRoofWeatherCap(98, 46, 124, weatherBiome)}
+        ${renderRoofWeatherCap(98, 46, 124, weatherBiome, isDryAnomaly)}
         <!-- Heavy Ural front cab & square hood -->
         <rect x="84" y="84" width="10" height="12" fill="#242e33" />
         <rect x="226" y="84" width="10" height="12" fill="#242e33" />
@@ -119,7 +135,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
         <rect x="223" y="95" width="11" height="5" fill="${accentHex}" />
         <rect x="112" y="74" width="96" height="26" fill="${hex}" />
         <rect x="104" y="82" width="112" height="18" fill="${hex}" />
-        ${renderRoofWeatherCap(112, 74, 96, weatherBiome)}
+        ${renderRoofWeatherCap(112, 74, 96, weatherBiome, isDryAnomaly)}
         <!-- Wide low executive hood + chrome Volga grille -->
         <rect x="90" y="98" width="140" height="26" fill="${hex}" />
         <rect x="90" y="98" width="140" height="2" fill="#7f96a0" opacity="0.35" />
@@ -154,7 +170,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
         <rect x="128" y="101" width="8" height="4" fill="#161b1e" />
         <rect x="184" y="101" width="8" height="4" fill="#161b1e" />
         <rect x="208" y="101" width="8" height="4" fill="#161b1e" />
-        ${renderRoofWeatherCap(100, 58, 120, weatherBiome)}
+        ${renderRoofWeatherCap(100, 58, 120, weatherBiome, isDryAnomaly)}
         <rect x="126" y="106" width="68" height="10" fill="#101518" />
         <rect x="129" y="108" width="62" height="2" fill="#2c3a42" />
         <rect x="129" y="112" width="62" height="2" fill="#2c3a42" />
@@ -177,7 +193,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
         <rect x="223" y="87" width="10" height="1" fill="#0d1215" />
         <rect x="100" y="60" width="120" height="68" fill="${hex}" />
         <rect x="97" y="64" width="126" height="64" fill="${hex}" />
-        ${renderRoofWeatherCap(100, 60, 120, weatherBiome)}
+        ${renderRoofWeatherCap(100, 60, 120, weatherBiome, isDryAnomaly)}
         <rect x="101" y="61" width="118" height="2" fill="#89bcc4" opacity="0.35" />
         <rect x="220" y="65" width="2" height="58" fill="#f0a848" opacity="0.32" />
         <rect x="100" y="59" width="120" height="2" fill="#0e1316" />
@@ -209,7 +225,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
         <rect x="197" y="67" width="3" height="4" fill="#182126" />
         <rect x="106" y="70" width="108" height="28" fill="${hex}" />
         <rect x="102" y="76" width="116" height="22" fill="${hex}" />
-        ${renderRoofWeatherCap(106, 70, 108, weatherBiome)}
+        ${renderRoofWeatherCap(106, 70, 108, weatherBiome, isDryAnomaly)}
         <rect x="106" y="69" width="108" height="2" fill="#0e1316" />
         <rect x="107" y="71" width="106" height="2" fill="#89bcc4" opacity="0.32" />
         <rect x="94" y="97" width="132" height="29" fill="${hex}" />
@@ -241,7 +257,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
         <rect x="223" y="92" width="11" height="7" fill="${accentHex}" />
         <rect x="110" y="72" width="100" height="26" fill="${hex}" />
         <rect x="104" y="80" width="112" height="18" fill="${hex}" />
-        ${renderRoofWeatherCap(110, 72, 100, weatherBiome)}
+        ${renderRoofWeatherCap(110, 72, 100, weatherBiome, isDryAnomaly)}
         <rect x="110" y="71" width="100" height="2" fill="#0e1316" />
         <rect x="111" y="73" width="98" height="2" fill="#89bcc4" opacity="0.32" />
         <rect x="93" y="97" width="134" height="28" fill="${hex}" />
@@ -269,7 +285,7 @@ function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rai
       <rect x="114" y="75" width="92" height="25" fill="${hex}" />
       <rect x="108" y="82" width="104" height="18" fill="${hex}" />
       <rect x="102" y="90" width="116" height="10" fill="${hex}" />
-      ${renderRoofWeatherCap(114, 75, 92, weatherBiome)}
+      ${renderRoofWeatherCap(114, 75, 92, weatherBiome, isDryAnomaly)}
       <rect x="114" y="74" width="92" height="2" fill="#0e1316" />
       <rect x="115" y="76" width="90" height="2" fill="#89bcc4" opacity="0.34" />
       <rect x="94" y="99" width="132" height="25" fill="${hex}" />
@@ -835,6 +851,29 @@ function renderCam3CabinZoom(
       <text x="160" y="165.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#b8f2e6">ИК-ЗУМ · ${d.roleLabel.toUpperCase()}</text>
     `;
 
+  const mirrorReflectionSvg =
+    car.wrongMirrorReflection && spotlightOn
+      ? `
+        <g class="mirror-wrong-reflection">
+          <rect x="136" y="31" width="48" height="14" fill="#0d1417" stroke="#ff6659" stroke-width="1" />
+          <rect x="138" y="33" width="44" height="10" fill="#182226" />
+          <!-- Pale smiling/staring reflection that does not match the driver -->
+          <rect x="150" y="33" width="20" height="10" fill="#d9e6dc" />
+          <rect x="153" y="36" width="5" height="3" fill="#090d10" />
+          <rect x="162" y="36" width="5" height="3" fill="#090d10" />
+          <rect x="155" y="37" width="2" height="1" fill="#ffffff" />
+          <rect x="164" y="37" width="2" height="1" fill="#ffffff" />
+          <rect x="155" y="41" width="10" height="1" fill="#1b2226" />
+        </g>
+      `
+      : `
+        <g class="mirror-normal">
+          <rect x="138" y="32" width="44" height="11" fill="#0d1418" />
+          <rect x="140" y="34" width="40" height="7" fill="${spotlightOn ? '#243c44' : '#121e24'}" />
+          <rect x="142" y="35" width="12" height="2" fill="#8dc4cc" opacity="0.22" />
+        </g>
+      `;
+
   const hintRing =
     highlightZone === 'windshield' || highlightZone === 'spotlight'
       ? `<rect x="34" y="28" width="252" height="118" class="hint-ring" />`
@@ -847,15 +886,15 @@ function renderCam3CabinZoom(
       preserveAspectRatio="xMidYMax meet"
       shape-rendering="crispEdges"
       role="img"
-      aria-label="Камера CAM-03 Салон: крупный план лобового стекла и кабины"
+      aria-label="Камера CAM-03 Салон: крупный план лобового стекла и кабины${car.wrongMirrorReflection && spotlightOn ? ', в зеркале заднего вида чужое отражение' : ''}"
     >
       <rect x="0" y="0" width="320" height="180" fill="${accentHex}" />
       <rect x="14" y="12" width="292" height="156" fill="${hex}" />
       <rect x="14" y="12" width="292" height="4" fill="#8bbdc7" opacity="0.28" />
       <rect x="28" y="24" width="264" height="126" fill="#0b1114" />
       <rect x="32" y="28" width="256" height="118" fill="${spotlightOn ? '#38545c' : '#0e1b21'}" />
-      <rect x="144" y="34" width="32" height="9" fill="#0e1418" />
-      <rect x="157" y="28" width="6" height="7" fill="#0e1418" />
+      <rect x="157" y="28" width="6" height="6" fill="#0e1418" />
+      ${mirrorReflectionSvg}
       ${backSeatPassenger}
       ${driverPortrait}
       <rect x="32" y="138" width="256" height="8" fill="#0a0f12" />
@@ -988,10 +1027,12 @@ function renderSideProfileCar(
 }
 
 function renderCam4Queue(
+  currentCar: CarEncounter | null,
   upcomingCars: CarEncounter[],
   remainingQueueCount: number,
   mode: GameMode,
   hallucination: ActiveHallucination | null,
+  highlightZone: HighlightZone | null,
   fuseTripped: boolean
 ): string {
   // Side-angle highway view: cars lined up left-to-right waiting toward KPP-9 on the right
@@ -1044,6 +1085,34 @@ function renderCam4Queue(
     .reverse()
     .join('');
 
+  const isGhostSkip = Boolean(currentCar?.queueGhostSkip);
+
+  // Entry loop sensor badge at top-left so player can cross-check whether the current car actually entered from highway
+  const entrySensorSvg = currentCar
+    ? isGhostSkip
+      ? `
+        <g class="queue-ghost-alert">
+          <rect x="10" y="14" width="186" height="16" fill="#4f1212" opacity="0.96" stroke="#ff5e52" stroke-width="1" />
+          <text x="16" y="24.5" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#ffe1de">ДАТЧИК ВЪЕЗДА: ПУСТО · МИМО ОЧЕРЕДИ</text>
+          <!-- Faint static silhouette blinking near checkpoint edge -->
+          <rect x="278" y="108" width="38" height="22" fill="#8df5e4" opacity="0.16" />
+          <rect x="276" y="114" width="42" height="2" fill="#ff5e52" opacity="0.55" />
+          <rect x="276" y="122" width="42" height="1" fill="#8df5e4" opacity="0.65" />
+        </g>
+      `
+      : `
+        <g class="queue-sensor-ok">
+          <rect x="10" y="14" width="154" height="15" fill="#102124" opacity="0.92" stroke="#468085" stroke-width="0.8" />
+          <text x="16" y="24" font-family="'JetBrains Mono', monospace" font-size="5.8" font-weight="700" fill="#9fe0d6">ДАТЧИК ВЪЕЗДА: ${currentCar.plate} OK</text>
+        </g>
+      `
+    : '';
+
+  const hintRing =
+    highlightZone === 'queue'
+      ? `<rect x="8" y="12" width="192" height="20" class="hint-ring" />`
+      : '';
+
   // Eerie non-jumpscare hallucination: tall dark figure standing right in front of CAM-04 lens staring straight at you!
   const watcherSvg =
     hallucination?.kind === 'cam4_watcher'
@@ -1078,7 +1147,7 @@ function renderCam4Queue(
       preserveAspectRatio="xMidYMax meet"
       shape-rendering="crispEdges"
       role="img"
-      aria-label="Камера CAM-04 Очередь: ${queueText}"
+      aria-label="Камера CAM-04 Очередь: ${queueText}${isGhostSkip ? '. Датчик въезда пуст, машина не проходила очередь' : ''}"
     >
       <!-- Night sky & pine forest horizon -->
       <rect x="0" y="0" width="320" height="92" fill="#0b181d" />
@@ -1116,6 +1185,8 @@ function renderCam4Queue(
 
       <!-- Real side-profile queued cars in actual colors & body types! -->
       ${queueCarsMarkup}
+      ${entrySensorSvg}
+      ${hintRing}
 
       ${watcherSvg}
       ${fuseTripped ? `<rect x="0" y="0" width="320" height="180" fill="#050809" opacity="0.68" />` : ''}
@@ -1124,6 +1195,74 @@ function renderCam4Queue(
       <rect x="10" y="156" width="276" height="14" fill="#0e1a1e" opacity="0.94" />
       <rect x="10" y="156" width="276" height="1" fill="#5aa19a" />
       <text x="16" y="165.5" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#c6f0e8">${queueText}</text>
+    </svg>
+  `;
+}
+
+function renderCam00BoothOutside(lucidity: number, fuseTripped: boolean): string {
+  const showWatcher = lucidity <= 70;
+  return `
+    <svg
+      class="scene-svg cam00-svg"
+      viewBox="0 0 320 180"
+      preserveAspectRatio="xMidYMax meet"
+      shape-rendering="crispEdges"
+      role="img"
+      aria-label="Секретная камера CAM-00: вид снаружи на будку КПП-9 и твоё окно"
+    >
+      <!-- Cold monochrome surveillance night sky -->
+      <rect x="0" y="0" width="320" height="180" fill="#090f12" />
+      <polygon points="0,98 24,52 48,98 78,44 106,98 228,98 256,48 282,98 304,58 320,98 320,118 0,118" fill="#060b0d" />
+      <rect x="0" y="118" width="320" height="62" fill="#10181b" />
+
+      <!-- Guard booth KPP-9 exterior viewed from across the yard -->
+      <g class="kpp-booth-exterior">
+        <rect x="86" y="42" width="148" height="92" fill="#1d2629" stroke="#0c1114" stroke-width="2" />
+        <!-- Roof overhang & antenna -->
+        <rect x="78" y="36" width="164" height="8" fill="#2a3538" />
+        <rect x="218" y="12" width="2" height="24" fill="#637b80" />
+        <rect x="217" y="11" width="4" height="2" fill="#ff5447" />
+        <!-- Signboard KPP-9 -->
+        <rect x="132" y="46" width="56" height="11" fill="#0e1417" stroke="#536d73" stroke-width="1" />
+        <text x="160" y="54" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6.4" font-weight="800" fill="#e5d8b8">КПП-9</text>
+
+        <!-- Glowing booth window showing YOUR OWN silhouette sitting at the CRT desk! -->
+        <rect x="100" y="64" width="76" height="44" fill="#0c1114" />
+        <rect x="103" y="67" width="70" height="38" fill="${fuseTripped ? '#182124' : '#3a3424'}" />
+        <!-- CRT monitor cyan glow inside booth -->
+        <rect x="109" y="84" width="18" height="13" fill="${fuseTripped ? '#0d1417' : '#3ba89e'}" opacity="0.72" />
+        <!-- Guard silhouette (you!) sitting in profile looking at screen -->
+        <rect x="140" y="76" width="14" height="14" fill="#0b0f12" />
+        <rect x="134" y="90" width="26" height="15" fill="#0b0f12" />
+        <!-- Window frame mullions -->
+        <rect x="137" y="67" width="2" height="38" fill="#151d20" />
+        <rect x="103" y="85" width="70" height="2" fill="#151d20" />
+
+        <!-- Armored steel booth door with peephole on the right -->
+        <rect x="188" y="64" width="34" height="68" fill="#263136" stroke="#0d1316" stroke-width="1.5" />
+        <rect x="203" y="82" width="4" height="4" fill="#0b1012" stroke="#769196" stroke-width="0.8" />
+        <rect x="192" y="98" width="6" height="2" fill="#899ea3" />
+      </g>
+
+      ${
+        showWatcher
+          ? `
+        <!-- Tall dark silhouette standing right beside your window looking inside -->
+        <g class="cam00-watcher" opacity="0.9">
+          <rect x="64" y="62" width="22" height="72" fill="#05080a" />
+          <rect x="68" y="46" width="14" height="18" fill="#05080a" />
+          <rect x="76" y="53" width="3" height="2" fill="#eaf5ee" />
+          <rect x="0" y="74" width="320" height="2" fill="#8df5e4" opacity="0.35" />
+        </g>
+      `
+          : ''
+      }
+
+      <rect x="10" y="154" width="234" height="15" fill="#1a0d10" opacity="0.94" stroke="#a63c3c" stroke-width="1" />
+      <text x="16" y="164" font-family="'JetBrains Mono', monospace" font-size="5.8" font-weight="800" fill="#f5c6c0">
+        CAM-00 · ВНЕШНИЙ ОБЗОР БУДКИ · ЯСНОСТЬ ${lucidity}%
+      </text>
+      ${fuseTripped ? `<rect x="0" y="0" width="320" height="180" fill="#050809" opacity="0.68" />` : ''}
     </svg>
   `;
 }
@@ -1143,9 +1282,13 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
     forestClose = false,
     criticalTension = false,
     hallucination = null,
-    weatherBiome = 'rain'
+    weatherBiome = 'rain',
+    lucidity = 100
   } = options;
 
+  if (camera === 'cam00') {
+    return renderCam00BoothOutside(lucidity, fuseTripped);
+  }
   if (camera === 'cam2') {
     return renderCam2Forest(
       car,
@@ -1160,7 +1303,15 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
     return renderCam3CabinZoom(car, spotlightOn, highlightZone);
   }
   if (camera === 'cam4') {
-    return renderCam4Queue(upcomingCars, remainingQueueCount, mode, hallucination, fuseTripped);
+    return renderCam4Queue(
+      car,
+      upcomingCars,
+      remainingQueueCount,
+      mode,
+      hallucination,
+      highlightZone,
+      fuseTripped
+    );
   }
 
   const isBarrierOpen =
@@ -1275,7 +1426,17 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
             ? `<rect x="92" y="102" width="136" height="28" class="hint-ring" />`
             : '';
 
-    if (car.radioStatic || (criticalTension && car.anomalyId) || hallucination?.kind === 'cam1_booth_shadow') {
+    if (car.cameraFeedLoop) {
+      glitchOverlaySvg = `
+        <g class="cam-loop-overlay">
+          <rect x="0" y="28" width="320" height="3" fill="#b8fff4" opacity="0.28" />
+          <rect x="0" y="31" width="320" height="1" fill="#ff5252" opacity="0.55" />
+          <rect x="0" y="136" width="320" height="2" fill="#8df5e4" opacity="0.4" />
+          <rect x="10" y="141" width="106" height="13" fill="#2a1111" opacity="0.92" stroke="#ff5e52" stroke-width="0.8" />
+          <text x="15" y="149.8" font-family="'JetBrains Mono', monospace" font-size="5.6" font-weight="800" fill="#ffd4cf">ПОВТОР КАДРА · ЦИКЛ</text>
+        </g>
+      `;
+    } else if (car.radioStatic || (criticalTension && car.anomalyId) || hallucination?.kind === 'cam1_booth_shadow') {
       glitchOverlaySvg = `
         <g class="cam-glitch-bars" opacity="0.58">
           <rect x="0" y="34" width="320" height="2" fill="#ff5252" />
@@ -1284,6 +1445,17 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
         </g>
       `;
     }
+
+    const dryWeatherOverlay = car.wrongWeatherCar
+      ? `
+        <g class="car-dry-sheen">
+          <rect x="116" y="${windshieldY + 1}" width="26" height="2" fill="#ffffff" opacity="0.55" />
+          <rect x="180" y="${windshieldY + 3}" width="18" height="2" fill="#e8fbff" opacity="0.45" />
+          <rect x="104" y="100" width="22" height="2" fill="#ffffff" opacity="0.52" />
+          <rect x="194" y="100" width="22" height="2" fill="#ffffff" opacity="0.52" />
+        </g>
+      `
+      : '';
 
     vehicleBlock = `
       <rect x="92" y="135" width="136" height="8" fill="#040709" opacity="0.72" />
@@ -1306,6 +1478,7 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
 
         ${renderPixelCabin(car, spotlightOn)}
         ${car.handprintOnGlass ? renderPixelHandprint() : ''}
+        ${dryWeatherOverlay}
 
         <rect x="117" y="${windshieldY + 2}" width="8" height="2" fill="#a2dce3" opacity="0.22" />
         <rect x="115" y="${windshieldY + 4}" width="6" height="2" fill="#a2dce3" opacity="0.16" />

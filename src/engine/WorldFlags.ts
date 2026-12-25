@@ -15,9 +15,11 @@ export function createDefaultWorldFlags(): WorldFlags {
     fixableDenied: 0,
     interrogationsCount: 0,
     uvChecksCount: 0,
+    spoofedCallsBlocked: 0,
     motherFundPaid: 0,
     motherFundGoal: 1200,
     npcDecisions: {},
+    deniedVoices: [],
     discoveredClues: [],
     collectedTapes: []
   };
@@ -36,6 +38,16 @@ export function sanitizeWorldFlags(raw: Partial<WorldFlags> | null | undefined):
     }
   }
 
+  const deniedVoices = Array.isArray(raw.deniedVoices)
+    ? Array.from(
+        new Set(
+          raw.deniedVoices
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .map((x) => x.trim().slice(0, 48))
+        )
+      )
+    : [];
+
   const discoveredClues = Array.isArray(raw.discoveredClues)
     ? Array.from(new Set(raw.discoveredClues.filter((x): x is string => typeof x === 'string')))
     : [];
@@ -53,9 +65,11 @@ export function sanitizeWorldFlags(raw: Partial<WorldFlags> | null | undefined):
     fixableDenied: clampNum(raw.fixableDenied, 0, 1000, 0),
     interrogationsCount: clampNum(raw.interrogationsCount, 0, 10000, 0),
     uvChecksCount: clampNum(raw.uvChecksCount, 0, 10000, 0),
+    spoofedCallsBlocked: clampNum(raw.spoofedCallsBlocked, 0, 1000, 0),
     motherFundPaid: clampNum(raw.motherFundPaid, 0, 10000, 0),
     motherFundGoal: clampNum(raw.motherFundGoal, 400, 10000, 1200),
     npcDecisions,
+    deniedVoices,
     discoveredClues,
     collectedTapes
   };
@@ -70,8 +84,10 @@ export interface WorldFlagsDelta {
   fixableDenied?: number;
   interrogationsCount?: number;
   uvChecksCount?: number;
+  spoofedCallsBlocked?: number;
   motherFundPaid?: number;
   npcDecision?: [string, string];
+  deniedVoice?: string;
   clueId?: string;
   tapeId?: string;
 }
@@ -107,6 +123,12 @@ export function applyWorldFlagsDelta(current: WorldFlags, delta: WorldFlagsDelta
       10000,
       current.uvChecksCount
     ),
+    spoofedCallsBlocked: clampNum(
+      current.spoofedCallsBlocked + (delta.spoofedCallsBlocked ?? 0),
+      0,
+      1000,
+      current.spoofedCallsBlocked
+    ),
     motherFundPaid: clampNum(
       current.motherFundPaid + (delta.motherFundPaid ?? 0),
       0,
@@ -114,12 +136,16 @@ export function applyWorldFlagsDelta(current: WorldFlags, delta: WorldFlagsDelta
       current.motherFundPaid
     ),
     npcDecisions: { ...current.npcDecisions },
+    deniedVoices: [...current.deniedVoices],
     discoveredClues: [...current.discoveredClues],
     collectedTapes: [...current.collectedTapes]
   };
 
   if (delta.npcDecision) {
     next.npcDecisions[delta.npcDecision[0]] = delta.npcDecision[1];
+  }
+  if (delta.deniedVoice && !next.deniedVoices.includes(delta.deniedVoice)) {
+    next.deniedVoices.push(delta.deniedVoice);
   }
   if (delta.clueId && !next.discoveredClues.includes(delta.clueId)) {
     next.discoveredClues.push(delta.clueId);
@@ -128,4 +154,20 @@ export function applyWorldFlagsDelta(current: WorldFlags, delta: WorldFlagsDelta
     next.collectedTapes.push(delta.tapeId);
   }
   return next;
+}
+
+export function computeInvestigationProgress(
+  flags: WorldFlags,
+  totalClues: number,
+  totalTapes: number,
+  completedNight = 0,
+  autoUnlockClueIds: string[] = [],
+  autoUnlockTapeIds: string[] = []
+): number {
+  const denom = Math.max(1, totalClues + totalTapes);
+  const clueSet = new Set([...flags.discoveredClues, ...autoUnlockClueIds]);
+  const tapeSet = new Set([...flags.collectedTapes, ...autoUnlockTapeIds]);
+  const found = Math.min(totalClues, clueSet.size) + Math.min(totalTapes, tapeSet.size);
+  void completedNight;
+  return Math.min(100, Math.round((found / denom) * 100));
 }

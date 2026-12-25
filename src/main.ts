@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { SoundSynth } from './audio/SoundSynth';
 import { BALANCE, GameState } from './engine/GameState';
+import { NIGHTS } from './engine/NightGenerator';
 import { SaveManager } from './engine/SaveManager';
 import { GameStorage } from './engine/Storage';
 import { YandexSdkBridge } from './sdk/yandexSdk';
@@ -111,12 +112,50 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       const call = state.answerDispatchCall();
       if (call) {
-        sound.playCashChime();
-        if (state.getSnapshot().settings.radioVoiceEnabled) {
-          sound.playRadioVoice(call.text, 'dispatch');
+        if (call.isSpoofed) {
+          sound.playError();
+          if (state.getSnapshot().settings.radioVoiceEnabled) {
+            sound.playRadioVoice(call.text, 'eerie');
+          }
+        } else {
+          sound.playCashChime();
+          if (state.getSnapshot().settings.radioVoiceEnabled) {
+            sound.playRadioVoice(call.text, 'dispatch');
+          }
         }
       } else {
         sound.playClick();
+      }
+    },
+    onRejectDispatch() {
+      sound.unlock();
+      const call = state.rejectDispatchCall();
+      if (call) {
+        if (call.isSpoofed) {
+          sound.playCashChime();
+        } else {
+          sound.playError();
+        }
+      } else {
+        sound.playClick();
+      }
+    },
+    onTogglePeephole(open) {
+      sound.unlock();
+      sound.playClick();
+      state.setPeepholeOpen(open);
+    },
+    onToggleDoorBolt() {
+      sound.unlock();
+      const bolted = state.toggleDoorBolt();
+      sound.playDoorBolt(bolted);
+    },
+    onUseClarityPills() {
+      sound.unlock();
+      if (state.useClarityPills()) {
+        sound.playCashChime();
+      } else {
+        sound.playError();
       }
     },
     onSwitchCamera(camera) {
@@ -472,7 +511,7 @@ async function bootstrap(): Promise<void> {
       adBusy = true;
       sound.unlock();
       sound.playClick();
-      const nextNight = Math.min(5, state.getSnapshot().nightNumber + 1);
+      const nextNight = Math.min(NIGHTS.length, state.getSnapshot().nightNumber + 1);
       try {
         await sdk.showFullscreenAdv({
           onOpen: () => {
@@ -541,12 +580,18 @@ async function bootstrap(): Promise<void> {
         sound.playBreakerReset();
       } else if (ev === 'dispatch_ring') {
         sound.playDispatchRing();
+      } else if (ev === 'dispatch_spoof_ring') {
+        sound.playSpoofRadioCue();
       } else if (ev === 'dispatch_missed') {
         sound.playError();
       } else if (ev === 'directive_active') {
         sound.playDispatchRing();
       } else if (ev === 'breach_scratch') {
         sound.playBreachScratch();
+      } else if (ev === 'door_knock') {
+        sound.playDoorKnock();
+      } else if (ev === 'door_knock_breach') {
+        sound.playError();
       } else if (ev === 'overheat') {
         sound.playOverheatTrip();
       } else if (ev === 'tension_impatient') {
@@ -605,6 +650,7 @@ async function bootstrap(): Promise<void> {
       event.code === 'Escape' &&
       (snap.screen === 'playing' || snap.screen === 'feedback') &&
       !snap.passOpen &&
+      !snap.doorKnock.peepholeOpen &&
       !snap.interrogation.open &&
       !snap.journalOpen &&
       !snap.shopOpen &&
@@ -633,8 +679,28 @@ async function bootstrap(): Promise<void> {
 
     const kb = snap.settings.keybinds;
 
+    // Allow opening peephole or toggling deadbolt with [L] directly
+    if (event.code === kb.peephole && !snap.dossierOpen && !snap.shopOpen) {
+      sound.unlock();
+      if (snap.doorKnock.peepholeOpen) {
+        const bolted = state.toggleDoorBolt();
+        sound.playDoorBolt(bolted);
+      } else {
+        sound.playClick();
+        state.setPeepholeOpen(true);
+      }
+      return;
+    }
+
     // Allow toggling UV lamp with [U] directly inside or outside Pass modal
-    if (event.code === kb.uv && !snap.journalOpen && !snap.dossierOpen && !snap.shopOpen && !snap.interrogation.open) {
+    if (
+      event.code === kb.uv &&
+      !snap.journalOpen &&
+      !snap.dossierOpen &&
+      !snap.shopOpen &&
+      !snap.interrogation.open &&
+      !snap.doorKnock.peepholeOpen
+    ) {
       sound.unlock();
       const next = state.toggleUvLight();
       if (next !== null) sound.playUvClick(next);
@@ -642,14 +708,23 @@ async function bootstrap(): Promise<void> {
     }
 
     // Allow toggling Interrogation with [Q] cleanly
-    if (event.code === kb.interrogate && !snap.dossierOpen && !snap.shopOpen) {
+    if (event.code === kb.interrogate && !snap.dossierOpen && !snap.shopOpen && !snap.doorKnock.peepholeOpen) {
       sound.unlock();
       sound.playClick();
       state.setInterrogationOpen(!snap.interrogation.open);
       return;
     }
 
-    if (snap.passOpen || snap.interrogation.open || snap.journalOpen || snap.dossierOpen || snap.shopOpen) return;
+    if (
+      snap.passOpen ||
+      snap.doorKnock.peepholeOpen ||
+      snap.interrogation.open ||
+      snap.journalOpen ||
+      snap.dossierOpen ||
+      snap.shopOpen
+    ) {
+      return;
+    }
     if (event.code === 'Space' && target?.closest('button, a')) return;
 
     if (event.code === kb.cam1) {
@@ -668,6 +743,10 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       sound.playCamSwitch();
       if (state.setCamera('cam4').includes('hallucination')) sound.playHallucinationCue();
+    } else if (event.code === kb.cam00 && snap.cam00Unlocked) {
+      sound.unlock();
+      sound.playCamSwitch();
+      if (state.setCamera('cam00').includes('hallucination')) sound.playHallucinationCue();
     } else if (event.code === kb.desk) {
       sound.unlock();
       sound.playClick();

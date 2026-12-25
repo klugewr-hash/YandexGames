@@ -55,6 +55,8 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
         <div class="barracks-top-right">
           <span class="barracks-pill">Баланс: <strong>${snapshot.save.credits} ₽</strong></span>
           <span class="barracks-pill">Точность: <strong>${accuracy}%</strong></span>
+          <span class="barracks-pill">Ясность: <strong>${flags.lucidity}%</strong></span>
+          <span class="barracks-pill">Дело: <strong>${snapshot.investigationProgress}%</strong></span>
         </div>
       </div>
 
@@ -97,7 +99,7 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
           <div class="barracks-hub-list">
             <button type="button" class="barracks-hub-btn is-highlight" data-action="open-corkboard">
               <span class="barracks-hub-title">Пробковая доска и кассетник</span>
-              <span class="barracks-hub-meta">Улик: ${unlockedClues.length}/${CORKBOARD.clues.length} · Кассет: ${unlockedTapes.length}/${CORKBOARD.tapes.length}</span>
+              <span class="barracks-hub-meta">Улик: ${unlockedClues.length}/${CORKBOARD.clues.length} · Кассет: ${unlockedTapes.length}/${CORKBOARD.tapes.length} · Дело: ${snapshot.investigationProgress}%</span>
             </button>
 
             <button type="button" class="barracks-hub-btn" data-action="open-shop">
@@ -109,6 +111,14 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
               <span class="barracks-hub-title">Альманах аномалий</span>
               <span class="barracks-hub-meta">Открыто записей: ${snapshot.save.discoveredAnomalies.length}/${ANOMALIES.length}</span>
             </button>
+            ${
+              snapshot.save.consumables.clarity_pills > 0 && flags.lucidity < 100
+                ? `<button type="button" class="barracks-hub-btn" data-action="use-clarity-pills">
+                    <span class="barracks-hub-title">Принять капли ясности</span>
+                    <span class="barracks-hub-meta">Ясность ${flags.lucidity}% → ${Math.min(100, flags.lucidity + 25)}% · в запасе ${snapshot.save.consumables.clarity_pills}</span>
+                  </button>`
+                : ''
+            }
           </div>
 
           <div class="barracks-footer">

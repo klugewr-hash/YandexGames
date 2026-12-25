@@ -59,6 +59,24 @@ export const CONSUMABLES: ConsumableConfig[] = [
     shortTag: '−30% нагрева на смену',
     description:
       'Расходуется в начале смены: прожектор греется на 30% медленнее до самого утра.'
+  },
+  {
+    id: 'clarity_pills',
+    name: 'Таблетки от усталости',
+    price: 75,
+    maxStack: 3,
+    shortTag: '+25 ясности',
+    description:
+      'Снимают наваждение и глитчи смены: возвращают +25 к ясности рассудка в казарме или при просадке в ночную.'
+  },
+  {
+    id: 'reserve_battery',
+    name: 'Резервная батарея',
+    price: 85,
+    maxStack: 3,
+    shortTag: '−35% нагрузка рентгена',
+    description:
+      'Подключается на старте смены: снижает нагрузку рентгена на сеть на 35% до самого рассвета.'
   }
 ];
 
@@ -138,19 +156,19 @@ export const DRIVER_PERSONAS: DriverAppearance[] = [
 ];
 
 export const ENDLESS_NIGHT_CONFIG: NightConfig = {
-  nightNumber: 5,
+  nightNumber: 14,
   title: 'Бесконечная смена',
-  shiftDate: '19.11',
-  expiredDate: '18.11',
+  shiftDate: '28.11',
+  expiredDate: '27.11',
   weatherBiome: 'blackout',
   carCount: 999,
   anomalyCount: 0,
   firstCarSafe: true,
   rules: [
-    'Пропуск (19.11, УФ-сетка «С-9», номер, авто) и включённый ближний свет',
-    'Прожектор и рентген: живой водитель с пульсом, чистые багажник и днище',
-    'Стекло без чёрной сажи, тихая рация, без повторов в журнале',
-    'CAM-2: на лесной обочине в тумане не должно быть чужих глаз'
+    'Пропуск (28.11, время, владелец, фото, УФ «С-9», номер, авто) и ближний свет',
+    'CAM-1..4 и прожектор: живой таймкод, погода, зеркало, датчик очереди и лес',
+    'Бронедверь [L]: при стуке запри засов; рация 148.2 МГц (144.8 МГц сбрасывай)',
+    'Рентген и допрос [Q]: пульс >0, скелет, кузов, днище и честная память знакомых'
   ],
   allowedAnomalies: ANOMALIES.map((a) => a.id),
   featuredAnomalies: ANOMALIES.map((a) => a.id)
@@ -205,7 +223,7 @@ export function buildDailyShift(dateKey: string = getTodayDateKey()): {
       : `28.${String(monthNum > 1 ? monthNum - 1 : 12).padStart(2, '0')}`;
 
   const nightConfig: NightConfig = {
-    nightNumber: 5,
+    nightNumber: 14,
     title: `Смена дня (${shiftDate})`,
     shiftDate,
     expiredDate,
@@ -215,13 +233,18 @@ export function buildDailyShift(dateKey: string = getTodayDateKey()): {
     firstCarSafe: true,
     firstCarTutorialHint: `Смена дня · ${mod.title}: ${mod.desc}`,
     rules: [
-      `Пропуск (${shiftDate}, УФ-сетка «С-9», номер, авто) и ближний свет`,
-      'Прожектор и рентген: живой водитель, чистые багажник и днище',
-      'Стекло без чёрной сажи, тихая рация, без повторов в журнале',
-      'CAM-2: на лесной обочине за сеткой не должно быть глаз'
+      `Пропуск (${shiftDate}, время, фото, УФ «С-9», номер, авто) и ближний свет`,
+      'Прожектор, зеркало CAM-3 и рентген: живой водитель, чистые багажник и днище',
+      'CAM-1..4 и дверь [L]: таймкод, погода, датчик очереди и засов при стуке',
+      'Допрос [Q] и рация 148.2 МГц: без дублей, фальшивых вызовов и глаз в лесу'
     ],
     allowedAnomalies: ANOMALIES.map((a) => a.id),
-    featuredAnomalies: ['bone_anomaly', 'trunk_entity', 'undercarriage_device', 'forest_eyes']
+    featuredAnomalies: [
+      'clock_desync_pass',
+      'wrong_reflection_mirror',
+      'queue_ghost_skip',
+      'booth_knock_mimic'
+    ]
   };
 
   return {
@@ -495,6 +518,78 @@ function applyAnomalyToCar(
     const others = allNpcIds.filter((id) => id !== currentNpc);
     car.pass.photoNpcId = others.length > 0 ? pickRandom(others, rng) : 'volkov';
   }
+  if (anomalyCfg.passOverride.clockDesync || anomalyCfg.visualFlags.includes('clock_desync_pass')) {
+    car.clockDesync = true;
+    car.pass.issuedTime = computePassIssuedTime(car.index, true);
+  }
+  if (anomalyCfg.visualFlags.includes('wrong_reflection_mirror')) {
+    car.wrongMirrorReflection = true;
+  }
+  if (anomalyCfg.visualFlags.includes('queue_ghost_skip')) {
+    car.queueGhostSkip = true;
+  }
+  if (anomalyCfg.visualFlags.includes('wrong_weather_car')) {
+    car.wrongWeatherCar = true;
+  }
+  if (anomalyCfg.visualFlags.includes('mimic_known_npc')) {
+    const mimicPool: Array<{
+      npcId: 'mikhalych' | 'anna' | 'lena';
+      roleLabel: string;
+      wrongMemory: string;
+    }> = [
+      {
+        npcId: 'mikhalych',
+        roleLabel: 'Дальнобойщик (Михалыч)',
+        wrongMemory: 'Да я же Михалыч! Всегда езжу на белой «Волге» и чай терпеть не могу.'
+      },
+      {
+        npcId: 'anna',
+        roleLabel: 'Фельдшер (Анна Соколова)',
+        wrongMemory: 'Это я, Анна! Работаю электриком на четвёртой подстанции, больных не вожу.'
+      },
+      {
+        npcId: 'lena',
+        roleLabel: 'Инженер (Лена Маркова)',
+        wrongMemory: 'Лена с медпункта, ты забыл? Никаких дискет и реле я в жизни не трогала.'
+      }
+    ];
+    const picked = pickRandom(mimicPool, rng);
+    const matchedPersona = DRIVER_PERSONAS.find((p) => p.npcId === picked.npcId) ?? DRIVER_PERSONAS[0];
+    car.driver = { ...matchedPersona, roleLabel: picked.roleLabel };
+    car.pass.driverRole = picked.roleLabel;
+    car.pass.photoNpcId = picked.npcId;
+    car.mimicKnownNpc = true;
+    car.mimicWrongMemory = picked.wrongMemory;
+    car.oscilloscopeProfile = 'nervous';
+  }
+  if (anomalyCfg.visualFlags.includes('camera_feed_loop')) {
+    car.cameraFeedLoop = true;
+  }
+  if (anomalyCfg.passOverride.selfPass || anomalyCfg.visualFlags.includes('self_pass_doppelganger')) {
+    car.selfPassDoppelganger = true;
+    car.pass.holderName = 'Алексей Громов · Дежурный КПП-9';
+    car.pass.driverCode = 'КПП-9 (ЛИЧНЫЙ)';
+    car.pass.driverRole = 'Дежурный поста КПП-9';
+  }
+  if (anomalyCfg.visualFlags.includes('booth_knock_mimic')) {
+    car.boothKnockMimic = true;
+  }
+}
+
+export function computeShiftClockTime(carIndex: number): string {
+  const baseMinutes = 23 * 60 + 15 + carIndex * 27;
+  const hour = Math.floor(baseMinutes / 60) % 24;
+  const minute = baseMinutes % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+export function computePassIssuedTime(carIndex: number, desync = false): string {
+  const baseMinutes = 23 * 60 + 15 + carIndex * 27;
+  const offset = desync ? 215 : -22;
+  const total = (baseMinutes + offset + 24 * 60) % (24 * 60);
+  const hour = Math.floor(total / 60);
+  const minute = total % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 function maybeAttachFixableIssue(
@@ -608,6 +703,7 @@ export function generateNightEncounters(
       const driver: DriverAppearance = { ...sourceCar.driver };
       const route = sourceCar.pass.routeSector;
       const cargo = sourceCar.pass.cargoLabel;
+      const shiftClockTime = computeShiftClockTime(index);
       cars.push({
         index,
         id: `n${night.nightNumber}-c${index + 1}`,
@@ -620,6 +716,7 @@ export function generateNightEncounters(
           vehicleType: vehicle.type,
           vehicleColor: vehicle.colorId,
           shiftDate: night.shiftDate,
+          issuedTime: computePassIssuedTime(index, false),
           hasStamp: true,
           uvWatermarkValid: true,
           routeSector: route,
@@ -651,7 +748,16 @@ export function generateNightEncounters(
         anomalyId: 'duplicate_car',
         duplicateOfIndex: sourceCar.index,
         intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
-        impatientLine: pickImpatientLine('duplicate_car', rng)
+        impatientLine: pickImpatientLine('duplicate_car', rng),
+        shiftClockTime,
+        clockDesync: false,
+        wrongMirrorReflection: false,
+        queueGhostSkip: false,
+        wrongWeatherCar: false,
+        mimicKnownNpc: false,
+        cameraFeedLoop: false,
+        boothKnockMimic: false,
+        selfPassDoppelganger: false
       });
       continue;
     }
@@ -666,6 +772,7 @@ export function generateNightEncounters(
     const route = pickRandom(ROUTE_SECTORS, rng);
     const cargo = pickRandom(CARGO_ITEMS, rng);
     const heartRate = 68 + Math.floor(rng() * 26);
+    const shiftClockTime = computeShiftClockTime(index);
 
     const car: CarEncounter = {
       index,
@@ -679,6 +786,7 @@ export function generateNightEncounters(
         vehicleType: vehicle.type,
         vehicleColor: vehicle.colorId,
         shiftDate: night.shiftDate,
+        issuedTime: computePassIssuedTime(index, false),
         hasStamp: true,
         uvWatermarkValid: true,
         routeSector: route,
@@ -710,7 +818,16 @@ export function generateNightEncounters(
       anomalyId,
       duplicateOfIndex: null,
       intercomLine: pickIntercomLine(anomalyId, rng, deceptive),
-      impatientLine: pickImpatientLine(anomalyId, rng)
+      impatientLine: pickImpatientLine(anomalyId, rng),
+      shiftClockTime,
+      clockDesync: false,
+      wrongMirrorReflection: false,
+      queueGhostSkip: false,
+      wrongWeatherCar: false,
+      mimicKnownNpc: false,
+      cameraFeedLoop: false,
+      boothKnockMimic: false,
+      selfPassDoppelganger: false
     };
 
     if (anomalyCfg) {
@@ -747,6 +864,8 @@ export function generateEndlessCar(
     anomalyId = pickRandom(candidates, rng);
   }
 
+  const shiftClockTime = computeShiftClockTime(index);
+
   if (anomalyId === 'duplicate_car' && passedLog.length > 0) {
     const sourceLog = pickRandom(passedLog, rng);
     const sourceCar = previousCars.find((c) => c.plate === sourceLog.plate);
@@ -768,6 +887,7 @@ export function generateEndlessCar(
         vehicleType: vehicle.type,
         vehicleColor: vehicle.colorId,
         shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
+        issuedTime: computePassIssuedTime(index, false),
         hasStamp: true,
         uvWatermarkValid: true,
         routeSector: route,
@@ -799,7 +919,16 @@ export function generateEndlessCar(
       anomalyId: 'duplicate_car',
       duplicateOfIndex: sourceLog.carIndex,
       intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
-      impatientLine: pickImpatientLine('duplicate_car', rng)
+      impatientLine: pickImpatientLine('duplicate_car', rng),
+      shiftClockTime,
+      clockDesync: false,
+      wrongMirrorReflection: false,
+      queueGhostSkip: false,
+      wrongWeatherCar: false,
+      mimicKnownNpc: false,
+      cameraFeedLoop: false,
+      boothKnockMimic: false,
+      selfPassDoppelganger: false
     };
   }
 
@@ -825,6 +954,7 @@ export function generateEndlessCar(
       vehicleType: vehicle.type,
       vehicleColor: vehicle.colorId,
       shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
+      issuedTime: computePassIssuedTime(index, false),
       hasStamp: true,
       uvWatermarkValid: true,
       routeSector: route,
@@ -856,7 +986,16 @@ export function generateEndlessCar(
     anomalyId,
     duplicateOfIndex: null,
     intercomLine: pickIntercomLine(anomalyId, rng, deceptive),
-    impatientLine: pickImpatientLine(anomalyId, rng)
+    impatientLine: pickImpatientLine(anomalyId, rng),
+    shiftClockTime,
+    clockDesync: false,
+    wrongMirrorReflection: false,
+    queueGhostSkip: false,
+    wrongWeatherCar: false,
+    mimicKnownNpc: false,
+    cameraFeedLoop: false,
+    boothKnockMimic: false,
+    selfPassDoppelganger: false
   };
 
   if (anomalyId) {
@@ -865,7 +1004,7 @@ export function generateEndlessCar(
       applyAnomalyToCar(car, cfg, ENDLESS_NIGHT_CONFIG, usedPlates, rng);
     }
   } else {
-    maybeAttachFixableIssue(car, 5, rng);
+    maybeAttachFixableIssue(car, 14, rng);
   }
 
   return car;

@@ -220,7 +220,7 @@ describe('C. Storage corruption resilience, cloud sync integrity, and SDK save q
     });
 
     const loaded = new GameStorage(poisoned).load();
-    expect(loaded.unlockedNight).toBe(5);
+    expect(loaded.unlockedNight).toBe(14);
     expect(loaded.completedNights).toEqual([1]);
     expect(loaded.totalChecked).toBe(0);
     expect(loaded.totalCorrect).toBe(0);
@@ -355,7 +355,7 @@ describe('E. Stage 1 mechanics: X-Ray grid load, consumables, directives, breach
     });
     const game = new GameState({ storage });
 
-    expect(CONSUMABLES).toHaveLength(2);
+    expect(CONSUMABLES).toHaveLength(4);
     expect(game.buyConsumable('spare_fuse')).toBe(true);
     expect(game.getSnapshot().save.consumables.spare_fuse).toBe(1);
 
@@ -579,7 +579,7 @@ describe('E. Stage 1 mechanics: X-Ray grid load, consumables, directives, breach
     const shiftB = buildDailyShift('20261225');
     expect(shiftA).toEqual(shiftB);
     expect(shiftA.meta.dateLabel).toBe('25.12');
-    expect(shiftA.nightConfig.allowedAnomalies).toHaveLength(22);
+    expect(shiftA.nightConfig.allowedAnomalies).toHaveLength(30);
 
     const backend = createMemoryStorage();
     const storage = new GameStorage(backend);

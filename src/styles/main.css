@@ -4921,4 +4921,286 @@ dialog.dossier-dialog {
   }
 }
 
+/* ==========================================================================
+   Phase 5: Peephole Modal, Armored Door Hotspot, Spoofed Radio, CAM-00,
+   HUD Clock, 18-Clue Corkboard Density, & Mobile PassModal Stamp Fix
+   ========================================================================== */
+
+.hud-clock {
+  color: #bce8de;
+  border-color: #2f5c58;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-clock.is-glitch {
+  background: #3d1414;
+  color: #ff9c9c;
+  border-color: #b83737;
+}
+
+.cam-tab.is-cam00 {
+  border-color: #a63737;
+  color: #ffcac4;
+  background: #2b1214;
+}
+
+.cam-tab.is-cam00.is-active {
+  background: #8f2424;
+  color: #fff3f0;
+  border-color: #ff7a70;
+}
+
+/* 4-column Guard Booth Desk layout accommodating Armored Door (.hs-door) */
+.booth-interactive-scene {
+  grid-template-columns: 0.92fr 0.92fr 1.28fr 1.08fr;
+}
+
+.hs-door { grid-column: 1; grid-row: 1; align-self: center; }
+.hs-fuse { grid-column: 2; grid-row: 1; align-self: center; }
+.hs-pc { grid-column: 3; grid-row: 1; max-width: 280px; }
+.hs-xray { grid-column: 4; grid-row: 1; max-width: 240px; }
+.hs-radio { grid-column: 1 / span 2; grid-row: 2; max-width: 340px; }
+.hs-call { grid-column: 3; grid-row: 2; }
+.hs-supply { grid-column: 4; grid-row: 2; }
+
+.desk-radio-alert.is-spoof-warn {
+  border-color: #ff5e52;
+  background: linear-gradient(90deg, rgba(64, 16, 16, 0.96), rgba(34, 14, 18, 0.96));
+}
+
+.desk-radio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.desk-radio-reject {
+  padding: 6px 10px;
+  border: 2px solid #d45b4e;
+  background: #331313;
+  color: #ffe0dc;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.desk-radio-reject:hover,
+.desk-radio-reject:focus-visible {
+  background: #571d1d;
+  border-color: #ff8c80;
+  outline: none;
+}
+
+/* Armored Door Peephole Modal */
+.peephole-card {
+  width: min(640px, 94vw);
+}
+
+.peephole-stage {
+  display: grid;
+  grid-template-columns: 196px 1fr;
+  gap: 14px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.peephole-lens-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px;
+  background: #0d1214;
+  border: 2px solid var(--os-ink);
+}
+
+.peephole-svg {
+  width: 176px;
+  height: 176px;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.peephole-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.peephole-status {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 3px 8px;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  background: #1d2524;
+  color: #c8dbd4;
+  border: 1px solid #485e58;
+}
+
+.peephole-status.is-danger {
+  background: #4f1414;
+  color: #ffdcd8;
+  border-color: #e65045;
+}
+
+.peephole-status.is-safe {
+  background: #143b28;
+  color: #c9ffe0;
+  border-color: #42b878;
+}
+
+.peephole-voice-box {
+  padding: 8px 10px;
+  background: #151b1a;
+  border-left: 3px solid #d95648;
+  color: #edf4ef;
+}
+
+.peephole-voice-tag {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 900;
+  color: #f3b54a;
+  margin-bottom: 3px;
+}
+
+.peephole-voice-line {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.peephole-quiet-note,
+.peephole-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: #363022;
+}
+
+.peephole-hint.is-danger {
+  color: #8f1d1d;
+  font-weight: 700;
+}
+
+.peephole-hint.is-safe {
+  color: #1c5c38;
+  font-weight: 700;
+}
+
+.peephole-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.peephole-bolt-btn {
+  width: 100%;
+}
+
+/* Pass holder alert & soft journal phantom footnote */
+.pass-holder-alert {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 6px;
+  background: rgba(168, 36, 36, 0.14);
+  border: 1px solid #9c2b2b;
+  color: #7d1919;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.journal-phantom-note {
+  margin: 8px 0 0;
+  padding: 5px 8px;
+  border-top: 1px dashed #91846a;
+  color: #754040;
+  font-size: 0.66rem;
+  font-style: italic;
+  opacity: 0.78;
+}
+
+/* 18-clue Corkboard compact pin sizing to prevent overlap */
+.cork-board-canvas {
+  height: clamp(210px, 37dvh, 296px);
+}
+
+.cork-pin {
+  max-width: 112px;
+  padding: 3px 5px 4px;
+  font-size: 0.56rem;
+  gap: 2px;
+}
+
+.cork-pin-dot {
+  width: 6px;
+  height: 6px;
+}
+
+/* Phase 4 Visual Debt Fix: contain tilted red KPP-9 stamp 100% inside .pass-sheet on mobile landscape */
+.pass-sheet {
+  overflow: hidden;
+}
+
+@media (max-height: 460px) {
+  .pass-sheet {
+    padding: 8px 11px 10px;
+  }
+
+  .pass-footer {
+    gap: 8px;
+    padding-bottom: 2px;
+  }
+
+  .pass-stamp {
+    width: 62px;
+    height: 62px;
+    border-width: 2px;
+    transform: rotate(-4deg);
+    margin: 2px 4px 2px 0;
+  }
+
+  .pass-stamp-top {
+    font-size: 0.6rem;
+  }
+
+  .pass-stamp-mid {
+    font-size: 0.72rem;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    margin: 1px 0;
+  }
+
+  .pass-stamp-bot {
+    font-size: 0.46rem;
+  }
+
+  .peephole-stage {
+    grid-template-columns: 132px 1fr;
+    gap: 10px;
+  }
+
+  .peephole-svg {
+    width: 120px;
+    height: 120px;
+  }
+
+  .cork-board-canvas {
+    height: 162px;
+  }
+
+  .cork-pin {
+    max-width: 90px;
+    padding: 2px 4px;
+    font-size: 0.5rem;
+  }
+}
+
+
 

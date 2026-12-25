@@ -11,12 +11,14 @@ const METHOD_LABELS: Record<AnomalyConfig['highlightZone'], string> = {
   spotlight: 'CAM-3 и прожектор',
   radio: 'Рация и помехи',
   interrogate: 'Допрос [Q] и осциллограф',
-  xray: 'Рентген-сканер'
+  xray: 'Рентген-сканер',
+  queue: 'CAM-4 Очередь',
+  door: 'Глазок двери [L]'
 };
 
 function getThreatInfo(item: AnomalyConfig): { label: string; cls: string } {
   if (
-    item.minNight >= 5 ||
+    item.minNight >= 10 ||
     item.id === 'distorted_driver' ||
     item.id === 'undercarriage_device' ||
     item.id === 'heartbeat_zero'

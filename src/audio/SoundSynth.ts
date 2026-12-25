@@ -762,6 +762,64 @@ export class SoundSynth {
     source.start(now);
   }
 
+  playDoorKnock(): void {
+    if (!this.canPlay() || !this.sfxGain) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [0, 0.24, 0.52].forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(118 - idx * 8, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(38, now + offset + 0.14);
+      gain.gain.setValueAtTime(0.36, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.17);
+    });
+  }
+
+  playDoorBolt(locked: boolean): void {
+    if (!this.canPlay() || !this.sfxGain) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const freqs = locked ? [160, 440] : [360, 140];
+    freqs.forEach((f, idx) => {
+      const t = now + idx * 0.065;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.055);
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.065);
+    });
+  }
+
+  playSpoofRadioCue(): void {
+    if (!this.canPlay() || !this.sfxGain) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.setValueAtTime(880, now + 0.22);
+    osc.frequency.linearRampToValueAtTime(876, now + 0.34);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.38);
+  }
+
   private canPlay(): boolean {
     return Boolean(this.ctx && this.masterGain && !this.muted && !this.suspended);
   }

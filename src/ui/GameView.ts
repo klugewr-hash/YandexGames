@@ -7,7 +7,7 @@ import biomeStormUrl from '../assets/biomes/biome_storm.webp?inline';
 import forestBgUrl from '../assets/kpp9_pixel_forest_bg.webp?inline';
 import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
 import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
-import { ANOMALIES, CORKBOARD, getBiomeConfig } from '../engine/NightGenerator';
+import { ANOMALIES, CORKBOARD, NIGHTS, computeShiftClockTime, getBiomeConfig } from '../engine/NightGenerator';
 import { SAVE_SLOT_IDS, createDefaultCustomDifficulty } from '../engine/SaveManager';
 import type { GameSnapshot } from '../engine/GameState';
 import type {
@@ -38,6 +38,7 @@ import {
   renderMainMenuMarkup
 } from './MainMenuView';
 import { attachLightDismissFallback, renderPassDocumentMarkup } from './PassModal';
+import { renderPeepholeMarkup } from './PeepholeModal';
 import { renderSaveSlotsMarkup } from './SaveSlotsModal';
 import { renderCheckpointScene } from './SceneRenderer';
 import { renderSettingsMarkup, type SettingsTab } from './SettingsModal';
@@ -63,6 +64,10 @@ export interface GameViewCallbacks {
   onTriggerXRay(): void;
   onResetFuse(): void;
   onAnswerDispatch(): void;
+  onRejectDispatch(): void;
+  onTogglePeephole(open: boolean): void;
+  onToggleDoorBolt(): void;
+  onUseClarityPills(): void;
   onSwitchCamera(camera: CameraId): void;
   onToggleSpotlight(): void;
   onTogglePass(open: boolean): void;
@@ -115,20 +120,23 @@ const CAMERA_TITLES: Record<CameraId, string> = {
   cam1: 'CAM-01 · ВЪЕЗД КПП-9 [REC]',
   cam2: 'CAM-02 · ОБОЧИНА / ЛЕС [REC]',
   cam3: 'CAM-03 · ЗУМ САЛОНА [REC]',
-  cam4: 'CAM-04 · ОЧЕРЕДЬ ШОССЕ [REC]'
+  cam4: 'CAM-04 · ОЧЕРЕДЬ ШОССЕ [REC]',
+  cam00: 'CAM-00 · ВНЕШНИЙ ОБЗОР БУДКИ [REC]'
 };
 
 const CAMERA_OSD_LABELS: Record<CameraId, string> = {
   cam1: 'REC · CAM-01',
   cam2: 'REC · CAM-02',
   cam3: 'REC · CAM-03',
-  cam4: 'REC · CAM-04'
+  cam4: 'REC · CAM-04',
+  cam00: 'REC · CAM-00'
 };
 
 export class GameView {
   private readonly root: HTMLElement;
   private readonly callbacks: GameViewCallbacks;
   private passDialog!: HTMLDialogElement;
+  private peepholeDialog!: HTMLDialogElement;
   private interrogateDialog!: HTMLDialogElement;
   private journalDialog!: HTMLDialogElement;
   private pauseDialog!: HTMLDialogElement;
@@ -147,6 +155,7 @@ export class GameView {
   private lastSlotsKey: string | null = null;
   private lastCorkboardKey: string | null = null;
   private lastInterrogateKey: string | null = null;
+  private lastPeepholeKey: string | null = null;
   private subtitleTimer: number | null = null;
   private rulesCollapsed = false;
   private settingsTab: SettingsTab = 'audio';
@@ -182,8 +191,9 @@ export class GameView {
           <header class="hud-bar">
             <div class="hud-group">
               <span class="os-brand">ОКО-КПП</span>
-              <span class="hud-pill hud-night" id="hud-night">НОЧЬ 1/5</span>
+              <span class="hud-pill hud-night" id="hud-night">НОЧЬ 1/14</span>
               <span class="hud-pill hud-date" id="hud-date">14.11</span>
+              <span class="hud-pill hud-clock" id="hud-clock">23:00</span>
               <span class="hud-pill hud-car" id="hud-car">МАШИНА 1/5</span>
               <span class="hud-pill hud-credits" id="hud-credits">0 ₽</span>
               <span class="hud-pill hud-paranoia" id="hud-paranoia" hidden>ПАРАНОЙЯ</span>
@@ -250,7 +260,7 @@ export class GameView {
               <span class="rules-expand-label">РЕГЛАМЕНТ</span>
             </button>
 
-            <!-- Center Window: 4-Camera Feed + Bottom Task Dock -->
+            <!-- Center Window: Camera Feed + Bottom Task Dock -->
             <section class="window-column" aria-label="Окно камер наблюдения КПП">
               <div class="os-window cam-window-frame">
                 <div class="os-titlebar">
@@ -288,6 +298,15 @@ export class GameView {
                       role="tab"
                       aria-selected="false"
                     >CAM-4 Очередь</button>
+                    <button
+                      type="button"
+                      class="cam-tab is-cam00"
+                      id="btn-cam00"
+                      data-cam="cam00"
+                      role="tab"
+                      aria-selected="false"
+                      hidden
+                    >CAM-00</button>
                   </div>
                 </div>
                 <div
@@ -418,6 +437,7 @@ export class GameView {
 
         <!-- Native Modal Dialogs -->
         <dialog id="pass-dialog" class="kpp-dialog pass-dialog" closedby="any" aria-labelledby="pass-dialog-title"></dialog>
+        <dialog id="peephole-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="peephole-dialog-title"></dialog>
         <dialog id="interrogate-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="interrogate-dialog-title"></dialog>
         <dialog id="journal-dialog" class="kpp-dialog" closedby="any" aria-labelledby="journal-dialog-title"></dialog>
         <dialog id="pause-dialog" class="kpp-dialog" closedby="any" aria-labelledby="pause-dialog-title"></dialog>
@@ -432,6 +452,7 @@ export class GameView {
     `;
 
     this.passDialog = this.root.querySelector('#pass-dialog') as HTMLDialogElement;
+    this.peepholeDialog = this.root.querySelector('#peephole-dialog') as HTMLDialogElement;
     this.interrogateDialog = this.root.querySelector('#interrogate-dialog') as HTMLDialogElement;
     this.journalDialog = this.root.querySelector('#journal-dialog') as HTMLDialogElement;
     this.pauseDialog = this.root.querySelector('#pause-dialog') as HTMLDialogElement;
@@ -444,6 +465,7 @@ export class GameView {
     this.importInput = this.root.querySelector('#import-save-input') as HTMLInputElement;
 
     attachLightDismissFallback(this.passDialog);
+    attachLightDismissFallback(this.peepholeDialog);
     attachLightDismissFallback(this.interrogateDialog);
     attachLightDismissFallback(this.journalDialog);
     attachLightDismissFallback(this.pauseDialog);
@@ -549,10 +571,29 @@ export class GameView {
         this.callbacks.onResetFuse();
       } else if (action === 'answer-dispatch') {
         this.callbacks.onAnswerDispatch();
+      } else if (action === 'reject-dispatch') {
+        this.callbacks.onRejectDispatch();
+      } else if (action === 'open-peephole') {
+        this.callbacks.onTogglePeephole(true);
       } else if (action === 'call-next-car') {
         this.callbacks.onCallNextCar();
       } else if (action === 'open-shop') {
         this.callbacks.onToggleShop(true);
+      }
+    });
+
+    this.peepholeDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const action = target?.closest<HTMLElement>('[data-action]')?.dataset.action;
+      if (action === 'close-peephole') {
+        this.callbacks.onTogglePeephole(false);
+      } else if (action === 'toggle-door-bolt') {
+        this.callbacks.onToggleDoorBolt();
+      }
+    });
+    this.peepholeDialog.addEventListener('close', () => {
+      if (this.currentSnapshot?.doorKnock.peepholeOpen) {
+        this.callbacks.onTogglePeephole(false);
       }
     });
 
@@ -1054,6 +1095,8 @@ export class GameView {
         this.callbacks.onToggleCorkboard(true);
       } else if (action === 'pay-mother-fund') {
         this.callbacks.onPayMotherFund();
+      } else if (action === 'use-clarity-pills') {
+        this.callbacks.onUseClarityPills();
       } else if (action === 'open-settings-modal') {
         this.settingsTab = 'audio';
         this.listeningKeybind = null;
@@ -1187,6 +1230,7 @@ export class GameView {
   private renderGameplay(snapshot: GameSnapshot): void {
     const hudNight = this.root.querySelector('#hud-night')!;
     const hudDate = this.root.querySelector('#hud-date')!;
+    const hudClock = this.root.querySelector('#hud-clock') as HTMLElement;
     const hudCar = this.root.querySelector('#hud-car')!;
     const hudCredits = this.root.querySelector('#hud-credits')!;
     const hudParanoia = this.root.querySelector('#hud-paranoia') as HTMLElement;
@@ -1237,13 +1281,18 @@ export class GameView {
           ? `ОЧЕРЕДЬ: ${snapshot.cars.length}`
           : `АВТО ${Math.min(snapshot.currentCarIndex + 1, snapshot.cars.length)}/${snapshot.cars.length}`;
     } else {
-      hudNight.textContent = `НОЧЬ ${snapshot.nightNumber}/5`;
+      hudNight.textContent = `НОЧЬ ${snapshot.nightNumber}/${NIGHTS.length}`;
       hudCar.textContent =
         snapshot.shiftPhase === 'idle_empty'
           ? `ОЧЕРЕДЬ: ${snapshot.cars.length}`
           : `АВТО ${Math.min(snapshot.currentCarIndex + 1, snapshot.cars.length)}/${snapshot.cars.length}`;
     }
     hudDate.textContent = snapshot.nightConfig.shiftDate;
+    const boothClock = computeShiftClockTime(snapshot.currentCarIndex);
+    const clockSec = String(snapshot.shiftClockSec % 60).padStart(2, '0');
+    const isClockGlitch = snapshot.lucidityGlitchActive && snapshot.shiftClockSec % 19 === 0 && snapshot.shiftClockSec > 0;
+    hudClock.textContent = isClockGlitch ? '03:33' : `${boothClock}:${clockSec}`;
+    hudClock.classList.toggle('is-glitch', isClockGlitch);
     hudCredits.textContent = `${snapshot.save.credits} ₽`;
     hudParanoia.hidden = snapshot.difficulty !== 'paranoia';
 
@@ -1254,15 +1303,24 @@ export class GameView {
     hudLives.setAttribute('aria-label', `Жизни: ${snapshot.lives} из ${snapshot.maxLives}`);
 
     const awayFromMonitor = snapshot.workspaceView !== 'monitor';
-    const hasBoothEmergency =
-      snapshot.fuseTripped || Boolean(snapshot.dispatchCall && !snapshot.dispatchCall.answered);
+    const hasDoorEmergency = snapshot.doorKnock.active && !snapshot.doorKnock.bolted;
+    const hasPendingDispatch = Boolean(
+      snapshot.dispatchCall && !snapshot.dispatchCall.answered && !snapshot.dispatchCall.rejected
+    );
+    const hasBoothEmergency = snapshot.fuseTripped || hasDoorEmergency || hasPendingDispatch;
 
     if (awayFromMonitor) {
       btnDesk.textContent = 'К монитору';
+    } else if (hasDoorEmergency) {
+      btnDesk.textContent = 'Стук в дверь';
     } else if (snapshot.fuseTripped) {
       btnDesk.textContent = 'Щиток: сбой';
-    } else if (snapshot.dispatchCall && !snapshot.dispatchCall.answered) {
-      btnDesk.textContent = snapshot.dispatchCall.directiveId ? 'Ориентировка' : 'Рация: вызов';
+    } else if (hasPendingDispatch && snapshot.dispatchCall) {
+      btnDesk.textContent = snapshot.dispatchCall.directiveId
+        ? 'Ориентировка'
+        : snapshot.dispatchCall.isSpoofed
+          ? 'Эфир: вызов'
+          : 'Рация: вызов';
     } else {
       btnDesk.textContent = 'К столу';
     }
@@ -1287,7 +1345,11 @@ export class GameView {
         snapshot.gridLoad,
         snapshot.breachCount,
         snapshot.activeDirective?.id ?? 'none',
-        snapshot.dispatchCall ? `${snapshot.dispatchCall.id}:${snapshot.dispatchCall.answered ? '1' : '0'}` : 'none',
+        snapshot.dispatchCall
+          ? `${snapshot.dispatchCall.id}:${snapshot.dispatchCall.answered ? '1' : '0'}:${snapshot.dispatchCall.rejected ? '1' : '0'}`
+          : 'none',
+        snapshot.doorKnock.active ? `k:${snapshot.doorKnock.bolted ? '1' : '0'}:${Math.ceil(snapshot.doorKnock.remainingSec)}` : 'k0',
+        snapshot.reserveBatteryActive ? '1' : '0',
         snapshot.remainingQueueCount,
         snapshot.save.credits,
         snapshot.save.upgrades.length,
@@ -1349,6 +1411,11 @@ export class GameView {
     const disableCams = snapshot.screen !== 'playing' || snapshot.paused;
     const disableActions = !inInspect || snapshot.paused;
 
+    const btnCam00 = this.root.querySelector('#btn-cam00') as HTMLButtonElement | null;
+    if (btnCam00) {
+      btnCam00.hidden = !snapshot.cam00Unlocked;
+    }
+
     this.root.querySelectorAll<HTMLButtonElement>('.cam-tab').forEach((tab) => {
       const isCurrent = tab.dataset.cam === snapshot.activeCamera;
       tab.classList.toggle('is-active', isCurrent);
@@ -1366,6 +1433,10 @@ export class GameView {
     const sceneKey = [
       snapshot.currentCar?.id ?? 'empty',
       snapshot.currentCar?.headlightsOn ? '1' : '0',
+      snapshot.currentCar?.cameraFeedLoop ? '1' : '0',
+      snapshot.currentCar?.wrongMirrorReflection ? '1' : '0',
+      snapshot.currentCar?.queueGhostSkip ? '1' : '0',
+      snapshot.currentCar?.wrongWeatherCar ? '1' : '0',
       upcomingKey,
       snapshot.activeCamera,
       snapshot.weatherBiome,
@@ -1377,6 +1448,7 @@ export class GameView {
       snapshot.activeHint?.zone ?? '',
       forestClose ? '1' : '0',
       criticalTension ? '1' : '0',
+      snapshot.worldFlags.lucidity <= 70 ? 'low' : 'hi',
       hallKey
     ].join('|');
 
@@ -1396,7 +1468,8 @@ export class GameView {
         forestClose,
         criticalTension,
         hallucination: snapshot.activeHallucination,
-        weatherBiome: snapshot.weatherBiome
+        weatherBiome: snapshot.weatherBiome,
+        lucidity: snapshot.worldFlags.lucidity
       });
     }
 
@@ -1422,11 +1495,15 @@ export class GameView {
                 ? `${biomeTag} · СЕТЬ ${snapshot.gridLoad}%`
                 : biomeTag;
 
-    camOsdRight.textContent = `${snapshot.nightConfig.shiftDate} · ${osdStatus}`;
+    const isLoopFeed =
+      snapshot.activeCamera === 'cam1' && Boolean(snapshot.currentCar?.cameraFeedLoop);
+    camOsdRight.textContent = isLoopFeed
+      ? `00:00:0${snapshot.shiftClockSec % 3} · ПОВТОР · ${osdStatus}`
+      : `${snapshot.nightConfig.shiftDate} · ${boothClock}:${clockSec} · ${osdStatus}`;
     camOsdRight.classList.toggle('is-ir', snapshot.spotlightOn);
     camOsdRight.classList.toggle(
       'is-overheat',
-      snapshot.spotlightOverheated || snapshot.fuseTripped || snapshot.breachCount > 0
+      snapshot.spotlightOverheated || snapshot.fuseTripped || snapshot.breachCount > 0 || isLoopFeed
     );
 
     // Start-of-shift empty road overlay
@@ -1473,13 +1550,23 @@ export class GameView {
           snapshot.activeHallucination.caption,
           true
         );
-      } else if (snapshot.dispatchCall?.answered) {
+      } else if (hasDoorEmergency && !snapshot.doorKnock.peepholeOpen) {
         this.updateRadioSubtitle(
           radioToast,
-          `dispatch:${snapshot.dispatchCall.id}`,
+          `door:${snapshot.doorKnock.voiceName}`,
+          'radio-toast is-intercom is-urgent is-radio-tremor',
+          'is-urgent-tag',
+          'ДВЕРЬ',
+          `Стук в бронедверь (${snapshot.doorKnock.voiceName}) — нажми [L], чтобы проверить глазок и запереть засов.`,
+          false
+        );
+      } else if (snapshot.dispatchCall?.answered || snapshot.dispatchCall?.rejected) {
+        this.updateRadioSubtitle(
+          radioToast,
+          `dispatch:${snapshot.dispatchCall.id}:${snapshot.dispatchCall.rejected ? 'rej' : 'ans'}`,
           'radio-toast is-radio is-radio-tremor',
-          '',
-          'ДИСПЕТЧЕР',
+          snapshot.dispatchCall.isSpoofed && snapshot.dispatchCall.answered ? 'is-urgent-tag' : '',
+          snapshot.dispatchCall.rejected ? 'ЭФИР' : 'ДИСПЕТЧЕР',
           `«${snapshot.dispatchCall.text}»`,
           true
         );
@@ -1598,7 +1685,7 @@ export class GameView {
     interrogateBtn.classList.toggle('is-hint-pulse', zone === 'interrogate' && inInspect);
     journalBtn.classList.toggle('is-hint-pulse', zone === 'journal' && inInspect);
     spotlightBtn.classList.toggle('is-hint-pulse', zone === 'spotlight' && inInspect);
-    btnDesk.classList.toggle('is-hint-pulse', zone === 'xray' && inInspect);
+    btnDesk.classList.toggle('is-hint-pulse', (zone === 'xray' || zone === 'door') && inInspect);
   }
 
   private renderOverlay(snapshot: GameSnapshot, overlay: HTMLElement): void {
@@ -1750,7 +1837,7 @@ export class GameView {
                       Утро в казарме
                     </button>
                     <button type="button" class="btn-secondary" data-action="next-night">
-                      Сразу в Ночь ${Math.max(1, snapshot.nightNumber + 1)}/5
+                      Сразу в Ночь ${Math.max(1, snapshot.nightNumber + 1)}/${NIGHTS.length}
                     </button>`
               }
               <button type="button" class="btn-secondary" data-action="open-shop">
@@ -1781,16 +1868,16 @@ export class GameView {
           <div class="overlay-body">
             <div class="paper-head">
               <span>КПП-9</span>
-              <span>Итог недели</span>
+              <span>Итог кампании</span>
             </div>
             <div class="paper-stamp is-ok">${ending ? ending.badge : 'Периметр удержан'}</div>
-            <h1 class="overlay-title">${ending ? ending.title : 'Все 5 ночей пройдены'}</h1>
+            <h1 class="overlay-title">${ending ? ending.title : `Все ${NIGHTS.length} ночей пройдены`}</h1>
             <p class="menu-lead">
-              ${ending ? ending.description : 'Периметр КПП-9 удержан до конца недели.'}
+              ${ending ? ending.description : 'Периметр КПП-9 удержан до финальной ночи.'}
             </p>
             <div class="stats-grid">
               <div class="stat-box">
-                <span class="stat-label">Точность Ночи 5</span>
+                <span class="stat-label">Точность Ночи ${NIGHTS.length}</span>
                 <strong class="stat-value">${nightAcc}%</strong>
               </div>
               <div class="stat-box">
@@ -1802,7 +1889,7 @@ export class GameView {
                 <strong class="stat-value">${snapshot.save.unlockedEndings.length}/4</strong>
               </div>
             </div>
-            <p class="menu-stats">Общая точность: <strong>${totalAcc}%</strong>, баланс: <strong>${snapshot.save.credits} ₽</strong></p>
+            <p class="menu-stats">Общая точность: <strong>${totalAcc}%</strong>, раскрытие дела: <strong>${snapshot.investigationProgress}%</strong>, баланс: <strong>${snapshot.save.credits} ₽</strong></p>
             <div class="overlay-actions">
               <button type="button" class="btn-primary btn-large" data-action="start-endless">
                 Бесконечная смена
@@ -1823,6 +1910,7 @@ export class GameView {
   private syncDialogs(snapshot: GameSnapshot): void {
     if (snapshot.passOpen && snapshot.currentCar && snapshot.screen === 'playing') {
       const hasScanner = snapshot.save.upgrades.includes('scanner');
+      const hasUvBooster = snapshot.save.upgrades.includes('uv_booster');
       const duplicateFound = snapshot.passedLog.some(
         (e) => e.plate === snapshot.currentCar!.plate
       );
@@ -1831,7 +1919,14 @@ export class GameView {
       this.passDialog.innerHTML = renderPassDocumentMarkup(
         snapshot.currentCar.pass,
         snapshot.nightConfig.shiftDate,
-        { enabled: hasScanner, duplicateFound, dateMismatch },
+        {
+          enabled: hasScanner,
+          duplicateFound,
+          dateMismatch,
+          clockDesync: Boolean(snapshot.currentCar.clockDesync),
+          uvBooster: hasUvBooster,
+          shiftClockTime: computeShiftClockTime(snapshot.currentCarIndex)
+        },
         {
           uvLightOn: snapshot.uvLightOn,
           hasSootTrace: snapshot.currentCar.handprintOnGlass
@@ -1842,6 +1937,31 @@ export class GameView {
       }
     } else if (this.passDialog.open) {
       this.passDialog.close();
+    }
+
+    if (snapshot.doorKnock.peepholeOpen && snapshot.screen === 'playing') {
+      const hasHeavyBolt = snapshot.save.upgrades.includes('heavy_bolt');
+      const pKey = [
+        snapshot.doorKnock.active ? '1' : '0',
+        snapshot.doorKnock.bolted ? '1' : '0',
+        snapshot.doorKnock.voiceName,
+        snapshot.doorKnock.silhouetteKind,
+        snapshot.doorKnock.isAnomalyKnock ? '1' : '0',
+        Math.ceil(snapshot.doorKnock.remainingSec),
+        hasHeavyBolt ? '1' : '0'
+      ].join('|');
+      if (!this.peepholeDialog.open || this.lastPeepholeKey !== pKey) {
+        this.lastPeepholeKey = pKey;
+        this.peepholeDialog.innerHTML = renderPeepholeMarkup(snapshot.doorKnock, hasHeavyBolt);
+      }
+      if (!this.peepholeDialog.open) {
+        this.peepholeDialog.showModal();
+      }
+    } else {
+      this.lastPeepholeKey = null;
+      if (this.peepholeDialog.open) {
+        this.peepholeDialog.close();
+      }
     }
 
     if (snapshot.interrogation.open && snapshot.currentCar && snapshot.screen === 'playing') {
@@ -1872,7 +1992,10 @@ export class GameView {
     }
 
     if (snapshot.journalOpen && snapshot.screen === 'playing') {
-      this.journalDialog.innerHTML = renderJournalMarkup(snapshot.passedLog);
+      this.journalDialog.innerHTML = renderJournalMarkup(
+        snapshot.passedLog,
+        snapshot.lucidityGlitchActive
+      );
       if (!this.journalDialog.open) {
         this.journalDialog.showModal();
       }
@@ -1915,6 +2038,7 @@ export class GameView {
         this.corkboardTab,
         this.selectedClueId ?? '-',
         this.activeTapeId ?? '-',
+        snapshot.investigationProgress,
         snapshot.worldFlags.discoveredClues.join(','),
         snapshot.worldFlags.collectedTapes.join(',')
       ].join('|');
@@ -1926,7 +2050,8 @@ export class GameView {
           worldFlags: snapshot.worldFlags,
           activeTab: this.corkboardTab,
           selectedClueId: this.selectedClueId,
-          activeTapeId: this.activeTapeId
+          activeTapeId: this.activeTapeId,
+          investigationProgress: snapshot.investigationProgress
         });
       }
       if (!this.corkboardDialog.open) {
@@ -2085,6 +2210,7 @@ export class GameView {
 
   private closeGameplayDialogs(): void {
     if (this.passDialog.open) this.passDialog.close();
+    if (this.peepholeDialog.open) this.peepholeDialog.close();
     if (this.interrogateDialog.open) this.interrogateDialog.close();
     if (this.journalDialog.open) this.journalDialog.close();
     if (this.pauseDialog.open) this.pauseDialog.close();

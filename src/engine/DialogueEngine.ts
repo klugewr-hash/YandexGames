@@ -232,7 +232,10 @@ export function evaluateInterrogationQuestion(
       answer = formatCleanCheckReply(persona, updatedCar.pass.shiftDate, updatedCar.plate);
     }
   } else if (topic === 'route') {
-    if (updatedCar.anomalyId === 'interrogation_lie_route') {
+    if (updatedCar.mimicKnownNpc && updatedCar.mimicWrongMemory) {
+      answer = updatedCar.mimicWrongMemory;
+      suspiciousTag = 'ОШИБКА В ПАМЯТИ · ДВОЙНИК';
+    } else if (updatedCar.anomalyId === 'interrogation_lie_route') {
       answer = `В «${updatedCar.spokenRoute}», срочный вызов. Открывай, не держи.`;
       suspiciousTag = 'СВЕРЬ С ПРОПУСКОМ';
     } else if (updatedCar.anomalyId === 'duplicate_car') {
@@ -277,7 +280,22 @@ export function evaluateInterrogationQuestion(
     }
   } else {
     // 'check'
-    if (updatedCar.anomalyId === 'expired_date') {
+    if (updatedCar.mimicKnownNpc && updatedCar.mimicWrongMemory) {
+      answer = updatedCar.mimicWrongMemory;
+      suspiciousTag = 'ОШИБКА В ПАМЯТИ · ДВОЙНИК';
+    } else if (updatedCar.selfPassDoppelganger) {
+      answer = 'Алексей Громов, пост КПП-9. Всё совпадает — открой мне мой шлагбаум.';
+      suspiciousTag = 'ТВОЁ ИМЯ В ПРОПУСКЕ';
+    } else if (updatedCar.clockDesync) {
+      answer = `Время в бланке ${updatedCar.pass.issuedTime ?? '04:40'}. Это у тебя часы встали.`;
+      suspiciousTag = 'СВЕРЬ ЧАСЫ ПОСТА';
+    } else if (updatedCar.wrongWeatherCar) {
+      answer = 'Кузов сухой, потому что в боксе стоял. Хватит разглядывать, открывай.';
+      suspiciousTag = 'СУХОЙ КУЗОВ';
+    } else if (updatedCar.boothKnockMimic) {
+      answer = 'Я уже у твоей двери стою, Алексей. Открой засов, тут холодно.';
+      suspiciousTag = 'ПРОВЕРЬ ГЛАЗОК [L]';
+    } else if (updatedCar.anomalyId === 'expired_date') {
       answer = `Число ${updatedCar.pass.shiftDate}, номер ${updatedCar.plate}. Всё же верно?`;
     } else if (updatedCar.anomalyId === 'plate_mismatch') {
       answer = `Номер ${updatedCar.pass.plate}, число ${updatedCar.pass.shiftDate}. Пускай быстрее.`;

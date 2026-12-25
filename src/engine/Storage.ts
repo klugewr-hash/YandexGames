@@ -41,17 +41,36 @@ const VALID_ANOMALIES: ReadonlySet<string> = new Set([
   'interrogation_lie_route',
   'interrogation_lie_cargo',
   'blinkless_stare',
-  'heartbeat_zero'
+  'heartbeat_zero',
+  'photo_mismatch',
+  'clock_desync_pass',
+  'wrong_reflection_mirror',
+  'queue_ghost_skip',
+  'wrong_weather_car',
+  'mimic_known_npc',
+  'camera_feed_loop',
+  'booth_knock_mimic',
+  'self_pass_doppelganger'
 ]);
 
 const VALID_UPGRADES: ReadonlySet<string> = new Set([
   'cooler',
   'thermos',
   'scanner',
-  'stabilizer'
+  'stabilizer',
+  'uv_booster',
+  'osc_digital',
+  'heavy_bolt'
 ]);
 
-const VALID_CONSUMABLES: ConsumableId[] = ['spare_fuse', 'coolant_cartridge'];
+const VALID_CONSUMABLES: ConsumableId[] = [
+  'spare_fuse',
+  'coolant_cartridge',
+  'clarity_pills',
+  'reserve_battery'
+];
+
+export const MAX_STORY_NIGHT = 14;
 
 export function createDefaultSaveData(): SaveData {
   return {
@@ -64,7 +83,9 @@ export function createDefaultSaveData(): SaveData {
     upgrades: [],
     consumables: {
       spare_fuse: 0,
-      coolant_cartridge: 0
+      coolant_cartridge: 0,
+      clarity_pills: 0,
+      reserve_battery: 0
     },
     dailyCompletedDate: '',
     dailyBestAccuracy: 0,
@@ -98,7 +119,7 @@ export function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): Sav
 
   const unlockedNight =
     typeof raw.unlockedNight === 'number' && Number.isFinite(raw.unlockedNight)
-      ? Math.min(5, Math.max(1, Math.floor(raw.unlockedNight)))
+      ? Math.min(MAX_STORY_NIGHT, Math.max(1, Math.floor(raw.unlockedNight)))
       : 1;
 
   const completedNights = Array.isArray(raw.completedNights)
@@ -106,7 +127,7 @@ export function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): Sav
         new Set(
           raw.completedNights.filter(
             (n): n is number =>
-              typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5
+              typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_STORY_NIGHT
           )
         )
       ).sort((a, b) => a - b)
@@ -158,7 +179,9 @@ export function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): Sav
 
   const consumables: Record<ConsumableId, number> = {
     spare_fuse: 0,
-    coolant_cartridge: 0
+    coolant_cartridge: 0,
+    clarity_pills: 0,
+    reserve_battery: 0
   };
   if (raw.consumables && typeof raw.consumables === 'object') {
     for (const cid of VALID_CONSUMABLES) {

@@ -91,6 +91,30 @@ export function detectAnomalies(
   if (car.pass.photoNpcId && car.driver.npcId && car.pass.photoNpcId !== car.driver.npcId) {
     detected.push('photo_mismatch');
   }
+  if (car.clockDesync) {
+    detected.push('clock_desync_pass');
+  }
+  if (car.wrongMirrorReflection) {
+    detected.push('wrong_reflection_mirror');
+  }
+  if (car.queueGhostSkip) {
+    detected.push('queue_ghost_skip');
+  }
+  if (car.wrongWeatherCar) {
+    detected.push('wrong_weather_car');
+  }
+  if (car.mimicKnownNpc) {
+    detected.push('mimic_known_npc');
+  }
+  if (car.cameraFeedLoop) {
+    detected.push('camera_feed_loop');
+  }
+  if (car.selfPassDoppelganger) {
+    detected.push('self_pass_doppelganger');
+  }
+  if (car.boothKnockMimic) {
+    detected.push('booth_knock_mimic');
+  }
 
   return detected;
 }

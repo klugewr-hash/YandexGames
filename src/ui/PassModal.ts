@@ -5,6 +5,9 @@ export interface PassScannerHints {
   enabled: boolean;
   dateMismatch: boolean;
   duplicateFound: boolean;
+  clockDesync?: boolean;
+  uvBooster?: boolean;
+  shiftClockTime?: string;
 }
 
 export function attachLightDismissFallback(dialog: HTMLDialogElement): void {
@@ -77,6 +80,11 @@ export function renderPassDocumentMarkup(
       ? `<span class="scanner-alert">! СКАНЕР: ПРОСРОЧЕНА ДАТА</span>`
       : '';
 
+  const clockAlert =
+    (scanner?.uvBooster || uvOn) && scanner?.clockDesync
+      ? `<span class="scanner-alert">! УФ-СВЕРКА: ВРЕМЯ ИЗ БУДУЩЕГО</span>`
+      : '';
+
   const waybillBadge = !pass.waybillVerified
     ? `<span class="scanner-alert">НЕТ ДОП. НАКЛАДНОЙ — УТОЧНИ ПО РАЦИИ [Q]</span>`
     : '';
@@ -93,6 +101,12 @@ export function renderPassDocumentMarkup(
         <span class="pass-photo-caption">ФОТО 3×4</span>
       </div>
     `
+    : '';
+
+  const issuedTimeLabel = pass.issuedTime ?? '22:55';
+  const boothTimeLabel = scanner?.shiftClockTime ?? '23:15';
+  const holderRowHtml = pass.holderName
+    ? `<span class="pass-holder-alert">ВЛАДЕЛЕЦ: ${pass.holderName}</span>`
     : '';
 
   return `
@@ -116,19 +130,21 @@ export function renderPassDocumentMarkup(
             <strong class="pass-plate-value">${pass.plate}</strong>
             ${dupBadge}
           </div>
-          <div class="pass-field ${scanner?.enabled && scanner.dateMismatch ? 'is-scanner-flag' : ''}">
-            <span class="pass-label">ДАТА СМЕНЫ</span>
-            <strong class="pass-value">${pass.shiftDate}</strong>
-            <span class="pass-sub">Текущая: ${expectedShiftDate}</span>
+          <div class="pass-field ${(scanner?.enabled && scanner.dateMismatch) || ((scanner?.uvBooster || uvOn) && scanner?.clockDesync) ? 'is-scanner-flag' : ''}">
+            <span class="pass-label">ДАТА И ВРЕМЯ ВЫДАЧИ</span>
+            <strong class="pass-value">${pass.shiftDate} · ${issuedTimeLabel}</strong>
+            <span class="pass-sub">Пост: ${expectedShiftDate} · ${boothTimeLabel}</span>
             ${dateBadge}
+            ${clockAlert}
           </div>
           <div class="pass-field">
             <span class="pass-label">АВТОМОБИЛЬ</span>
             <strong class="pass-value">${pass.vehicleLabel}</strong>
           </div>
-          <div class="pass-field">
+          <div class="pass-field ${pass.holderName ? 'is-scanner-flag' : ''}">
             <span class="pass-label">ВОДИТЕЛЬ / РЕГЛАМЕНТ</span>
             <strong class="pass-value">${pass.driverRole} · ${pass.authorizedOccupants} чел.</strong>
+            ${holderRowHtml}
           </div>
           <div class="pass-field">
             <span class="pass-label">МАРШРУТ / СЕКТОР</span>

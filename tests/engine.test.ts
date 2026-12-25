@@ -55,26 +55,34 @@ const EXPECTED_ANOMALY_IDS: AnomalyId[] = [
   'interrogation_lie_cargo',
   'blinkless_stare',
   'heartbeat_zero',
-  'photo_mismatch'
+  'photo_mismatch',
+  'clock_desync_pass',
+  'wrong_reflection_mirror',
+  'queue_ghost_skip',
+  'wrong_weather_car',
+  'mimic_known_npc',
+  'camera_feed_loop',
+  'booth_knock_mimic',
+  'self_pass_doppelganger'
 ];
 
 describe('1. Config integrity (anomalies.json & nights.json)', () => {
-  it('defines all 22 unique anomalies with complete metadata', () => {
-    expect(ANOMALIES).toHaveLength(22);
+  it('defines all 30 unique anomalies with complete metadata', () => {
+    expect(ANOMALIES).toHaveLength(30);
     const ids = ANOMALIES.map((a) => a.id);
-    expect(new Set(ids).size).toBe(22);
+    expect(new Set(ids).size).toBe(30);
     expect(ids).toEqual(expect.arrayContaining(EXPECTED_ANOMALY_IDS));
 
     for (const anomaly of ANOMALIES) {
       expect(anomaly.minNight).toBeGreaterThanOrEqual(1);
-      expect(anomaly.minNight).toBeLessThanOrEqual(5);
+      expect(anomaly.minNight).toBeLessThanOrEqual(14);
       expect(anomaly.radioHint.trim().length).toBeGreaterThan(5);
       expect(anomaly.failReason.trim().length).toBeGreaterThan(5);
     }
   });
 
-  it('defines 5 ordered nights with valid anomaly references and minNight constraints', () => {
-    expect(NIGHTS).toHaveLength(5);
+  it('defines 14 ordered nights with valid anomaly references and minNight constraints', () => {
+    expect(NIGHTS).toHaveLength(14);
     const anomalyMap = createAnomalyMap(ANOMALIES);
 
     NIGHTS.forEach((night, idx) => {
@@ -97,8 +105,8 @@ describe('1. Config integrity (anomalies.json & nights.json)', () => {
       }
     });
 
-    // Night 5 must allow all 22 anomalies
-    expect(NIGHTS[4].allowedAnomalies).toHaveLength(22);
+    // Night 14 must allow all 30 anomalies
+    expect(NIGHTS[13].allowedAnomalies).toHaveLength(30);
     expect(NIGHTS[0].firstCarSafe).toBe(true);
   });
 });
@@ -457,8 +465,8 @@ describe('4. GameState lifecycle: 2 lives, free restart, rewarded continue, and 
     expect(loaded.bestAccuracy).toBe(100);
     expect(loaded.muted).toBe(true);
 
-    // Complete Night 5 -> reaches victory screen
-    game2.startNight(5, 5050);
+    // Complete final Night 14 -> reaches victory screen
+    game2.startNight(14, 5050);
     while (game2.getSnapshot().screen === 'playing') {
       const car = game2.getSnapshot().currentCar!;
       const decision = car.anomalyId || car.fixableIssue ? 'deny' : 'allow';
@@ -467,7 +475,7 @@ describe('4. GameState lifecycle: 2 lives, free restart, rewarded continue, and 
       game2.advanceAfterFeedback();
     }
     expect(game2.getSnapshot().screen).toBe('victory');
-    expect(game2.getSnapshot().save.completedNights).toContain(5);
+    expect(game2.getSnapshot().save.completedNights).toContain(14);
     expect(game2.getSnapshot().activeEnding?.id).toBe('perfect_protocol');
     expect(game2.getSnapshot().save.unlockedEndings).toContain('perfect_protocol');
   });
@@ -499,10 +507,10 @@ describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and 
     expect(game.getSnapshot().activeCamera).toBe('cam1');
   });
 
-  it('unlocks narrow_escape ending when Night 5 finishes with 1 mistake', () => {
+  it('unlocks narrow_escape ending when final Night 14 finishes with 1 mistake', () => {
     const storage = new GameStorage(createMemoryStorage());
     const game = new GameState({ storage });
-    game.startNight(5, 5555);
+    game.startNight(14, 5555);
 
     let madeMistake = false;
     while (game.getSnapshot().screen === 'playing') {
@@ -651,16 +659,16 @@ describe('6. Psychological horror & tension mechanics: overheat, patience, Dossi
     game.setDifficulty('paranoia');
     expect(game.getSnapshot().difficulty).toBe('paranoia');
 
-    game.startNight(5, 5151);
+    game.startNight(14, 5151);
     game.setCamera('cam2');
     game.setCamera('cam1');
     game.setCamera('cam2');
     expect(game.getSnapshot().forestInspectCount).toBe(2);
 
-    // Complete Night 5 in Paranoia mode catching all anomalies
+    // Complete Night 14 in Paranoia mode catching all anomalies
     while (game.getSnapshot().screen === 'playing') {
       const car = game.getSnapshot().currentCar!;
-      const res = game.submitDecision(car.anomalyId ? 'deny' : 'allow');
+      const res = game.submitDecision(car.anomalyId || car.fixableIssue ? 'deny' : 'allow');
       expect(res?.correct).toBe(true);
       game.advanceAfterFeedback();
     }
@@ -806,7 +814,7 @@ describe('7. Expansion: Desk start, CAM-4 upcoming cars, X-Ray scanner, Fuse & D
     const storage = new GameStorage(backend);
     const game = new GameState({ storage });
 
-    expect(UPGRADES).toHaveLength(4);
+    expect(UPGRADES).toHaveLength(7);
     for (const u of UPGRADES) {
       expect(u.description.toLowerCase()).not.toContain('papers');
       expect(u.description.toLowerCase()).not.toContain('monkeys');

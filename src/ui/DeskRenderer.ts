@@ -1,13 +1,25 @@
-import { XRAY_GRID_COST_BASE, XRAY_GRID_COST_STABILIZED, type GameSnapshot } from '../engine/GameState';
+import {
+  BALANCE,
+  XRAY_GRID_COST_BASE,
+  XRAY_GRID_COST_STABILIZED,
+  type GameSnapshot
+} from '../engine/GameState';
+import { UPGRADES } from '../engine/NightGenerator';
 import { renderXRayScene } from './XRayRenderer';
 
 export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
   const isEmpty = snapshot.shiftPhase === 'idle_empty';
   const fuseAlert = snapshot.fuseTripped;
-  const radioRinging = Boolean(snapshot.dispatchCall && !snapshot.dispatchCall.answered);
-  const radioAnswered = Boolean(snapshot.dispatchCall && snapshot.dispatchCall.answered);
+  const radioRinging = Boolean(
+    snapshot.dispatchCall && !snapshot.dispatchCall.answered && !snapshot.dispatchCall.rejected
+  );
+  const radioHandled = Boolean(
+    snapshot.dispatchCall && (snapshot.dispatchCall.answered || snapshot.dispatchCall.rejected)
+  );
   const hasCar = Boolean(snapshot.currentCar && snapshot.shiftPhase === 'inspecting');
   const spareFuses = snapshot.save.consumables.spare_fuse ?? 0;
+  const hasOscDigital = snapshot.save.upgrades.includes('osc_digital');
+  const doorAlert = snapshot.doorKnock.active && !snapshot.doorKnock.bolted;
 
   const pcStatus = fuseAlert
     ? 'НЕТ ПИТАНИЯ'
@@ -25,23 +37,63 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
           ? 'СКАНИРОВАНИЕ...'
           : `СЕТЬ ${snapshot.gridLoad}%`;
 
+  const isSpoofSignal = Boolean(snapshot.dispatchCall?.isSpoofed);
   const radioStatus = radioRinging
     ? snapshot.dispatchCall?.directiveId
-      ? 'ОРИЕНТИРОВКА (+15 ₽)'
-      : 'ВХОДЯЩИЙ (+15 ₽)'
-    : radioAnswered
-      ? 'ПРИЁМ СООБЩЕНИЯ'
+      ? '148.2 · ОРИЕНТИРОВКА'
+      : isSpoofSignal
+        ? hasOscDigital
+          ? '144.8 · СИНУС (ЭХО!)'
+          : '144.8 МГц · СИНУС'
+        : '148.2 МГц · БАЗА'
+    : radioHandled
+      ? 'ЭФИР ЗАФИКСИРОВАН'
       : 'ТИШИНА В ЭФИРЕ';
 
   const fuseStatus = fuseAlert
     ? 'СБОЙ · ВКЛЮЧИТЬ'
     : `СЕТЬ ${snapshot.gridLoad}%${spareFuses > 0 ? ` · ЗАП:${spareFuses}` : ''}`;
 
+  const doorStatus = doorAlert
+    ? `СТУК! ${Math.max(1, Math.ceil(snapshot.doorKnock.remainingSec))} с`
+    : snapshot.doorKnock.bolted
+      ? 'ЗАСОВ ЗАПЕРТ'
+      : 'ГЛАЗОК [L] · ТИХО';
+
+  const radioCallBanner =
+    radioRinging && snapshot.dispatchCall
+      ? `
+        <div class="desk-radio-banner ${isSpoofSignal && hasOscDigital ? 'is-spoof-warn' : 'is-ringing-banner'}">
+          <span class="radio-tag ${isSpoofSignal && hasOscDigital ? 'is-urgent-tag' : ''}">
+            ${snapshot.dispatchCall.frequencyLabel ?? '148.2 МГц · ОКО-1'}
+          </span>
+          <span class="desk-radio-text">
+            ${
+              isSpoofSignal && hasOscDigital
+                ? 'Осциллограф: ровная синусоида из леса (144.8 МГц) — рекомендуется сброс.'
+                : 'Входящий вызов по рации. Сверь частоту (148.2 МГц — база, 144.8 МГц — Эхо).'
+            }
+          </span>
+          <div class="desk-radio-actions">
+            <button type="button" class="retro-btn desk-radio-btn" data-action="answer-dispatch">Принять</button>
+            <button type="button" class="retro-btn desk-radio-btn is-reject-btn" data-action="reject-dispatch">Сбросить (Эхо)</button>
+          </div>
+        </div>
+      `
+      : radioHandled && snapshot.dispatchCall
+        ? `
+        <div class="desk-radio-banner">
+          <span class="radio-tag">${snapshot.dispatchCall.rejected ? 'РАЦИЯ' : 'ДИСПЕТЧЕР'}</span>
+          <span class="desk-radio-text">«${snapshot.dispatchCall.text}»</span>
+        </div>
+      `
+        : '';
+
   return `
     <div class="booth-room-stage ${snapshot.breachCount > 0 ? 'is-breach-room' : ''}">
       <div class="booth-room-header">
         <span class="booth-room-title">БУДКА КПП-9 · СТОЛ ДЕЖУРНОГО</span>
-        <span class="booth-room-hint">Наведи на прибор — жёлтая рамка подскажет действие</span>
+        <span class="booth-room-hint">Наведи на прибор — жёлтая рамка подскажет действие · Ясность: ${snapshot.worldFlags.lucidity}%</span>
       </div>
 
       ${
@@ -55,24 +107,36 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
           : ''
       }
 
-      ${
-        radioAnswered && snapshot.dispatchCall
-          ? `
-        <div class="desk-radio-banner">
-          <span class="radio-tag">ДИСПЕТЧЕР</span>
-          <span class="desk-radio-text">«${snapshot.dispatchCall.text}»</span>
-          <span class="desk-radio-bonus">+15 ₽</span>
-        </div>
-      `
-          : ''
-      }
+      ${radioCallBanner}
 
       <div class="booth-interactive-scene">
         <!-- Atmospheric booth room wall & desk surface -->
         <div class="booth-wall-strip" aria-hidden="true"></div>
         <div class="booth-desk-surface" aria-hidden="true"></div>
 
-        <!-- 1. Wall Electrical Fuse Box (left wall) -->
+        <!-- 0. Armored Door & Peephole (left wall) -->
+        <button
+          type="button"
+          class="desk-hotspot hs-door ${doorAlert ? 'is-urgent-hotspot' : ''}"
+          data-action="open-peephole"
+          aria-label="Бронедверь будки: глазок и засов"
+        >
+          <span class="hotspot-tag">БРОНЕДВЕРЬ [L]</span>
+          <svg class="hotspot-svg" viewBox="0 0 74 96" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="6" y="4" width="62" height="88" fill="#293133" stroke="#0f1416" stroke-width="3" />
+            <rect x="11" y="9" width="52" height="78" fill="#364042" />
+            <!-- Brass fisheye peephole -->
+            <circle cx="37" cy="30" r="9" fill="#171e20" stroke="${doorAlert ? '#ff5447' : '#8c7a4e'}" stroke-width="2.5" />
+            <circle cx="37" cy="30" r="4" fill="${doorAlert ? '#ffd480' : '#2a4146'}" />
+            <!-- Heavy deadbolt slider -->
+            <rect x="16" y="54" width="42" height="12" fill="#182022" />
+            <rect x="${snapshot.doorKnock.bolted ? '36' : '20'}" y="56" width="18" height="8" fill="${snapshot.doorKnock.bolted ? '#40d97c' : '#d96b38'}" />
+            <rect x="18" y="74" width="38" height="4" fill="#232b2d" />
+          </svg>
+          <span class="hotspot-status ${doorAlert ? 'is-alert' : ''}">${doorStatus}</span>
+        </button>
+
+        <!-- 1. Wall Electrical Fuse Box (left-mid wall) -->
         <button
           type="button"
           class="desk-hotspot hs-fuse ${fuseAlert || snapshot.gridLoad >= 75 ? 'is-urgent-hotspot' : ''}"
@@ -98,7 +162,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
         <!-- 2. Main Surveillance PC "ОКО-КПП" (center desk) -->
         <button
           type="button"
-          class="desk-hotspot hs-pc ${!fuseAlert && !radioRinging ? 'is-featured-hotspot' : ''}"
+          class="desk-hotspot hs-pc ${!fuseAlert && !radioRinging && !doorAlert ? 'is-featured-hotspot' : ''}"
           data-action="return-monitor"
           aria-label="ПК ОКО-КПП: камеры наблюдения и шлагбаум"
         >
@@ -175,7 +239,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
             <rect x="16" y="39" width="34" height="3" fill="#374540" />
             <rect x="16" y="46" width="34" height="3" fill="#374540" />
             <rect x="16" y="53" width="34" height="3" fill="#374540" />
-            <rect x="60" y="28" width="20" height="14" fill="${radioRinging ? '#ff4242' : radioAnswered ? '#f0b848' : '#264f3b'}" />
+            <rect x="60" y="28" width="20" height="14" fill="${radioRinging ? (isSpoofSignal ? '#ff42d9' : '#ff4242') : radioHandled ? '#f0b848' : '#264f3b'}" />
             <rect x="62" y="48" width="16" height="12" fill="#525e58" />
           </svg>
           <span class="hotspot-status ${radioRinging ? 'is-alert' : ''}">${radioStatus}</span>
@@ -197,7 +261,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
             <rect x="24" y="38" width="32" height="4" fill="#706b5c" />
             <rect x="56" y="40" width="18" height="8" fill="#2e7d52" />
           </svg>
-          <span class="hotspot-status">${snapshot.save.credits} ₽ · ${snapshot.save.upgrades.length}/4</span>
+          <span class="hotspot-status">${snapshot.save.credits} ₽ · ${snapshot.save.upgrades.length}/${UPGRADES.length}</span>
         </button>
 
         ${
@@ -231,10 +295,13 @@ export function renderXRayWorkspaceMarkup(snapshot: GameSnapshot): string {
     Boolean(car) &&
     snapshot.xrayPhase === 'idle';
 
+  const rawCost = snapshot.save.upgrades.includes('stabilizer')
+    ? XRAY_GRID_COST_STABILIZED
+    : XRAY_GRID_COST_BASE;
   const scanCost =
-    (snapshot.save.upgrades.includes('stabilizer')
-      ? XRAY_GRID_COST_STABILIZED
-      : XRAY_GRID_COST_BASE) +
+    (snapshot.reserveBatteryActive
+      ? Math.round(rawCost * BALANCE.xray.reserveBatteryCostMult)
+      : rawCost) +
     (snapshot.dailyMeta?.modifierId === 'storm_grid' ? 10 : 0) +
     snapshot.breachCount * 6;
 
@@ -255,7 +322,7 @@ export function renderXRayWorkspaceMarkup(snapshot: GameSnapshot): string {
   return `
     <div class="os-window xray-console-window">
       <div class="os-titlebar os-titlebar-xray">
-        <span class="os-title-text">РЕНТГЕН КПП-9 · ПРОСВЕТКА САЛОНА, БАГАЖНИКА И ДНИЩА</span>
+        <span class="os-title-text">РЕНТГЕН КПП-9 · ПРОСВЕТКА САЛОНА, БАГАЖНИКА И ДНИЩА${snapshot.reserveBatteryActive ? ' · РЕЗЕРВ. БАТАРЕЯ' : ''}</span>
         <span class="grid-load-pill ${snapshot.gridLoad >= 70 ? 'is-hot' : ''}">СЕТЬ: ${snapshot.gridLoad}%</span>
       </div>
       <div class="xray-console-body">

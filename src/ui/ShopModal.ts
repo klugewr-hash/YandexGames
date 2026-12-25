@@ -4,7 +4,12 @@ import type { ConsumableId, UpgradeId } from '../engine/types';
 export function renderShopMarkup(
   credits: number,
   owned: UpgradeId[],
-  consumables: Record<ConsumableId, number> = { spare_fuse: 0, coolant_cartridge: 0 }
+  consumables: Record<ConsumableId, number> = {
+    spare_fuse: 0,
+    coolant_cartridge: 0,
+    clarity_pills: 0,
+    reserve_battery: 0
+  }
 ): string {
   const ownedSet = new Set(owned);
 

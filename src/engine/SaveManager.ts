@@ -32,13 +32,15 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   cam2: 'Digit2',
   cam3: 'Digit3',
   cam4: 'Digit4',
+  cam00: 'Digit0',
   desk: 'KeyE',
   spotlight: 'Space',
   pass: 'KeyP',
   journal: 'KeyJ',
   xray: 'KeyR',
   interrogate: 'KeyQ',
-  uv: 'KeyU'
+  uv: 'KeyU',
+  peephole: 'KeyL'
 };
 
 export const KEYBIND_LABELS: Record<KeybindAction, string> = {
@@ -46,13 +48,15 @@ export const KEYBIND_LABELS: Record<KeybindAction, string> = {
   cam2: 'Камера CAM-2 (Лес)',
   cam3: 'Камера CAM-3 (Салон)',
   cam4: 'Камера CAM-4 (Очередь)',
+  cam00: 'Секретный канал CAM-00',
   desk: 'К столу / К монитору',
   spotlight: 'Прожектор салона',
   pass: 'Открыть пропуск',
   journal: 'Журнал проехавших',
   xray: 'Рентген-сканер',
   interrogate: 'Допрос / Осциллограф',
-  uv: 'УФ-лампа (в пропуске)'
+  uv: 'УФ-лампа (в пропуске)',
+  peephole: 'Глазок двери / Засов'
 };
 
 export function createDefaultSettings(): GameSettings {
@@ -195,9 +199,10 @@ function sanitizeDifficultyMode(raw: unknown): DifficultyMode {
 function sanitizeCheckpoint(raw: unknown): MidShiftCheckpoint | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<MidShiftCheckpoint>;
-  const mode = r.mode === 'daily' || r.mode === 'endless' ? r.mode : 'story';
+  const mode =
+    r.mode === 'prologue' || r.mode === 'daily' || r.mode === 'endless' ? r.mode : 'story';
   if (typeof r.seed !== 'number' || !Number.isFinite(r.seed)) return null;
-  const nightNumber = clampInt(r.nightNumber, 1, 5, 1);
+  const nightNumber = clampInt(r.nightNumber, 0, 14, 1);
   const currentCarIndex = clampInt(r.currentCarIndex, 0, 500, 0);
   const lives = clampInt(r.lives, 1, 5, 2);
 
@@ -274,6 +279,7 @@ function sanitizeCheckpoint(raw: unknown): MidShiftCheckpoint | null {
     breachCount: clampInt(r.breachCount, 0, 50, 0),
     breachedAnomalies,
     coolantActive: r.coolantActive === true,
+    reserveBatteryActive: r.reserveBatteryActive === true,
     endlessStreak: clampInt(r.endlessStreak, 0, 10000, 0),
     endlessCurrentCar: r.endlessCurrentCar && typeof r.endlessCurrentCar === 'object' ? r.endlessCurrentCar : null,
     savedAt: clampInt(r.savedAt, 0, Number.MAX_SAFE_INTEGER, Date.now())

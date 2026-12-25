@@ -1,6 +1,9 @@
 import type { PassedLogEntry } from '../engine/types';
 
-export function renderJournalMarkup(entries: PassedLogEntry[]): string {
+export function renderJournalMarkup(
+  entries: PassedLogEntry[],
+  lucidityGlitch = false
+): string {
   const rows =
     entries.length === 0
       ? `<p class="journal-empty">За эту смену ещё никто не проезжал.</p>`
@@ -29,6 +32,10 @@ export function renderJournalMarkup(entries: PassedLogEntry[]): string {
         </table>
       `;
 
+  const phantomNote = lucidityGlitch
+    ? `<p class="journal-phantom-note" aria-hidden="true">03:33 — ГРОМОВ А. — КПП-9 (на полях чужим почерком, не учитывать в сверке)</p>`
+    : '';
+
   return `
     <div class="paper-card modal-card journal-card">
       <div class="modal-body">
@@ -43,6 +50,7 @@ export function renderJournalMarkup(entries: PassedLogEntry[]): string {
         <p class="modal-subtitle">Сверяй госномера: повторный заезд одной машины за смену запрещён.</p>
         <div class="journal-scroll" tabindex="0" role="region" aria-label="Список проехавших автомобилей">
           ${rows}
+          ${phantomNote}
         </div>
       </div>
     </div>

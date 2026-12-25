@@ -1,4 +1,4 @@
-import { ANOMALIES, buildDailyShift, getTodayDateKey } from '../engine/NightGenerator';
+import { ANOMALIES, NIGHTS, buildDailyShift, getTodayDateKey } from '../engine/NightGenerator';
 import { SAVE_SLOT_IDS, formatPlayTime } from '../engine/SaveManager';
 import type {
   CustomDifficultyConfig,
@@ -161,6 +161,7 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
     activeSlot.save.dailyCompletedDate === todayKey ||
     profile.meta.dailyCompletedDate === todayKey;
   const endlessUnlocked =
+    activeSlot.save.completedNights.includes(NIGHTS.length) ||
     activeSlot.save.completedNights.includes(5) ||
     profile.meta.unlockedEndings.length > 0;
   const discoveredCount = Math.max(
@@ -196,7 +197,7 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
           slot.occupied
             ? `
           <div class="slot-meta">
-            <span>Ночь ${slot.save.unlockedNight}/5</span>
+            <span>Ночь ${slot.save.unlockedNight}/${NIGHTS.length}</span>
             <span>Баланс: ${slot.save.credits} ₽</span>
             <span>${acc !== null ? `Точность: ${acc}%` : 'Смена начата'}</span>
           </div>

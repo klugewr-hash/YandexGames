@@ -286,5 +286,108 @@
     "highlightZone": "pass",
     "radioHint": "Сверь фотографию в пропуске с лицом водителя в окне допроса [Q].",
     "failReason": "На фотографии в пропуске был совсем другой человек, чем за рулём."
+  },
+  {
+    "id": "clock_desync_pass",
+    "name": "Время из будущего",
+    "category": "document",
+    "minNight": 7,
+    "requiresSpotlight": false,
+    "visualFlags": ["clock_desync_pass"],
+    "passOverride": {
+      "clockDesync": true
+    },
+    "highlightZone": "pass",
+    "radioHint": "Сверь время выдачи в пропуске с часами на пульте — бланк выписан из будущего.",
+    "failReason": "Пропуск оказался выписан позже текущего времени на часах поста."
+  },
+  {
+    "id": "wrong_reflection_mirror",
+    "name": "Чужое отражение в зеркале",
+    "category": "cabin",
+    "minNight": 8,
+    "requiresSpotlight": true,
+    "visualFlags": ["wrong_reflection_mirror"],
+    "passOverride": {},
+    "highlightZone": "spotlight",
+    "radioHint": "Включи прожектор в CAM-3 и присмотрись к зеркалу заднего вида над водителем.",
+    "failReason": "В зеркале заднего вида на CAM-3 отражалось чужое лицо, смотрящее в камеру."
+  },
+  {
+    "id": "queue_ghost_skip",
+    "name": "Фантом на линии очереди",
+    "category": "camera",
+    "minNight": 9,
+    "requiresSpotlight": false,
+    "visualFlags": ["queue_ghost_skip"],
+    "passOverride": {},
+    "highlightZone": "queue",
+    "radioHint": "Переключись на CAM-4 и проверь датчик въезда — там другая машина или пусто.",
+    "failReason": "На CAM-4 дорога у въезда была пустой или показывала фантом, а у будки стояло авто."
+  },
+  {
+    "id": "wrong_weather_car",
+    "name": "Сухой кузов в непогоду",
+    "category": "vehicle",
+    "minNight": 10,
+    "requiresSpotlight": false,
+    "visualFlags": ["wrong_weather_car"],
+    "passOverride": {},
+    "highlightZone": "scene",
+    "radioHint": "Осмотри крышу и капот на CAM-1 — кузов идеально сухой и чистый в непогоду.",
+    "failReason": "Машина приехала сквозь непогоду абсолютно сухой, без снега, пепла и капель."
+  },
+  {
+    "id": "mimic_known_npc",
+    "name": "Двойник знакомого",
+    "category": "interrogation",
+    "minNight": 11,
+    "requiresSpotlight": false,
+    "requiresInterrogation": true,
+    "requiresOscilloscope": true,
+    "visualFlags": ["mimic_known_npc"],
+    "passOverride": {},
+    "highlightZone": "interrogate",
+    "radioHint": "Вызови водителя на допрос [Q] — двойник знакомого путает прошлые встречи.",
+    "failReason": "За рулём сидел двойник знакомого, перепутавший простые детали прошлых смен."
+  },
+  {
+    "id": "camera_feed_loop",
+    "name": "Зацикленный кадр CAM-1",
+    "category": "camera",
+    "minNight": 11,
+    "requiresSpotlight": false,
+    "visualFlags": ["camera_feed_loop"],
+    "passOverride": {},
+    "highlightZone": "scene",
+    "radioHint": "Глянь на таймкод CAM-1 — запись застыла или прыгает назад, расходясь с часами.",
+    "failReason": "Таймкод CAM-1 крутился по кругу и расходился с живым временем поста."
+  },
+  {
+    "id": "self_pass_doppelganger",
+    "name": "Твой собственный пропуск",
+    "category": "document",
+    "minNight": 11,
+    "requiresSpotlight": false,
+    "visualFlags": ["self_pass_doppelganger"],
+    "passOverride": {
+      "selfPass": true
+    },
+    "highlightZone": "pass",
+    "radioHint": "Открой пропуск и прочти имя владельца — документ выписан на тебя самого.",
+    "failReason": "Водитель предъявил пропуск на имя Алексея Громова, дежурного поста КПП-9."
+  },
+  {
+    "id": "booth_knock_mimic",
+    "name": "Стук в дверь будки",
+    "category": "door",
+    "minNight": 12,
+    "requiresSpotlight": false,
+    "requiresPeephole": true,
+    "visualFlags": ["booth_knock_mimic"],
+    "passOverride": {},
+    "highlightZone": "door",
+    "radioHint": "В дверь будки стучат! Посмотри в глазок [L], запри засов и разверни машину.",
+    "failReason": "За дверью будки стояла подмена и звала знакомым голосом — машину следовало развернуть."
   }
 ]
