@@ -3650,3 +3650,407 @@ dialog.dossier-dialog {
   }
 }
 
+/* ==========================================================================
+   Phase 2: UV Pass Lamp, Interrogation + Oscilloscope & Blinking Driver
+   ========================================================================== */
+
+.interrogate-tray-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 11px;
+  min-block-size: 38px;
+  background: #23494d;
+  color: #e6f7f5;
+  border: 2px solid var(--os-ink);
+  box-shadow:
+    inset 2px 2px 0 #427c82,
+    inset -2px -2px 0 #132a2d,
+    2px 2px 0 rgba(0, 0, 0, 0.35);
+  font-size: clamp(0.68rem, 0.62rem + 0.3vw, 0.8rem);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.interrogate-tray-btn:hover:not(:disabled),
+.interrogate-tray-btn.is-active {
+  background: #2e6469;
+  color: #ffffff;
+}
+
+.interrogate-btn-key {
+  padding: 1px 5px;
+  background: #102426;
+  color: var(--amber-bright);
+  border: 1px solid #498287;
+  font-size: 0.66rem;
+  font-weight: 900;
+}
+
+/* Pass Modal UV Mode */
+.pass-sheet {
+  position: relative;
+  transition: background-color 0.16s ease, color 0.16s ease, filter 0.16s ease;
+}
+
+.pass-sheet.is-uv-mode {
+  background: radial-gradient(circle at 50% 42%, #291852 0%, #150c30 68%, #0d071f 100%);
+  color: #d9ccff;
+  border-color: #7d52ff;
+  box-shadow: inset 0 0 36px rgba(138, 86, 255, 0.35);
+}
+
+.pass-sheet.is-uv-mode .pass-kicker,
+.pass-sheet.is-uv-mode .pass-label,
+.pass-sheet.is-uv-mode .pass-sub {
+  color: #a692e8;
+}
+
+.pass-sheet.is-uv-mode .pass-title,
+.pass-sheet.is-uv-mode .pass-plate-value,
+.pass-sheet.is-uv-mode .pass-value {
+  color: #f0e8ff;
+}
+
+.pass-sheet.is-uv-mode .pass-field {
+  background: rgba(25, 14, 56, 0.82);
+  border-color: #5b3bb8;
+}
+
+.pass-sheet.is-uv-mode .pass-code {
+  background: #2d1861;
+  color: #e4d4ff;
+  border-color: #845cff;
+}
+
+.pass-stamp {
+  position: relative;
+}
+
+.pass-stamp.is-uv-lit {
+  border-color: #8f63ff;
+  color: #b89cff;
+  background: rgba(58, 30, 128, 0.45);
+}
+
+.uv-stamp-overlay {
+  position: absolute;
+  inset: -4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  padding: 4px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  border: 2px dashed;
+  background: rgba(14, 7, 36, 0.88);
+}
+
+.uv-stamp-overlay.is-uv-valid {
+  border-color: #5effd2;
+  color: #7bffdf;
+  box-shadow: 0 0 14px rgba(94, 255, 210, 0.42);
+}
+
+.uv-stamp-overlay.is-uv-forged {
+  border-color: #ff4785;
+  color: #ff99bb;
+  box-shadow: 0 0 16px rgba(255, 71, 133, 0.55);
+  animation: recBlink 0.7s steps(2) infinite;
+}
+
+.uv-soot-trace {
+  margin-bottom: 6px;
+  padding: 3px 7px;
+  background: rgba(196, 40, 118, 0.25);
+  border: 1px dashed #ff5ca8;
+  color: #ffc2e0;
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.pass-footer-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.pass-uv-btn {
+  background: #3b2a6e;
+  color: #ece3ff;
+  border-color: #18102e;
+  box-shadow:
+    inset 2px 2px 0 #6b4fc2,
+    inset -2px -2px 0 #211542;
+}
+
+.pass-uv-btn.is-uv-on {
+  background: #6c3ef0;
+  color: #ffffff;
+  box-shadow:
+    0 0 12px rgba(132, 84, 255, 0.6),
+    inset 1px 1px 0 #b191ff;
+}
+
+/* Interrogation & Oscilloscope Modal */
+.interrogate-card {
+  width: min(620px, 95dvw);
+}
+
+.interrogate-top {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 8px;
+}
+
+.interrogate-portrait {
+  width: 58px;
+  height: 58px;
+  border: 2px solid var(--os-ink);
+  background: #10191c;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.osc-box {
+  background: #071715;
+  border: 2px solid var(--os-ink);
+  padding: 4px 6px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.osc-box.is-osc-alert {
+  border-color: #c73232;
+  box-shadow: inset 0 0 14px rgba(209, 44, 44, 0.28);
+}
+
+.osc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: #64b8a4;
+  letter-spacing: 0.04em;
+}
+
+.osc-box.is-osc-alert .osc-head strong {
+  color: #ff8585;
+}
+
+.osc-svg {
+  width: 100%;
+  height: 38px;
+  display: block;
+}
+
+.osc-svg.is-osc-loop .osc-wave,
+.osc-svg.is-osc-static .osc-wave {
+  animation: oscPulse 0.45s steps(2) infinite;
+}
+
+@keyframes oscPulse {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.interrogate-ref-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+  background: rgba(28, 36, 33, 0.1);
+  border: 1px solid #8a8268;
+  font-size: 0.7rem;
+  color: #2b291f;
+}
+
+.interrogate-ref-strip .ref-warn {
+  font-style: normal;
+  color: #a61d1d;
+  font-weight: 900;
+}
+
+.interrogate-log {
+  max-height: 26dvh;
+  min-height: 68px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  margin-bottom: 8px;
+  background: #171d1b;
+  border: 2px solid var(--os-ink);
+  color: #e0ebe4;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.interrogate-empty {
+  margin: 0;
+  font-size: 0.73rem;
+  line-height: 1.38;
+  color: #9bb0a5;
+}
+
+.interrogate-entry {
+  padding: 6px 8px;
+  background: #202926;
+  border-left: 3px solid #4c7c75;
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+.interrogate-entry.is-resolved {
+  border-left-color: #46c97d;
+  background: #1a2c22;
+}
+
+.interrogate-q {
+  color: var(--amber-bright);
+  font-weight: 800;
+  margin-bottom: 2px;
+}
+
+.interrogate-a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.interrogate-tag {
+  padding: 1px 6px;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.interrogate-tag.is-ok {
+  background: #1f6b43;
+  color: #e6fff0;
+}
+
+.interrogate-tag.is-warn {
+  background: #8f2323;
+  color: #ffe3e3;
+}
+
+.interrogate-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.interrogate-q-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  padding: 7px 10px;
+  min-block-size: 34px;
+  font-size: 0.75rem;
+}
+
+.interrogate-q-btn.is-asked {
+  opacity: 0.6;
+}
+
+/* Living driver subtle blink on CAM-3 vs unblinking blinkless_stare */
+.driver-eyes-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: driverBlink 3.1s steps(2) infinite;
+}
+
+@keyframes driverBlink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.15);
+  }
+}
+
+@media (max-height: 460px) {
+  .interrogate-tray-btn {
+    min-block-size: 32px;
+    padding: 4px 8px;
+    font-size: 0.66rem;
+  }
+
+  .interrogate-top {
+    grid-template-columns: 46px minmax(0, 1fr);
+    margin-bottom: 5px;
+  }
+
+  .interrogate-portrait {
+    width: 46px;
+    height: 46px;
+  }
+
+  .osc-svg {
+    height: 28px;
+  }
+
+  .interrogate-ref-strip {
+    padding: 3px 6px;
+    margin-bottom: 5px;
+    font-size: 0.64rem;
+  }
+
+  .interrogate-log {
+    max-height: 22dvh;
+    min-height: 48px;
+    padding: 5px 6px;
+    margin-bottom: 5px;
+  }
+
+  .interrogate-questions {
+    gap: 4px;
+  }
+
+  .interrogate-q-btn {
+    min-block-size: 28px;
+    padding: 4px 8px;
+    font-size: 0.68rem;
+  }
+
+  .pass-grid {
+    gap: 5px;
+  }
+
+  .pass-field {
+    padding: 5px 7px;
+  }
+}
+
+

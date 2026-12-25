@@ -445,6 +445,62 @@ export class SoundSynth {
     source.start(now);
   }
 
+  playUvClick(on: boolean): void {
+    if (!this.canPlay() || !this.sfxGain) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(on ? 540 : 410, now);
+    osc.frequency.exponentialRampToValueAtTime(on ? 1120 : 240, now + 0.08);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  playOscilloscopePing(isLoop: boolean): void {
+    if (!this.canPlay() || !this.sfxGain) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const freqs = isLoop ? [680, 680] : [520];
+    freqs.forEach((f, idx) => {
+      const t = now + idx * 0.11;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isLoop ? 'square' : 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(isLoop ? 0.08 : 0.1, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    });
+  }
+
+  playHeadlightsSwitch(): void {
+    if (!this.canPlay() || !this.sfxGain) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [320, 640].forEach((f, idx) => {
+      const t = now + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.15, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    });
+  }
+
   /**
    * Low-bitrate garbled radio voice with bandpass radio filter & soft hiss bed.
    * No mechanical typewriter clicks — pure muffled walkie-talkie syllable cadence.

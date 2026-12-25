@@ -35,7 +35,13 @@ const VALID_ANOMALIES: ReadonlySet<string> = new Set([
   'radio_static',
   'bone_anomaly',
   'trunk_entity',
-  'undercarriage_device'
+  'undercarriage_device',
+  'uv_forged_stamp',
+  'voice_loop_echo',
+  'interrogation_lie_route',
+  'interrogation_lie_cargo',
+  'blinkless_stare',
+  'heartbeat_zero'
 ]);
 
 const VALID_UPGRADES: ReadonlySet<string> = new Set([

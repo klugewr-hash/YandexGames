@@ -263,6 +263,30 @@ const VEHICLE_COLORS: VehicleColorDef[] = [
 
 const PLATE_LETTERS = ['А', 'В', 'Е', 'К', 'М', 'Н', 'О', 'Р', 'С', 'Т', 'У', 'Х'];
 
+const ROUTE_SECTORS = [
+  'Сектор А-1 · Подстанция',
+  'Сектор Б-4 · Склад ГСМ',
+  'Сектор В-2 · Насосная',
+  'Сектор Г-3 · Медпункт',
+  'Сектор Д-7 · Ремзона',
+  'Сектор С-9 · Контур'
+];
+
+const CARGO_ITEMS = [
+  'Инструменты и реле',
+  'Катушки кабеля',
+  'Медпакеты и бинты',
+  'Запчасти насоса',
+  'Пустой кузов',
+  'Ящики с документацией'
+];
+
+const SUSPICIOUS_XRAY_CARGO = [
+  'Герметичные колбы с сажей',
+  'Свинцовый контейнер без маркировки',
+  'Биологическая масса в ящике'
+];
+
 function createRng(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -275,6 +299,11 @@ function createRng(seed: number): () => number {
 
 function pickRandom<T>(items: T[], rng: () => number): T {
   return items[Math.floor(rng() * items.length)];
+}
+
+function pickDifferentString(current: string, pool: string[], rng: () => number): string {
+  const candidates = pool.filter((item) => item !== current);
+  return candidates.length > 0 ? pickRandom(candidates, rng) : current;
 }
 
 function shuffle<T>(items: T[], rng: () => number): T[] {
@@ -370,6 +399,10 @@ function applyAnomalyToCar(
   if (anomalyCfg.passOverride.hasStamp === false) {
     car.pass.hasStamp = false;
   }
+  if (anomalyCfg.passOverride.uvForgedStamp) {
+    car.uvForgedStamp = true;
+    car.pass.uvWatermarkValid = false;
+  }
   if (anomalyCfg.passOverride.expiredDate) {
     car.pass.shiftDate = night.expiredDate;
   }
@@ -399,6 +432,7 @@ function applyAnomalyToCar(
   }
   if (anomalyCfg.visualFlags.includes('radio_static')) {
     car.radioStatic = true;
+    car.oscilloscopeProfile = 'static';
   }
   if (anomalyCfg.visualFlags.includes('bone_anomaly')) {
     car.xrayBoneAnomaly = true;
@@ -408,6 +442,51 @@ function applyAnomalyToCar(
   }
   if (anomalyCfg.visualFlags.includes('undercarriage_device')) {
     car.xrayUndercarriageDevice = true;
+  }
+  if (anomalyCfg.visualFlags.includes('uv_forged_stamp')) {
+    car.uvForgedStamp = true;
+    car.pass.uvWatermarkValid = false;
+  }
+  if (anomalyCfg.visualFlags.includes('voice_loop_echo')) {
+    car.voiceLoopEcho = true;
+    car.oscilloscopeProfile = 'loop';
+  }
+  if (anomalyCfg.visualFlags.includes('interrogation_lie_route')) {
+    car.spokenRoute = pickDifferentString(car.pass.routeSector, ROUTE_SECTORS, rng);
+  }
+  if (anomalyCfg.visualFlags.includes('interrogation_lie_cargo')) {
+    car.xrayCargoLabel = pickRandom(SUSPICIOUS_XRAY_CARGO, rng);
+  }
+  if (anomalyCfg.visualFlags.includes('blinkless_stare')) {
+    car.blinklessStare = true;
+  }
+  if (anomalyCfg.visualFlags.includes('heartbeat_zero')) {
+    car.xrayHeartRateBpm = 0;
+  }
+}
+
+function maybeAttachFixableIssue(
+  car: CarEncounter,
+  nightNumber: number,
+  rng: () => number
+): void {
+  if (car.anomalyId !== null || car.index === 0) return;
+  if (rng() >= 0.26) return;
+
+  if (nightNumber >= 2 && rng() < 0.45) {
+    car.pass.waybillVerified = false;
+    car.fixableIssue = {
+      kind: 'missing_waybill',
+      resolved: false,
+      resolutionNote: 'Водитель предъявил доп. накладную на груз.'
+    };
+  } else {
+    car.headlightsOn = false;
+    car.fixableIssue = {
+      kind: 'forgot_headlights',
+      resolved: false,
+      resolutionNote: 'Водитель извинился и включил ближний свет.'
+    };
   }
 }
 
@@ -495,6 +574,8 @@ export function generateNightEncounters(
       const sourceCar = pickRandom(earlierSafeCars, rng);
       const vehicle: VehicleInfo = { ...sourceCar.vehicle };
       const driver: DriverAppearance = { ...sourceCar.driver };
+      const route = sourceCar.pass.routeSector;
+      const cargo = sourceCar.pass.cargoLabel;
       cars.push({
         index,
         id: `n${night.nightNumber}-c${index + 1}`,
@@ -508,6 +589,10 @@ export function generateNightEncounters(
           vehicleColor: vehicle.colorId,
           shiftDate: night.shiftDate,
           hasStamp: true,
+          uvWatermarkValid: true,
+          routeSector: route,
+          cargoLabel: cargo,
+          waybillVerified: true,
           authorizedOccupants: 1,
           driverCode: sourceCar.pass.driverCode,
           driverRole: driver.roleLabel
@@ -521,6 +606,15 @@ export function generateNightEncounters(
         xrayBoneAnomaly: false,
         xrayTrunkEntity: false,
         xrayUndercarriageDevice: false,
+        xrayHeartRateBpm: 76,
+        xrayCargoLabel: cargo,
+        uvForgedStamp: false,
+        blinklessStare: false,
+        voiceLoopEcho: false,
+        oscilloscopeProfile: 'natural',
+        spokenRoute: route,
+        spokenCargo: cargo,
+        fixableIssue: null,
         anomalyId: 'duplicate_car',
         duplicateOfIndex: sourceCar.index,
         intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
@@ -536,6 +630,9 @@ export function generateNightEncounters(
     const driver: DriverAppearance = { ...personaOrder[index % personaOrder.length] };
     const plate = generateUniquePlate(usedPlates, rng);
     const driverCode = `Д-${10 + night.nightNumber}${index + 1}`;
+    const route = pickRandom(ROUTE_SECTORS, rng);
+    const cargo = pickRandom(CARGO_ITEMS, rng);
+    const heartRate = 68 + Math.floor(rng() * 26);
 
     const car: CarEncounter = {
       index,
@@ -550,6 +647,10 @@ export function generateNightEncounters(
         vehicleColor: vehicle.colorId,
         shiftDate: night.shiftDate,
         hasStamp: true,
+        uvWatermarkValid: true,
+        routeSector: route,
+        cargoLabel: cargo,
+        waybillVerified: true,
         authorizedOccupants: 1,
         driverCode,
         driverRole: driver.roleLabel
@@ -563,6 +664,15 @@ export function generateNightEncounters(
       xrayBoneAnomaly: false,
       xrayTrunkEntity: false,
       xrayUndercarriageDevice: false,
+      xrayHeartRateBpm: heartRate,
+      xrayCargoLabel: cargo,
+      uvForgedStamp: false,
+      blinklessStare: false,
+      voiceLoopEcho: false,
+      oscilloscopeProfile: anomalyId === null && rng() < 0.2 ? 'nervous' : 'natural',
+      spokenRoute: route,
+      spokenCargo: cargo,
+      fixableIssue: null,
       anomalyId,
       duplicateOfIndex: null,
       intercomLine: pickIntercomLine(anomalyId, rng, deceptive),
@@ -571,6 +681,8 @@ export function generateNightEncounters(
 
     if (anomalyCfg) {
       applyAnomalyToCar(car, anomalyCfg, night, usedPlates, rng);
+    } else {
+      maybeAttachFixableIssue(car, night.nightNumber, rng);
     }
 
     cars.push(car);
@@ -608,6 +720,8 @@ export function generateEndlessCar(
       ? { ...sourceCar.vehicle }
       : buildVehicle(VEHICLE_TYPES[0], VEHICLE_COLORS[0]);
     const driver = sourceCar ? { ...sourceCar.driver } : { ...DRIVER_PERSONAS[0] };
+    const route = sourceCar?.pass.routeSector ?? ROUTE_SECTORS[0];
+    const cargo = sourceCar?.pass.cargoLabel ?? CARGO_ITEMS[0];
     return {
       index,
       id: `endless-c${index + 1}`,
@@ -621,6 +735,10 @@ export function generateEndlessCar(
         vehicleColor: vehicle.colorId,
         shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
         hasStamp: true,
+        uvWatermarkValid: true,
+        routeSector: route,
+        cargoLabel: cargo,
+        waybillVerified: true,
         authorizedOccupants: 1,
         driverCode: sourceCar?.pass.driverCode ?? `Б-${index + 1}`,
         driverRole: driver.roleLabel
@@ -634,6 +752,15 @@ export function generateEndlessCar(
       xrayBoneAnomaly: false,
       xrayTrunkEntity: false,
       xrayUndercarriageDevice: false,
+      xrayHeartRateBpm: 74,
+      xrayCargoLabel: cargo,
+      uvForgedStamp: false,
+      blinklessStare: false,
+      voiceLoopEcho: false,
+      oscilloscopeProfile: 'natural',
+      spokenRoute: route,
+      spokenCargo: cargo,
+      fixableIssue: null,
       anomalyId: 'duplicate_car',
       duplicateOfIndex: sourceLog.carIndex,
       intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
@@ -647,6 +774,10 @@ export function generateEndlessCar(
   );
   const driver: DriverAppearance = { ...pickRandom(DRIVER_PERSONAS, rng) };
   const plate = generateUniquePlate(usedPlates, rng);
+  const route = pickRandom(ROUTE_SECTORS, rng);
+  const cargo = pickRandom(CARGO_ITEMS, rng);
+  const heartRate = 68 + Math.floor(rng() * 26);
+
   const car: CarEncounter = {
     index,
     id: `endless-c${index + 1}`,
@@ -660,6 +791,10 @@ export function generateEndlessCar(
       vehicleColor: vehicle.colorId,
       shiftDate: ENDLESS_NIGHT_CONFIG.shiftDate,
       hasStamp: true,
+      uvWatermarkValid: true,
+      routeSector: route,
+      cargoLabel: cargo,
+      waybillVerified: true,
       authorizedOccupants: 1,
       driverCode: `Б-${10 + (index % 89)}`,
       driverRole: driver.roleLabel
@@ -673,6 +808,15 @@ export function generateEndlessCar(
     xrayBoneAnomaly: false,
     xrayTrunkEntity: false,
     xrayUndercarriageDevice: false,
+    xrayHeartRateBpm: heartRate,
+    xrayCargoLabel: cargo,
+    uvForgedStamp: false,
+    blinklessStare: false,
+    voiceLoopEcho: false,
+    oscilloscopeProfile: anomalyId === null && rng() < 0.2 ? 'nervous' : 'natural',
+    spokenRoute: route,
+    spokenCargo: cargo,
+    fixableIssue: null,
     anomalyId,
     duplicateOfIndex: null,
     intercomLine: pickIntercomLine(anomalyId, rng, deceptive),
@@ -684,6 +828,8 @@ export function generateEndlessCar(
     if (cfg) {
       applyAnomalyToCar(car, cfg, ENDLESS_NIGHT_CONFIG, usedPlates, rng);
     }
+  } else {
+    maybeAttachFixableIssue(car, 5, rng);
   }
 
   return car;

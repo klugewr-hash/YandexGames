@@ -224,7 +224,53 @@ export function renderXRayScene(
         </g>
       `;
     }
+
+    if (car.xrayCargoLabel !== car.pass.cargoLabel) {
+      statusAlert = true;
+      bioStatus = `! ГРУЗ: ${car.xrayCargoLabel.toUpperCase()} (В ПРОПУСКЕ ДРУГОЕ)`;
+      interiorMarkup += `
+        <g class="xray-alert-pulse">
+          <rect x="54" y="94" width="44" height="26" fill="#4f1e0e" opacity="0.48" stroke="#ffb347" stroke-width="1.5" stroke-dasharray="3 2" />
+          <rect x="60" y="98" width="10" height="18" fill="#2e140c" stroke="#ff884d" stroke-width="1.2" />
+          <rect x="74" y="98" width="10" height="18" fill="#2e140c" stroke="#ff884d" stroke-width="1.2" />
+          <rect x="63" y="102" width="4" height="10" fill="#ffcf6e" />
+          <rect x="77" y="102" width="4" height="10" fill="#ffcf6e" />
+        </g>
+      `;
+    }
+
+    if (car.xrayHeartRateBpm <= 0 && car.driverState !== 'empty') {
+      statusAlert = true;
+      bioStatus = '! БИО-ПУЛЬС: 00 УД/МИН — В КАБИНЕ НЕТ ЖИВОГО СЕРДЦА';
+      interiorMarkup += `
+        <g class="xray-alert-pulse">
+          <rect x="174" y="74" width="18" height="14" fill="#5e1414" opacity="0.4" stroke="#ff4d4d" stroke-width="1.3" stroke-dasharray="2 2" />
+        </g>
+      `;
+    }
+
+    if (!statusAlert) {
+      bioStatus = `ПУЛЬС: ${car.xrayHeartRateBpm} УД/МИН · ГРУЗ: ${car.xrayCargoLabel.toUpperCase()}`;
+    }
   }
+
+  const pulseBox =
+    phase === 'ready'
+      ? (() => {
+          const deadPulse = car.xrayHeartRateBpm <= 0 || car.driverState === 'empty';
+          const pColor = deadPulse ? '#ff5757' : '#52ffd5';
+          const pPath = deadPulse
+            ? 'M 234 38 L 304 38'
+            : 'M 234 38 L 248 38 L 253 31 L 258 43 L 263 29 L 268 41 L 273 38 L 288 38 L 293 33 L 298 40 L 304 38';
+          return `
+            <rect x="228" y="23" width="84" height="24" fill="${deadPulse ? '#2b0b0b' : '#041c19'}" stroke="${pColor}" stroke-width="1" />
+            <text x="233" y="31" font-family="'JetBrains Mono', monospace" font-size="5.5" font-weight="800" fill="${pColor}">ПУЛЬС: ${
+              deadPulse ? '00 УД/М' : `${car.xrayHeartRateBpm} УД/М`
+            }</text>
+            <path d="${pPath}" fill="none" stroke="${pColor}" stroke-width="1.3" />
+          `;
+        })()
+      : '';
 
   const scanBeam =
     phase === 'scanning'
@@ -278,6 +324,7 @@ export function renderXRayScene(
         ${interiorMarkup}
       </g>
 
+      ${pulseBox}
       ${scanBeam}
       ${idlePrompt}
 
@@ -288,7 +335,7 @@ export function renderXRayScene(
 
       <!-- Bottom status bar -->
       <rect x="8" y="158" width="304" height="15" fill="${statusAlert ? '#421212' : '#051f1b'}" stroke="${statusAlert ? '#ff5e5e' : '#2aa68a'}" stroke-width="1" />
-      <text x="14" y="168" font-family="'JetBrains Mono', monospace" font-size="6.1" font-weight="800" fill="${statusAlert ? '#ffcfcf' : '#8cffdf'}">${
+      <text x="14" y="168" font-family="'JetBrains Mono', monospace" font-size="5.8" font-weight="800" fill="${statusAlert ? '#ffcfcf' : '#8cffdf'}">${
         phase === 'ready'
           ? bioStatus
           : phase === 'scanning'

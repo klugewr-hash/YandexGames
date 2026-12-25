@@ -191,5 +191,86 @@
     "highlightZone": "xray",
     "radioHint": "Просвети днище автомобиля через рентген-сканер на рабочем столе.",
     "failReason": "Под днищем кузова был закреплён чужой металлический контейнер с проводами."
+  },
+  {
+    "id": "uv_forged_stamp",
+    "name": "Поддельная печать (УФ)",
+    "category": "uv",
+    "minNight": 3,
+    "requiresSpotlight": false,
+    "requiresUV": true,
+    "visualFlags": ["uv_forged_stamp"],
+    "passOverride": {
+      "uvForgedStamp": true
+    },
+    "highlightZone": "uv",
+    "radioHint": "Открой пропуск и включи УФ-лампу [U] — проверь защитную сетку «С-9» на печати.",
+    "failReason": "Под УФ-лампой на печати отсутствовала защитная сетка «С-9» и светился след поддельной краски."
+  },
+  {
+    "id": "voice_loop_echo",
+    "name": "Зацикленный голос (Эхо)",
+    "category": "interrogation",
+    "minNight": 3,
+    "requiresSpotlight": false,
+    "requiresInterrogation": true,
+    "requiresOscilloscope": true,
+    "visualFlags": ["voice_loop_echo"],
+    "passOverride": {},
+    "highlightZone": "interrogate",
+    "radioHint": "Нажми «Уточнить» [Q] и посмотри на осциллограф — живая речь не повторяется механическим циклом.",
+    "failReason": "Водитель повторял одну и ту же фразу, а осциллограф показал мёртвый механический цикл «Эха»."
+  },
+  {
+    "id": "interrogation_lie_route",
+    "name": "Ложь о маршруте",
+    "category": "interrogation",
+    "minNight": 2,
+    "requiresSpotlight": false,
+    "requiresInterrogation": true,
+    "visualFlags": ["interrogation_lie_route"],
+    "passOverride": {},
+    "highlightZone": "interrogate",
+    "radioHint": "Спроси водителя о маршруте через «Уточнить» [Q] и сверь ответ со строкой сектора в пропуске.",
+    "failReason": "Водитель на допросе назвал другой сектор назначения, чем указано в пропуске."
+  },
+  {
+    "id": "interrogation_lie_cargo",
+    "name": "Ложь о грузе",
+    "category": "interrogation",
+    "minNight": 3,
+    "requiresSpotlight": false,
+    "requiresInterrogation": true,
+    "requiresXRay": true,
+    "visualFlags": ["interrogation_lie_cargo"],
+    "passOverride": {},
+    "highlightZone": "interrogate",
+    "radioHint": "Уточни груз по рации [Q] и сверь слова водителя с накладной и рентгеном кузова.",
+    "failReason": "Заявленный груз не совпал с тем, что показал рентген-сканер кузова."
+  },
+  {
+    "id": "blinkless_stare",
+    "name": "Немигающий взгляд",
+    "category": "cabin",
+    "minNight": 4,
+    "requiresSpotlight": true,
+    "visualFlags": ["blinkless_stare"],
+    "passOverride": {},
+    "highlightZone": "spotlight",
+    "radioHint": "Переключись на CAM-3 и посвети прожектором в глаза водителя — живой человек щурится и моргает.",
+    "failReason": "Под лучом прожектора водитель смотрел прямо в камеру не моргая, с неестественно расширенными зрачками."
+  },
+  {
+    "id": "heartbeat_zero",
+    "name": "Отсутствие пульса",
+    "category": "xray",
+    "minNight": 4,
+    "requiresSpotlight": false,
+    "requiresXRay": true,
+    "visualFlags": ["heartbeat_zero"],
+    "passOverride": {},
+    "highlightZone": "xray",
+    "radioHint": "Просвети машину рентгеном на столе и проверь показания био-пульсометра.",
+    "failReason": "Скелет выглядел нормально, но био-пульсометр рентгена показал 00 уд/мин — в салоне не было живого сердца."
   }
 ]

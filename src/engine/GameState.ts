@@ -1,4 +1,10 @@
 import {
+  createInitialInterrogation,
+  evaluateInterrogationQuestion,
+  getOscilloscopeReadout,
+  type AskQuestionOutcome
+} from './DialogueEngine';
+import {
   ANOMALIES,
   CONSUMABLES,
   DIRECTIVES,
@@ -24,6 +30,11 @@ import {
   sanitizeSettings
 } from './SaveManager';
 import { GameStorage, createDefaultSaveData } from './Storage';
+import {
+  applyWorldFlagsDelta,
+  createDefaultWorldFlags,
+  type WorldFlagsDelta
+} from './WorldFlags';
 import type {
   ActiveDirective,
   ActiveHallucination,
@@ -46,6 +57,8 @@ import type {
   GameMode,
   GameScreen,
   GameSettings,
+  InterrogationState,
+  InterrogationTopic,
   MidShiftCheckpoint,
   NightConfig,
   NightStats,
@@ -59,10 +72,12 @@ import type {
   TensionLevel,
   UpgradeId,
   WorkspaceView,
+  WorldFlags,
   XRayPhase
 } from './types';
 
 export const MAX_LIVES = 2;
+export const FIXABLE_HELP_BONUS = 15;
 
 const SPOTLIGHT_HEAT_RATE: Record<DifficultyMode, number> = {
   story: 24,
@@ -121,7 +136,9 @@ export const PARANORMAL_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
 const XRAY_EXCLUSIVE_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
   'bone_anomaly',
   'trunk_entity',
-  'undercarriage_device'
+  'undercarriage_device',
+  'heartbeat_zero',
+  'interrogation_lie_cargo'
 ]);
 
 export type TickEvent =
@@ -180,6 +197,8 @@ export interface GameSnapshot {
   tensionLevel: TensionLevel;
   dreadActive: boolean;
   passOpen: boolean;
+  uvLightOn: boolean;
+  interrogation: InterrogationState;
   journalOpen: boolean;
   dossierOpen: boolean;
   shopOpen: boolean;
@@ -194,6 +213,7 @@ export interface GameSnapshot {
   nightStats: NightStats;
   activeSlotId: SaveSlotId;
   hasActiveCheckpoint: boolean;
+  worldFlags: WorldFlags;
   settings: GameSettings;
   profile: SaveProfileV2;
   save: SaveData;
@@ -254,6 +274,8 @@ export class GameState {
   private tensionLevel: TensionLevel = 'calm';
   private lightningCooldown = 14;
   private passOpen = false;
+  private uvLightOn = false;
+  private interrogation: InterrogationState = createInitialInterrogation(null);
   private journalOpen = false;
   private dossierOpen = false;
   private shopOpen = false;
@@ -601,6 +623,12 @@ export class GameState {
       tensionLevel: this.tensionLevel,
       dreadActive,
       passOpen: this.passOpen,
+      uvLightOn: this.uvLightOn,
+      interrogation: {
+        ...this.interrogation,
+        questions: this.interrogation.questions.map((q) => ({ ...q })),
+        history: this.interrogation.history.map((h) => ({ ...h }))
+      },
       journalOpen: this.journalOpen,
       dossierOpen: this.dossierOpen,
       shopOpen: this.shopOpen,
@@ -615,6 +643,12 @@ export class GameState {
       nightStats: { ...this.nightStats },
       activeSlotId: this.profile.activeSlotId,
       hasActiveCheckpoint: Boolean(activeSlot.checkpoint),
+      worldFlags: {
+        ...activeSlot.worldFlags,
+        npcDecisions: { ...activeSlot.worldFlags.npcDecisions },
+        discoveredClues: [...activeSlot.worldFlags.discoveredClues],
+        collectedTapes: [...activeSlot.worldFlags.collectedTapes]
+      },
       settings: {
         ...this.profile.settings,
         keybinds: { ...this.profile.settings.keybinds }
@@ -630,6 +664,24 @@ export class GameState {
         consumables: { ...this.save.consumables }
       }
     };
+  }
+
+  private mutateWorldFlags(delta: WorldFlagsDelta): void {
+    const sid = this.profile.activeSlotId;
+    const slot = this.profile.slots[sid];
+    const nextFlags = applyWorldFlagsDelta(slot.worldFlags, delta);
+    this.profile = {
+      ...this.profile,
+      slots: {
+        ...this.profile.slots,
+        [sid]: {
+          ...slot,
+          worldFlags: nextFlags,
+          updatedAt: Date.now()
+        }
+      }
+    };
+    this.persistProfileOnly();
   }
 
   private emit(): void {
@@ -783,6 +835,7 @@ export class GameState {
           customDifficulty: { ...cleanCustom, ironman: isIronman },
           ironman: isIronman,
           playTimeSec: 0,
+          worldFlags: createDefaultWorldFlags(),
           save: freshSave,
           checkpoint: null,
           updatedAt: Date.now()
@@ -1101,6 +1154,7 @@ export class GameState {
       this.pendingShiftDirective = null;
     }
     this.nightStats.earnedCredits += DISPATCH_BONUS;
+    this.mutateWorldFlags({ loyalty: 1 });
     this.persistSave({
       ...this.save,
       credits: this.save.credits + DISPATCH_BONUS
@@ -1117,6 +1171,8 @@ export class GameState {
     this.activeEnding = null;
     this.dailyMeta = null;
     this.passOpen = false;
+    this.uvLightOn = false;
+    this.interrogation = createInitialInterrogation(null);
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
@@ -1483,15 +1539,94 @@ export class GameState {
   setPassOpen(open: boolean): void {
     if (this.screen !== 'playing' || this.shiftPhase !== 'inspecting') {
       this.passOpen = false;
+      this.uvLightOn = false;
     } else {
       this.passOpen = open;
       if (open) {
+        this.journalOpen = false;
+        this.interrogation.open = false;
+        this.dossierOpen = false;
+        this.shopOpen = false;
+      } else {
+        this.uvLightOn = false;
+      }
+    }
+    this.emit();
+  }
+
+  toggleUvLight(): boolean | null {
+    if (
+      this.screen !== 'playing' ||
+      this.shiftPhase !== 'inspecting' ||
+      this.pauseReasons.size > 0
+    ) {
+      return null;
+    }
+    if (!this.passOpen) {
+      this.passOpen = true;
+      this.journalOpen = false;
+      this.interrogation.open = false;
+      this.uvLightOn = true;
+      this.mutateWorldFlags({ uvChecksCount: 1 });
+      this.emit();
+      return true;
+    }
+    this.uvLightOn = !this.uvLightOn;
+    if (this.uvLightOn) {
+      this.mutateWorldFlags({ uvChecksCount: 1 });
+    }
+    this.emit();
+    return this.uvLightOn;
+  }
+
+  setInterrogationOpen(open: boolean): void {
+    if (this.screen !== 'playing' || this.shiftPhase !== 'inspecting' || this.pauseReasons.size > 0) {
+      this.interrogation.open = false;
+    } else {
+      this.interrogation.open = open;
+      if (open) {
+        this.passOpen = false;
+        this.uvLightOn = false;
         this.journalOpen = false;
         this.dossierOpen = false;
         this.shopOpen = false;
       }
     }
     this.emit();
+  }
+
+  askInterrogationQuestion(topic: InterrogationTopic): AskQuestionOutcome | null {
+    if (
+      this.screen !== 'playing' ||
+      this.shiftPhase !== 'inspecting' ||
+      this.pauseReasons.size > 0
+    ) {
+      return null;
+    }
+    const car = this.cars[this.currentCarIndex];
+    if (!car) return null;
+
+    const qItem = this.interrogation.questions.find((q) => q.id === topic);
+    const label = qItem?.label ?? 'Уточнение по рации';
+    const outcome = evaluateInterrogationQuestion(car, topic, label);
+
+    this.cars[this.currentCarIndex] = outcome.mutatedCar;
+    this.interrogation = {
+      ...this.interrogation,
+      open: true,
+      questions: this.interrogation.questions.map((q) =>
+        q.id === topic ? { ...q, asked: true } : q
+      ),
+      history: [...this.interrogation.history, outcome.exchange],
+      lastOscilloscope: outcome.exchange.oscilloscope,
+      signalReadout: getOscilloscopeReadout(outcome.exchange.oscilloscope)
+    };
+    if (outcome.resolvedFixable) {
+      this.patienceElapsed = Math.max(0, this.patienceElapsed - 3.5);
+    }
+    this.mutateWorldFlags({ interrogationsCount: 1 });
+    this.emit();
+    return outcome;
   }
 
   setJournalOpen(open: boolean): void {
@@ -1501,6 +1636,8 @@ export class GameState {
       this.journalOpen = open;
       if (open) {
         this.passOpen = false;
+        this.uvLightOn = false;
+        this.interrogation.open = false;
         this.dossierOpen = false;
         this.shopOpen = false;
       }
@@ -1698,11 +1835,12 @@ export class GameState {
       changed = true;
     }
 
-    // 2. Patience tension pressure (slower at Desk/X-Ray, faster if perimeter was breached)
+    // 2. Patience tension pressure (slower at Desk/X-Ray or during Interrogation, faster if perimeter was breached)
     if (this.isPatienceEnabled()) {
       const maxPatience = this.getPatienceLimit();
       const prevRatioPct = Math.floor((this.patienceElapsed / maxPatience) * 100);
-      const speedMult = this.workspaceView === 'monitor' ? 1 : 0.35;
+      const speedMult =
+        this.workspaceView !== 'monitor' || this.interrogation.open ? 0.35 : 1;
       const breachMult = 1 + this.breachCount * 0.18;
       this.patienceElapsed += dt * speedMult * breachMult;
       const ratio = this.patienceElapsed / maxPatience;
@@ -1767,6 +1905,8 @@ export class GameState {
     );
 
     this.passOpen = false;
+    this.uvLightOn = false;
+    this.interrogation.open = false;
     this.journalOpen = false;
     this.activeCamera = 'cam1';
     this.workspaceView = 'monitor';
@@ -1782,7 +1922,8 @@ export class GameState {
         XRAY_EXCLUSIVE_ANOMALIES.has(result.anomalyId)
           ? (this.activeDirective.bonusCredits ?? 35)
           : 0;
-      const reward = REWARD_PER_CAR[this.difficulty] + xrayBounty;
+      const fixableBonus = result.fixableHelped ? FIXABLE_HELP_BONUS : 0;
+      const reward = REWARD_PER_CAR[this.difficulty] + xrayBounty + fixableBonus;
       this.nightStats.checked += 1;
       this.nightStats.correct += 1;
       this.nightStats.earnedCredits += reward;
@@ -1790,6 +1931,14 @@ export class GameState {
 
       if (result.carPassed) {
         this.recordPassedCar(car);
+      }
+
+      if (result.fixableHelped) {
+        this.mutateWorldFlags({ humanity: 2, lucidity: 1, fixableHelped: 1 });
+      } else if (result.fixableUnresolved) {
+        this.mutateWorldFlags({ loyalty: 1, humanity: -1, fixableDenied: 1 });
+      } else if (result.anomalyId) {
+        this.mutateWorldFlags({ loyalty: 1 });
       }
 
       let discovered = this.save.discoveredAnomalies;
@@ -1827,7 +1976,7 @@ export class GameState {
         actionAnimation: decision === 'allow' ? 'barrier_up' : 'gate_close',
         headline:
           decision === 'allow'
-            ? `ПРОПУЩЕНО · +${reward} ₽`
+            ? `ПРОПУЩЕНО · +${reward} ₽${fixableBonus > 0 ? ' (ВНИМАТЕЛЬНОСТЬ)' : ''}`
             : `ОТКАЗ · РАЗВОРОТ · +${reward} ₽${xrayBounty > 0 ? ' (РЕНТГЕН)' : ''}`,
         reason: result.reason,
         carIndex: this.currentCarIndex,
@@ -1857,6 +2006,7 @@ export class GameState {
             if (result.anomalyId) {
               this.breachedAnomalies.push(result.anomalyId);
             }
+            this.mutateWorldFlags({ breach: 1, lucidity: -4, loyalty: -2 });
             breachNote = ' Периметр нарушен — остаток смены пройдёт в тревоге.';
           }
         }
@@ -1883,6 +2033,8 @@ export class GameState {
     const car = this.cars[this.currentCarIndex];
     const willFailNight = this.lives - 1 <= 0;
     this.passOpen = false;
+    this.uvLightOn = false;
+    this.interrogation.open = false;
     this.journalOpen = false;
     this.activeCamera = 'cam1';
     this.spotlightOn = false;
@@ -1944,6 +2096,7 @@ export class GameState {
       this.cars.push(nextCar);
       this.currentCarIndex = nextIndex;
       this.passOpen = false;
+      this.uvLightOn = false;
       this.journalOpen = false;
       this.activeHint = null;
       this.feedback = null;
@@ -1964,6 +2117,7 @@ export class GameState {
 
     this.currentCarIndex += 1;
     this.passOpen = false;
+    this.uvLightOn = false;
     this.journalOpen = false;
     this.activeHint = null;
     this.feedback = null;
@@ -1979,6 +2133,7 @@ export class GameState {
     if (this.screen !== 'game_over' || this.ironman) return false;
     this.lives = 1;
     this.passOpen = false;
+    this.uvLightOn = false;
     this.journalOpen = false;
     this.feedback = null;
     this.resetCarMeters();
@@ -2019,6 +2174,8 @@ export class GameState {
     this.xrayTimer = 0;
     this.patienceElapsed = 0;
     this.tensionLevel = 'calm';
+    this.uvLightOn = false;
+    this.interrogation = createInitialInterrogation(this.cars[this.currentCarIndex] ?? null);
   }
 
   private recordPassedCar(car: CarEncounter): void {

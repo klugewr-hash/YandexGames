@@ -31,14 +31,33 @@ export function attachLightDismissFallback(dialog: HTMLDialogElement): void {
 export function renderPassDocumentMarkup(
   pass: PassDocument,
   expectedShiftDate: string,
-  scanner?: PassScannerHints
+  scanner?: PassScannerHints,
+  uvOptions?: { uvLightOn: boolean; hasSootTrace?: boolean }
 ): string {
+  const uvOn = Boolean(uvOptions?.uvLightOn);
+  const uvWatermarkHtml = uvOn
+    ? pass.uvWatermarkValid
+      ? `
+        <div class="uv-stamp-overlay is-uv-valid" aria-label="УФ-проверка: подлинная защитная сетка С-9">
+          <span>УФ-СЕТКА «С-9»</span>
+          <strong>ПОДЛИННИК</strong>
+        </div>
+      `
+      : `
+        <div class="uv-stamp-overlay is-uv-forged" aria-label="УФ-проверка: защитная сетка отсутствует, подделка">
+          <span>НЕТ СЕТКИ «С-9»</span>
+          <strong>ПОДДЕЛЬНАЯ КРАСКА</strong>
+        </div>
+      `
+    : '';
+
   const stampHtml = pass.hasStamp
     ? `
-      <div class="pass-stamp" aria-label="Красная печать КПП-9 присутствует">
+      <div class="pass-stamp ${uvOn ? 'is-uv-lit' : ''}" aria-label="Красная печать КПП-9 присутствует">
         <span class="pass-stamp-top">КПП-9</span>
         <span class="pass-stamp-mid">ДОПУСК</span>
         <span class="pass-stamp-bot">ПРОВЕРЕНО</span>
+        ${uvWatermarkHtml}
       </div>
     `
     : `
@@ -57,12 +76,22 @@ export function renderPassDocumentMarkup(
       ? `<span class="scanner-alert">! СКАНЕР: ПРОСРОЧЕНА ДАТА</span>`
       : '';
 
+  const waybillBadge = !pass.waybillVerified
+    ? `<span class="scanner-alert">НЕТ ДОП. НАКЛАДНОЙ — УТОЧНИ ПО РАЦИИ [Q]</span>`
+    : '';
+
+  const sootOverlay =
+    uvOn && uvOptions?.hasSootTrace
+      ? `<div class="uv-soot-trace" aria-hidden="true">УФ: СЛЕД ЧЁРНОЙ САЖИ НА УГЛУ БЛАНКА</div>`
+      : '';
+
   return `
-    <div class="paper-card pass-window" data-action="close-pass" title="Нажмите, чтобы убрать пропуск">
-      <div class="pass-sheet">
+    <div class="paper-card pass-window">
+      <div class="pass-sheet ${uvOn ? 'is-uv-mode' : ''}">
+        ${sootOverlay}
         <div class="pass-sheet-header">
           <div>
-            <p class="pass-kicker">ПОСТ КПП-9 · ДОКУМЕНТ НА ВЪЕЗД</p>
+            <p class="pass-kicker">ПОСТ КПП-9 · ДОКУМЕНТ НА ВЪЕЗД${uvOn ? ' · УФ-СПЕКТР 365 нм' : ''}</p>
             <h1 id="pass-dialog-title" class="pass-title">Пропуск${scanner?.enabled ? ' · автосверка' : ''}</h1>
           </div>
           <span class="pass-code">${pass.driverCode}</span>
@@ -88,13 +117,32 @@ export function renderPassDocumentMarkup(
             <span class="pass-label">ВОДИТЕЛЬ / РЕГЛАМЕНТ</span>
             <strong class="pass-value">${pass.driverRole} · ${pass.authorizedOccupants} чел.</strong>
           </div>
+          <div class="pass-field">
+            <span class="pass-label">МАРШРУТ / СЕКТОР</span>
+            <strong class="pass-value">${pass.routeSector}</strong>
+          </div>
+          <div class="pass-field ${!pass.waybillVerified ? 'is-scanner-flag' : ''}">
+            <span class="pass-label">ГРУЗ ПО НАКЛАДНОЙ</span>
+            <strong class="pass-value">${pass.cargoLabel}</strong>
+            ${waybillBadge}
+          </div>
         </div>
 
         <div class="pass-footer">
           ${stampHtml}
-          <button type="button" class="retro-btn retro-btn-dark pass-close-btn" data-action="close-pass" autofocus>
-            Убрать пропуск
-          </button>
+          <div class="pass-footer-btns">
+            <button
+              type="button"
+              class="retro-btn pass-uv-btn ${uvOn ? 'is-uv-on' : ''}"
+              data-action="toggle-uv"
+              aria-pressed="${uvOn}"
+            >
+              ${uvOn ? 'УФ-лампа: ВКЛ [U]' : 'УФ-лампа [U]'}
+            </button>
+            <button type="button" class="retro-btn retro-btn-dark pass-close-btn" data-action="close-pass" autofocus>
+              Убрать пропуск
+            </button>
+          </div>
         </div>
       </div>
     </div>

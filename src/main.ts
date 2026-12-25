@@ -142,6 +142,38 @@ async function bootstrap(): Promise<void> {
       sound.playPaper();
       state.setPassOpen(open);
     },
+    onToggleUv() {
+      sound.unlock();
+      const next = state.toggleUvLight();
+      if (next !== null) {
+        sound.playUvClick(next);
+      }
+    },
+    onToggleInterrogation(open) {
+      sound.unlock();
+      sound.playClick();
+      state.setInterrogationOpen(open);
+    },
+    onAskInterrogation(topic) {
+      sound.unlock();
+      const outcome = state.askInterrogationQuestion(topic);
+      if (!outcome) return;
+      const isLoop = outcome.exchange.oscilloscope === 'loop';
+      sound.playOscilloscopePing(isLoop);
+      if (outcome.headlightsTurnedOn) {
+        sound.playHeadlightsSwitch();
+      } else if (outcome.resolvedFixable) {
+        sound.playCashChime();
+      }
+      if (state.getSnapshot().settings.radioVoiceEnabled) {
+        const car = outcome.mutatedCar;
+        const profile =
+          car.driverState === 'distorted' || car.driverState === 'empty' || isLoop
+            ? 'eerie'
+            : car.driver.personaId;
+        sound.playRadioVoice(outcome.exchange.answer, profile);
+      }
+    },
     onToggleJournal(open) {
       sound.unlock();
       sound.playPaper();
@@ -543,6 +575,7 @@ async function bootstrap(): Promise<void> {
       event.code === 'Escape' &&
       (snap.screen === 'playing' || snap.screen === 'feedback') &&
       !snap.passOpen &&
+      !snap.interrogation.open &&
       !snap.journalOpen &&
       !snap.shopOpen &&
       !snap.pauseReasons.includes('ad')
@@ -564,13 +597,31 @@ async function bootstrap(): Promise<void> {
     }
 
     if (snap.screen !== 'playing' || snap.paused) return;
-    if (snap.passOpen || snap.journalOpen || snap.dossierOpen || snap.shopOpen) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
-    if (event.code === 'Space' && target?.closest('button, a')) return;
 
     const kb = snap.settings.keybinds;
+
+    // Allow toggling UV lamp with [U] directly inside or outside Pass modal
+    if (event.code === kb.uv && !snap.journalOpen && !snap.dossierOpen && !snap.shopOpen && !snap.interrogation.open) {
+      sound.unlock();
+      const next = state.toggleUvLight();
+      if (next !== null) sound.playUvClick(next);
+      return;
+    }
+
+    // Allow toggling Interrogation with [Q] cleanly
+    if (event.code === kb.interrogate && !snap.dossierOpen && !snap.shopOpen) {
+      sound.unlock();
+      sound.playClick();
+      state.setInterrogationOpen(!snap.interrogation.open);
+      return;
+    }
+
+    if (snap.passOpen || snap.interrogation.open || snap.journalOpen || snap.dossierOpen || snap.shopOpen) return;
+    if (event.code === 'Space' && target?.closest('button, a')) return;
+
     if (event.code === kb.cam1) {
       sound.unlock();
       sound.playCamSwitch();

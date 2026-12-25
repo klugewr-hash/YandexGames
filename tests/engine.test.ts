@@ -48,14 +48,20 @@ const EXPECTED_ANOMALY_IDS: AnomalyId[] = [
   'radio_static',
   'bone_anomaly',
   'trunk_entity',
-  'undercarriage_device'
+  'undercarriage_device',
+  'uv_forged_stamp',
+  'voice_loop_echo',
+  'interrogation_lie_route',
+  'interrogation_lie_cargo',
+  'blinkless_stare',
+  'heartbeat_zero'
 ];
 
 describe('1. Config integrity (anomalies.json & nights.json)', () => {
-  it('defines all 15 unique anomalies with complete metadata', () => {
-    expect(ANOMALIES).toHaveLength(15);
+  it('defines all 21 unique anomalies with complete metadata', () => {
+    expect(ANOMALIES).toHaveLength(21);
     const ids = ANOMALIES.map((a) => a.id);
-    expect(new Set(ids).size).toBe(15);
+    expect(new Set(ids).size).toBe(21);
     expect(ids).toEqual(expect.arrayContaining(EXPECTED_ANOMALY_IDS));
 
     for (const anomaly of ANOMALIES) {
@@ -90,8 +96,8 @@ describe('1. Config integrity (anomalies.json & nights.json)', () => {
       }
     });
 
-    // Night 5 must allow all 15 anomalies
-    expect(NIGHTS[4].allowedAnomalies).toHaveLength(15);
+    // Night 5 must allow all 21 anomalies
+    expect(NIGHTS[4].allowedAnomalies).toHaveLength(21);
     expect(NIGHTS[0].firstCarSafe).toBe(true);
   });
 });
@@ -174,6 +180,10 @@ describe('3. RuleEngine evaluation for all 15 anomalies and clean cars', () => {
         vehicleColor: 'slate',
         shiftDate: night5.shiftDate,
         hasStamp: true,
+        uvWatermarkValid: true,
+        routeSector: 'Сектор А-1 · Подстанция',
+        cargoLabel: 'Инструменты и реле',
+        waybillVerified: true,
         authorizedOccupants: 1,
         driverCode: 'Д-11',
         driverRole: DRIVER_PERSONAS[0].roleLabel
@@ -188,6 +198,15 @@ describe('3. RuleEngine evaluation for all 15 anomalies and clean cars', () => {
       xrayBoneAnomaly: false,
       xrayTrunkEntity: false,
       xrayUndercarriageDevice: false,
+      xrayHeartRateBpm: 76,
+      xrayCargoLabel: 'Инструменты и реле',
+      uvForgedStamp: false,
+      blinklessStare: false,
+      voiceLoopEcho: false,
+      oscilloscopeProfile: 'natural',
+      spokenRoute: 'Сектор А-1 · Подстанция',
+      spokenCargo: 'Инструменты и реле',
+      fixableIssue: null,
       anomalyId: null,
       duplicateOfIndex: null,
       intercomLine: 'Ночная смена, документы в порядке.',
@@ -513,11 +532,17 @@ describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and 
     game.confirmBriefing();
     expect(game.getSnapshot().mode).toBe('endless');
 
-    // Solve 8 cars cleanly in Endless Shift
+    // Solve 8 cars cleanly in Endless Shift (interrogating fixable living drivers if needed)
     for (let i = 0; i < 8; i += 1) {
       const car = game.getSnapshot().currentCar!;
+      if (car.fixableIssue && !car.fixableIssue.resolved) {
+        game.askInterrogationQuestion(
+          car.fixableIssue.kind === 'forgot_headlights' ? 'headlights' : 'cargo'
+        );
+      }
+      const updatedCar = game.getSnapshot().currentCar!;
       const detected = detectAnomalies(
-        car,
+        updatedCar,
         game.getSnapshot().nightConfig,
         game.getSnapshot().passedLog
       );
@@ -537,7 +562,8 @@ describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and 
     // Make 2 mistakes -> game_over -> rewarded continue keeps streak
     for (let m = 0; m < 2; m += 1) {
       const car = game.getSnapshot().currentCar!;
-      const wrong = car.anomalyId ? 'allow' : 'deny';
+      const shouldDeny = Boolean(car.anomalyId || (car.fixableIssue && !car.fixableIssue.resolved));
+      const wrong = shouldDeny ? 'allow' : 'deny';
       game.submitDecision(wrong);
       game.advanceAfterFeedback();
     }

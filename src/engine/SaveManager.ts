@@ -5,6 +5,7 @@ import {
   type CloudSyncAdapter,
   type StorageLike
 } from './Storage';
+import { createDefaultWorldFlags, sanitizeWorldFlags } from './WorldFlags';
 import type {
   ActiveDirective,
   AnomalyId,
@@ -35,7 +36,9 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   spotlight: 'Space',
   pass: 'KeyP',
   journal: 'KeyJ',
-  xray: 'KeyR'
+  xray: 'KeyR',
+  interrogate: 'KeyQ',
+  uv: 'KeyU'
 };
 
 export const KEYBIND_LABELS: Record<KeybindAction, string> = {
@@ -47,7 +50,9 @@ export const KEYBIND_LABELS: Record<KeybindAction, string> = {
   spotlight: 'Прожектор салона',
   pass: 'Открыть пропуск',
   journal: 'Журнал проехавших',
-  xray: 'Рентген-сканер'
+  xray: 'Рентген-сканер',
+  interrogate: 'Допрос / Осциллограф',
+  uv: 'УФ-лампа (в пропуске)'
 };
 
 export function createDefaultSettings(): GameSettings {
@@ -87,6 +92,7 @@ export function createEmptySlot(slotId: SaveSlotId): SaveSlotData {
     customDifficulty: createDefaultCustomDifficulty(),
     ironman: false,
     playTimeSec: 0,
+    worldFlags: createDefaultWorldFlags(),
     save: createDefaultSaveData(),
     checkpoint: null,
     updatedAt: 0
@@ -297,6 +303,7 @@ function sanitizeSlot(slotId: SaveSlotId, raw: Partial<SaveSlotData> | null | un
     customDifficulty,
     ironman: raw.ironman === true || (difficulty === 'custom' && customDifficulty.ironman),
     playTimeSec: clampInt(raw.playTimeSec, 0, 3600000, 0),
+    worldFlags: sanitizeWorldFlags(raw.worldFlags),
     save: { ...save, difficulty },
     checkpoint,
     updatedAt: clampInt(raw.updatedAt, 0, Number.MAX_SAFE_INTEGER, save.updatedAt)

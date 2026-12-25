@@ -13,7 +13,13 @@ export type AnomalyId =
   | 'radio_static'
   | 'bone_anomaly'
   | 'trunk_entity'
-  | 'undercarriage_device';
+  | 'undercarriage_device'
+  | 'uv_forged_stamp'
+  | 'voice_loop_echo'
+  | 'interrogation_lie_route'
+  | 'interrogation_lie_cargo'
+  | 'blinkless_stare'
+  | 'heartbeat_zero';
 
 export type AnomalyCategory =
   | 'document'
@@ -22,7 +28,9 @@ export type AnomalyCategory =
   | 'environment'
   | 'cabin'
   | 'equipment'
-  | 'xray';
+  | 'xray'
+  | 'uv'
+  | 'interrogation';
 
 export type VisualFlag =
   | 'headlights_off'
@@ -34,16 +42,24 @@ export type VisualFlag =
   | 'radio_static'
   | 'bone_anomaly'
   | 'trunk_entity'
-  | 'undercarriage_device';
+  | 'undercarriage_device'
+  | 'uv_forged_stamp'
+  | 'voice_loop_echo'
+  | 'interrogation_lie_route'
+  | 'interrogation_lie_cargo'
+  | 'blinkless_stare'
+  | 'heartbeat_zero';
 
 export type HighlightZone =
   | 'pass'
+  | 'uv'
   | 'scene'
   | 'windshield'
   | 'journal'
   | 'forest'
   | 'spotlight'
   | 'radio'
+  | 'interrogate'
   | 'xray';
 
 export type CameraId = 'cam1' | 'cam2' | 'cam3' | 'cam4';
@@ -135,6 +151,7 @@ export interface PassOverride {
   expiredDate?: boolean;
   carMismatch?: boolean;
   duplicateOfPassed?: boolean;
+  uvForgedStamp?: boolean;
 }
 
 export interface AnomalyConfig {
@@ -144,6 +161,9 @@ export interface AnomalyConfig {
   minNight: number;
   requiresSpotlight: boolean;
   requiresXRay?: boolean;
+  requiresUV?: boolean;
+  requiresInterrogation?: boolean;
+  requiresOscilloscope?: boolean;
   visualFlags: VisualFlag[];
   passOverride: PassOverride;
   highlightZone: HighlightZone;
@@ -223,6 +243,41 @@ export interface DriverAppearance {
   facialHair: 'none' | 'beard' | 'mustache';
 }
 
+export type FixableIssueKind = 'forgot_headlights' | 'missing_waybill';
+
+export interface FixableIssue {
+  kind: FixableIssueKind;
+  resolved: boolean;
+  resolutionNote: string;
+}
+
+export type OscilloscopeProfile = 'natural' | 'nervous' | 'loop' | 'static';
+
+export type InterrogationTopic = 'route' | 'cargo' | 'headlights' | 'cabin' | 'check';
+
+export interface InterrogationQuestion {
+  id: InterrogationTopic;
+  label: string;
+  asked: boolean;
+}
+
+export interface InterrogationExchange {
+  topic: InterrogationTopic;
+  question: string;
+  answer: string;
+  oscilloscope: OscilloscopeProfile;
+  resolvedFixable?: boolean;
+  suspiciousTag?: string;
+}
+
+export interface InterrogationState {
+  open: boolean;
+  questions: InterrogationQuestion[];
+  history: InterrogationExchange[];
+  lastOscilloscope: OscilloscopeProfile;
+  signalReadout: string;
+}
+
 export interface PassDocument {
   plate: string;
   vehicleLabel: string;
@@ -230,6 +285,10 @@ export interface PassDocument {
   vehicleColor: VehicleColorId;
   shiftDate: string;
   hasStamp: boolean;
+  uvWatermarkValid: boolean;
+  routeSector: string;
+  cargoLabel: string;
+  waybillVerified: boolean;
   authorizedOccupants: number;
   driverCode: string;
   driverRole: string;
@@ -253,6 +312,15 @@ export interface CarEncounter {
   xrayBoneAnomaly: boolean;
   xrayTrunkEntity: boolean;
   xrayUndercarriageDevice: boolean;
+  xrayHeartRateBpm: number;
+  xrayCargoLabel: string;
+  uvForgedStamp: boolean;
+  blinklessStare: boolean;
+  voiceLoopEcho: boolean;
+  oscilloscopeProfile: OscilloscopeProfile;
+  spokenRoute: string;
+  spokenCargo: string;
+  fixableIssue: FixableIssue | null;
   anomalyId: AnomalyId | null;
   duplicateOfIndex: number | null;
   intercomLine: string;
@@ -274,6 +342,8 @@ export interface DecisionResult {
   anomalyId: AnomalyId | null;
   detectedAnomalies: AnomalyId[];
   directiveTriggered: boolean;
+  fixableUnresolved?: boolean;
+  fixableHelped?: boolean;
   reason: string;
   carPassed: boolean;
 }
@@ -303,7 +373,9 @@ export type KeybindAction =
   | 'spotlight'
   | 'pass'
   | 'journal'
-  | 'xray';
+  | 'xray'
+  | 'interrogate'
+  | 'uv';
 
 export type KeybindMap = Record<KeybindAction, string>;
 
@@ -328,6 +400,20 @@ export interface CustomDifficultyConfig {
   fuseMultiplier: number;
   deceptiveDialogue: boolean;
   ironman: boolean;
+}
+
+export interface WorldFlags {
+  loyalty: number;
+  humanity: number;
+  breach: number;
+  lucidity: number;
+  fixableHelped: number;
+  fixableDenied: number;
+  interrogationsCount: number;
+  uvChecksCount: number;
+  npcDecisions: Record<string, string>;
+  discoveredClues: string[];
+  collectedTapes: string[];
 }
 
 export interface MidShiftCheckpoint {
@@ -360,6 +446,7 @@ export interface SaveSlotData {
   customDifficulty: CustomDifficultyConfig;
   ironman: boolean;
   playTimeSec: number;
+  worldFlags: WorldFlags;
   save: SaveData;
   checkpoint: MidShiftCheckpoint | null;
   updatedAt: number;

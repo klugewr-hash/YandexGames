@@ -35,7 +35,9 @@ export function detectAnomalies(
     detected.push('car_mismatch');
   }
   const headlightsExempt = activeDirective?.effect === 'headlights_exempt';
-  if (!car.headlightsOn && !headlightsExempt) {
+  const isFixableHeadlights =
+    car.fixableIssue?.kind === 'forgot_headlights' && !car.fixableIssue.resolved;
+  if (!car.headlightsOn && !headlightsExempt && !isFixableHeadlights) {
     detected.push('headlights_off');
   }
   if (car.handprintOnGlass) {
@@ -68,6 +70,24 @@ export function detectAnomalies(
   if (car.xrayUndercarriageDevice) {
     detected.push('undercarriage_device');
   }
+  if (car.uvForgedStamp || !car.pass.uvWatermarkValid) {
+    detected.push('uv_forged_stamp');
+  }
+  if (car.voiceLoopEcho || car.oscilloscopeProfile === 'loop') {
+    detected.push('voice_loop_echo');
+  }
+  if (car.spokenRoute !== car.pass.routeSector) {
+    detected.push('interrogation_lie_route');
+  }
+  if (car.xrayCargoLabel !== car.pass.cargoLabel) {
+    detected.push('interrogation_lie_cargo');
+  }
+  if (car.blinklessStare) {
+    detected.push('blinkless_stare');
+  }
+  if (car.xrayHeartRateBpm <= 0) {
+    detected.push('heartbeat_zero');
+  }
 
   return detected;
 }
@@ -87,6 +107,20 @@ function isBlockedByDirective(
   return false;
 }
 
+function hasUnresolvedFixableIssue(
+  car: CarEncounter,
+  activeDirective?: ActiveDirective | null
+): boolean {
+  if (!car.fixableIssue || car.fixableIssue.resolved) return false;
+  if (
+    car.fixableIssue.kind === 'forgot_headlights' &&
+    activeDirective?.effect === 'headlights_exempt'
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function evaluateDecision(
   decision: PlayerDecision,
   car: CarEncounter,
@@ -98,8 +132,9 @@ export function evaluateDecision(
   const detected = detectAnomalies(car, night, passedLog, activeDirective);
   const primaryAnomalyId = detected[0] ?? null;
   const directiveBlocked = isBlockedByDirective(car, activeDirective);
+  const fixableUnresolved = hasUnresolvedFixableIssue(car, activeDirective);
   const expectedDecision: PlayerDecision =
-    primaryAnomalyId || directiveBlocked ? 'deny' : 'allow';
+    primaryAnomalyId || directiveBlocked || fixableUnresolved ? 'deny' : 'allow';
   const correct = decision === expectedDecision;
 
   if (primaryAnomalyId) {
@@ -133,6 +168,37 @@ export function evaluateDecision(
     };
   }
 
+  if (fixableUnresolved && car.fixableIssue) {
+    const isHeadlights = car.fixableIssue.kind === 'forgot_headlights';
+    if (correct) {
+      return {
+        correct: true,
+        expectedDecision: 'deny',
+        anomalyId: null,
+        detectedAnomalies: [],
+        directiveTriggered: false,
+        fixableUnresolved: true,
+        reason: isHeadlights
+          ? 'Отказ по регламенту засчитан, но водитель был живой — можно было уточнить по рации [Q] и попросить включить фары.'
+          : 'Отказ по регламенту засчитан, но у водителя была доп. накладная — стоило уточнить по рации [Q].',
+        carPassed: false
+      };
+    }
+    return {
+      correct: false,
+      expectedDecision: 'deny',
+      anomalyId: null,
+      detectedAnomalies: [],
+      directiveTriggered: false,
+      fixableUnresolved: true,
+      reason: isHeadlights
+        ? 'Машина проехала с выключенными фарами — нужно было попросить включить свет через «Уточнить» [Q] или отказать.'
+        : 'Машина проехала без подтверждённой накладной — нужно было уточнить груз по рации [Q] или отказать.',
+      carPassed: true
+    };
+  }
+
+  const fixableHelped = Boolean(car.fixableIssue?.resolved);
   const savedByHeadlightExemption =
     !car.headlightsOn && activeDirective?.effect === 'headlights_exempt';
 
@@ -143,9 +209,12 @@ export function evaluateDecision(
       anomalyId: null,
       detectedAnomalies: [],
       directiveTriggered: savedByHeadlightExemption,
-      reason: savedByHeadlightExemption
-        ? 'Ориентировка учтена: фары сегодня не требуются. Шлагбаум поднят.'
-        : 'Документы и машина в порядке. Шлагбаум поднят.',
+      fixableHelped,
+      reason: fixableHelped
+        ? `${car.fixableIssue!.resolutionNote} Проверка завершена — шлагбаум поднят.`
+        : savedByHeadlightExemption
+          ? 'Ориентировка учтена: фары сегодня не требуются. Шлагбаум поднят.'
+          : 'Документы и машина в порядке. Шлагбаум поднят.',
       carPassed: true
     };
   }
@@ -156,6 +225,7 @@ export function evaluateDecision(
     anomalyId: null,
     detectedAnomalies: [],
     directiveTriggered: savedByHeadlightExemption,
+    fixableHelped,
     reason: savedByHeadlightExemption
       ? 'Действовала ориентировка: машины без фар сегодня нужно было пропускать.'
       : 'Машина была чистой — её следовало пропустить.',
@@ -180,6 +250,15 @@ export function getRadioHintForCar(
         zone: config.highlightZone
       };
     }
+  }
+  if (hasUnresolvedFixableIssue(car, activeDirective) && car.fixableIssue) {
+    return {
+      text:
+        car.fixableIssue.kind === 'forgot_headlights'
+          ? 'Водитель похож на живого, но фары не горят — нажми «Уточнить» [Q] и попроси включить свет!'
+          : 'У водителя не подтверждена накладная — нажми «Уточнить» [Q] и проверь груз.',
+      zone: 'interrogate'
+    };
   }
   if (isBlockedByDirective(car, activeDirective) && activeDirective) {
     return {

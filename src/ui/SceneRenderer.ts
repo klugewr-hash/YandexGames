@@ -583,20 +583,40 @@ function renderCam3CabinZoom(
           spotlightOn
             ? `
                ${
-                 d.hasGlasses
-                   ? `<rect x="204" y="77" width="13" height="9" fill="#131e22" />
-                      <rect x="221" y="77" width="13" height="9" fill="#131e22" />
-                      <rect x="217" y="80" width="4" height="2" fill="#131e22" />
-                      <rect x="206" y="79" width="9" height="5" fill="#9bc7c2" opacity="0.72" />
-                      <rect x="223" y="79" width="9" height="5" fill="#9bc7c2" opacity="0.72" />
-                      <rect x="209" y="81" width="3" height="2" fill="#12181b" />
-                      <rect x="226" y="81" width="3" height="2" fill="#12181b" />`
-                   : `<rect x="207" y="77" width="8" height="2" fill="#1b2226" />
-                      <rect x="223" y="77" width="8" height="2" fill="#1b2226" />
-                      <rect x="209" y="80" width="4" height="3" fill="#e9f2ea" />
-                      <rect x="210" y="81" width="2" height="2" fill="#161b1e" />
-                      <rect x="225" y="80" width="4" height="3" fill="#e9f2ea" />
-                      <rect x="226" y="81" width="2" height="2" fill="#161b1e" />`
+                 car.blinklessStare
+                   ? `<g class="driver-eyes-blinkless">
+                        <rect x="205" y="76" width="11" height="8" fill="#f7fff8" />
+                        <rect x="222" y="76" width="11" height="8" fill="#f7fff8" />
+                        <rect x="208" y="78" width="5" height="5" fill="#090c0e" />
+                        <rect x="225" y="78" width="5" height="5" fill="#090c0e" />
+                        <rect x="209" y="79" width="1" height="1" fill="#ffffff" />
+                        <rect x="226" y="79" width="1" height="1" fill="#ffffff" />
+                        ${
+                          d.hasGlasses
+                            ? `<rect x="204" y="75" width="13" height="10" fill="none" stroke="#131e22" stroke-width="1.2" />
+                               <rect x="221" y="75" width="13" height="10" fill="none" stroke="#131e22" stroke-width="1.2" />
+                               <rect x="217" y="79" width="4" height="2" fill="#131e22" />`
+                            : ''
+                        }
+                      </g>`
+                   : d.hasGlasses
+                     ? `<g class="driver-eyes-blink">
+                          <rect x="204" y="77" width="13" height="9" fill="#131e22" />
+                          <rect x="221" y="77" width="13" height="9" fill="#131e22" />
+                          <rect x="217" y="80" width="4" height="2" fill="#131e22" />
+                          <rect x="206" y="79" width="9" height="5" fill="#9bc7c2" opacity="0.72" />
+                          <rect x="223" y="79" width="9" height="5" fill="#9bc7c2" opacity="0.72" />
+                          <rect x="209" y="81" width="3" height="2" fill="#12181b" />
+                          <rect x="226" y="81" width="3" height="2" fill="#12181b" />
+                        </g>`
+                     : `<g class="driver-eyes-blink">
+                          <rect x="207" y="77" width="8" height="2" fill="#1b2226" />
+                          <rect x="223" y="77" width="8" height="2" fill="#1b2226" />
+                          <rect x="209" y="80" width="4" height="3" fill="#e9f2ea" />
+                          <rect x="210" y="81" width="2" height="2" fill="#161b1e" />
+                          <rect x="225" y="80" width="4" height="3" fill="#e9f2ea" />
+                          <rect x="226" y="81" width="2" height="2" fill="#161b1e" />
+                        </g>`
                }
                <rect x="218" y="84" width="2" height="6" fill="#5e665c" />
                ${

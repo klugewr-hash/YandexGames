@@ -11,6 +11,7 @@ import type {
   CustomDifficultyConfig,
   DifficultyMode,
   GameSettings,
+  InterrogationTopic,
   KeybindAction,
   SaveSlotId,
   TextSizeMode,
@@ -19,6 +20,7 @@ import type {
   WorkspaceView
 } from '../engine/types';
 import { renderGuardDeskMarkup, renderXRayWorkspaceMarkup } from './DeskRenderer';
+import { renderInterrogationMarkup } from './DialoguePanel';
 import { renderDossierMarkup } from './DossierModal';
 import { renderJournalMarkup } from './JournalModal';
 import {
@@ -46,6 +48,9 @@ export interface GameViewCallbacks {
   onSwitchCamera(camera: CameraId): void;
   onToggleSpotlight(): void;
   onTogglePass(open: boolean): void;
+  onToggleUv(): void;
+  onToggleInterrogation(open: boolean): void;
+  onAskInterrogation(topic: InterrogationTopic): void;
   onToggleJournal(open: boolean): void;
   onToggleDossier(open: boolean): void;
   onToggleShop(open: boolean): void;
@@ -101,6 +106,7 @@ export class GameView {
   private readonly root: HTMLElement;
   private readonly callbacks: GameViewCallbacks;
   private passDialog!: HTMLDialogElement;
+  private interrogateDialog!: HTMLDialogElement;
   private journalDialog!: HTMLDialogElement;
   private pauseDialog!: HTMLDialogElement;
   private dossierDialog!: HTMLDialogElement;
@@ -115,6 +121,7 @@ export class GameView {
   private lastSubtitleKey: string | null = null;
   private lastSettingsKey: string | null = null;
   private lastSlotsKey: string | null = null;
+  private lastInterrogateKey: string | null = null;
   private subtitleTimer: number | null = null;
   private rulesCollapsed = false;
   private settingsTab: SettingsTab = 'audio';
@@ -300,6 +307,16 @@ export class GameView {
 
                 <button
                   type="button"
+                  class="interrogate-tray-btn"
+                  id="btn-interrogate"
+                  aria-label="Уточнить по рации и проверить осциллограф"
+                >
+                  <span class="interrogate-btn-title">УТОЧНИТЬ</span>
+                  <span class="interrogate-btn-key" id="interrogate-badge">Q</span>
+                </button>
+
+                <button
+                  type="button"
                   class="journal-btn"
                   id="btn-journal"
                   aria-label="Открыть журнал проехавших"
@@ -372,6 +389,7 @@ export class GameView {
 
         <!-- Native Modal Dialogs -->
         <dialog id="pass-dialog" class="kpp-dialog pass-dialog" closedby="any" aria-labelledby="pass-dialog-title"></dialog>
+        <dialog id="interrogate-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="interrogate-dialog-title"></dialog>
         <dialog id="journal-dialog" class="kpp-dialog" closedby="any" aria-labelledby="journal-dialog-title"></dialog>
         <dialog id="pause-dialog" class="kpp-dialog" closedby="any" aria-labelledby="pause-dialog-title"></dialog>
         <dialog id="dossier-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="dossier-dialog-title"></dialog>
@@ -384,6 +402,7 @@ export class GameView {
     `;
 
     this.passDialog = this.root.querySelector('#pass-dialog') as HTMLDialogElement;
+    this.interrogateDialog = this.root.querySelector('#interrogate-dialog') as HTMLDialogElement;
     this.journalDialog = this.root.querySelector('#journal-dialog') as HTMLDialogElement;
     this.pauseDialog = this.root.querySelector('#pause-dialog') as HTMLDialogElement;
     this.dossierDialog = this.root.querySelector('#dossier-dialog') as HTMLDialogElement;
@@ -394,6 +413,7 @@ export class GameView {
     this.importInput = this.root.querySelector('#import-save-input') as HTMLInputElement;
 
     attachLightDismissFallback(this.passDialog);
+    attachLightDismissFallback(this.interrogateDialog);
     attachLightDismissFallback(this.journalDialog);
     attachLightDismissFallback(this.pauseDialog);
     attachLightDismissFallback(this.dossierDialog);
@@ -452,6 +472,10 @@ export class GameView {
       const open = !(this.currentSnapshot?.passOpen ?? false);
       this.callbacks.onTogglePass(open);
     });
+    this.root.querySelector('#btn-interrogate')?.addEventListener('click', () => {
+      const open = !(this.currentSnapshot?.interrogation.open ?? false);
+      this.callbacks.onToggleInterrogation(open);
+    });
     this.root.querySelector('#btn-journal')?.addEventListener('click', () => {
       const open = !(this.currentSnapshot?.journalOpen ?? false);
       this.callbacks.onToggleJournal(open);
@@ -502,13 +526,36 @@ export class GameView {
 
     this.passDialog.addEventListener('click', (event) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest('[data-action="close-pass"]')) {
+      const btn = target?.closest<HTMLElement>('[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'toggle-uv') {
+        this.callbacks.onToggleUv();
+      } else if (btn.dataset.action === 'close-pass') {
         this.callbacks.onTogglePass(false);
       }
     });
     this.passDialog.addEventListener('close', () => {
       if (this.currentSnapshot?.passOpen) {
         this.callbacks.onTogglePass(false);
+      }
+    });
+
+    this.interrogateDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'close-interrogate') {
+        this.callbacks.onToggleInterrogation(false);
+      } else if (btn.dataset.action === 'ask-question') {
+        const topic = btn.dataset.topic as InterrogationTopic | undefined;
+        if (topic) {
+          this.callbacks.onAskInterrogation(topic);
+        }
+      }
+    });
+    this.interrogateDialog.addEventListener('close', () => {
+      if (this.currentSnapshot?.interrogation.open) {
+        this.callbacks.onToggleInterrogation(false);
       }
     });
 
@@ -1188,6 +1235,7 @@ export class GameView {
     const upcomingKey = snapshot.upcomingCars.map((c) => c.id).join(',');
     const sceneKey = [
       snapshot.currentCar?.id ?? 'empty',
+      snapshot.currentCar?.headlightsOn ? '1' : '0',
       upcomingKey,
       snapshot.activeCamera,
       snapshot.shiftPhase,
@@ -1376,6 +1424,9 @@ export class GameView {
       feedbackEl.hidden = true;
     }
 
+    const interrogateBtn = this.root.querySelector('#btn-interrogate') as HTMLButtonElement;
+    const interrogateBadge = this.root.querySelector('#interrogate-badge') as HTMLElement;
+
     journalCount.textContent = String(snapshot.passedLog.length);
 
     spotlightBtn.disabled = disableActions || snapshot.spotlightOverheated || snapshot.fuseTripped;
@@ -1383,7 +1434,12 @@ export class GameView {
     denyBtn.disabled = disableActions;
     hintBtn.disabled = disableActions;
     passBtn.disabled = disableActions;
+    interrogateBtn.disabled = disableActions;
     journalBtn.disabled = disableCams;
+
+    const askedCount = snapshot.interrogation.history.length;
+    interrogateBadge.textContent = askedCount > 0 ? `${askedCount}/3` : 'Q';
+    interrogateBtn.classList.toggle('is-active', snapshot.interrogation.open);
 
     spotlightBtn.setAttribute('aria-pressed', String(snapshot.spotlightOn));
     spotlightBtn.classList.toggle('is-active', snapshot.spotlightOn);
@@ -1405,7 +1461,8 @@ export class GameView {
     heatFill.classList.toggle('is-hot', snapshot.spotlightHeat >= 72 || snapshot.spotlightOverheated);
 
     const zone = snapshot.activeHint?.zone ?? null;
-    passBtn.classList.toggle('is-hint-pulse', zone === 'pass' && inInspect);
+    passBtn.classList.toggle('is-hint-pulse', (zone === 'pass' || zone === 'uv') && inInspect);
+    interrogateBtn.classList.toggle('is-hint-pulse', zone === 'interrogate' && inInspect);
     journalBtn.classList.toggle('is-hint-pulse', zone === 'journal' && inInspect);
     spotlightBtn.classList.toggle('is-hint-pulse', zone === 'spotlight' && inInspect);
     btnDesk.classList.toggle('is-hint-pulse', zone === 'xray' && inInspect);
@@ -1627,13 +1684,44 @@ export class GameView {
       this.passDialog.innerHTML = renderPassDocumentMarkup(
         snapshot.currentCar.pass,
         snapshot.nightConfig.shiftDate,
-        { enabled: hasScanner, duplicateFound, dateMismatch }
+        { enabled: hasScanner, duplicateFound, dateMismatch },
+        {
+          uvLightOn: snapshot.uvLightOn,
+          hasSootTrace: snapshot.currentCar.handprintOnGlass
+        }
       );
       if (!this.passDialog.open) {
         this.passDialog.showModal();
       }
     } else if (this.passDialog.open) {
       this.passDialog.close();
+    }
+
+    if (snapshot.interrogation.open && snapshot.currentCar && snapshot.screen === 'playing') {
+      const iKey = [
+        snapshot.currentCar.id,
+        snapshot.currentCar.pass.waybillVerified ? '1' : '0',
+        snapshot.currentCar.headlightsOn ? '1' : '0',
+        snapshot.interrogation.history.length,
+        snapshot.interrogation.lastOscilloscope
+      ].join('|');
+      if (!this.interrogateDialog.open || this.lastInterrogateKey !== iKey) {
+        this.lastInterrogateKey = iKey;
+        this.interrogateDialog.innerHTML = renderInterrogationMarkup(
+          snapshot.currentCar,
+          snapshot.interrogation
+        );
+        const logEl = this.interrogateDialog.querySelector('.interrogate-log');
+        if (logEl) logEl.scrollTop = logEl.scrollHeight;
+      }
+      if (!this.interrogateDialog.open) {
+        this.interrogateDialog.showModal();
+      }
+    } else {
+      this.lastInterrogateKey = null;
+      if (this.interrogateDialog.open) {
+        this.interrogateDialog.close();
+      }
     }
 
     if (snapshot.journalOpen && snapshot.screen === 'playing') {
@@ -1814,6 +1902,7 @@ export class GameView {
 
   private closeGameplayDialogs(): void {
     if (this.passDialog.open) this.passDialog.close();
+    if (this.interrogateDialog.open) this.interrogateDialog.close();
     if (this.journalDialog.open) this.journalDialog.close();
     if (this.pauseDialog.open) this.pauseDialog.close();
   }

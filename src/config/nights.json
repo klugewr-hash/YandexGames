@@ -33,8 +33,8 @@
     "firstCarSafe": false,
     "firstCarTutorialHint": "Сегодня проверяй дату, авто в пропуске и салон прожектором.",
     "rules": [
-      "Пропуск: дата 15.11, печать «КПП-9», верные номер, тип и цвет авто",
-      "Ближний свет фар включён",
+      "Пропуск: дата 15.11, печать «КПП-9», номер, авто и маршрут совпадают со словами водителя",
+      "Ближний свет фар включён (если забыли — уточни по рации [Q])",
       "Прожектор: в салоне только водитель (1 человек по регламенту)"
     ],
     "allowedAnomalies": [
@@ -43,9 +43,11 @@
       "headlights_off",
       "expired_date",
       "car_mismatch",
-      "extra_passenger"
+      "extra_passenger",
+      "interrogation_lie_route"
     ],
     "featuredAnomalies": [
+      "interrogation_lie_route",
       "expired_date",
       "car_mismatch",
       "extra_passenger"
@@ -53,17 +55,17 @@
   },
   {
     "nightNumber": 3,
-    "title": "Ночь 3 — Помехи",
+    "title": "Ночь 3 — Помехи и УФ",
     "shiftDate": "16.11",
     "expiredDate": "15.11",
     "carCount": 6,
     "anomalyCount": 3,
     "firstCarSafe": true,
-    "firstCarTutorialHint": "Сверяй повторные машины по Журналу и следи за стеклом и рацией.",
+    "firstCarTutorialHint": "Проверяй печать УФ-лампой [U], голос осциллографом [Q] и груз рентгеном.",
     "rules": [
-      "Пропуск (16.11, печать, номер, авто), включённые фары, 1 человек в салоне",
-      "Стекло без чёрной сажи, спокойная рация, без повторов в журнале",
-      "Рентген на столе: проверь, что скелет водителя нормальный"
+      "Пропуск (16.11, печать с УФ-сеткой «С-9», номер, авто), свет и 1 человек в салоне",
+      "Допрос [Q] и осциллограф: живая волна речи, верный маршрут и груз",
+      "Стекло без сажи, тихая рация, без дублей в журнале, чистый рентген скелета и груза"
     ],
     "allowedAnomalies": [
       "plate_mismatch",
@@ -72,16 +74,20 @@
       "expired_date",
       "car_mismatch",
       "extra_passenger",
+      "interrogation_lie_route",
       "handprint_glass",
       "duplicate_car",
       "radio_static",
-      "bone_anomaly"
+      "bone_anomaly",
+      "uv_forged_stamp",
+      "voice_loop_echo",
+      "interrogation_lie_cargo"
     ],
     "featuredAnomalies": [
-      "bone_anomaly",
-      "handprint_glass",
-      "duplicate_car",
-      "radio_static"
+      "uv_forged_stamp",
+      "voice_loop_echo",
+      "interrogation_lie_cargo",
+      "bone_anomaly"
     ]
   },
   {
@@ -92,12 +98,12 @@
     "carCount": 6,
     "anomalyCount": 4,
     "firstCarSafe": true,
-    "firstCarTutorialHint": "Туман густеет: проверяй CAM-2, место водителя и багажники рентгеном.",
+    "firstCarTutorialHint": "Следи за морганием водителя на CAM-3, пульсом на рентгене и лесом на CAM-2.",
     "rules": [
-      "Пропуск (17.11, печать, номер, авто) и включённый ближний свет",
-      "Прожектор и рентген: нормальный водитель, пустой багажник, без пассажиров",
-      "Стекло без чёрной сажи, тихая рация, нет повторов в журнале",
-      "На CAM-2 за сеткой в тумане никого быть не должно"
+      "Пропуск (17.11, УФ-печать «С-9», номер, авто, маршрут) и ближний свет",
+      "Прожектор CAM-3: один живой моргающий водитель, без пассажиров",
+      "Рентген: живой пульс (>0), нормальный скелет, верный груз и пустой багажник",
+      "Живой голос на осциллографе [Q], нет сажи, повторов и глаз на CAM-2"
     ],
     "allowedAnomalies": [
       "plate_mismatch",
@@ -106,18 +112,25 @@
       "expired_date",
       "car_mismatch",
       "extra_passenger",
+      "interrogation_lie_route",
       "handprint_glass",
       "duplicate_car",
       "radio_static",
       "bone_anomaly",
+      "uv_forged_stamp",
+      "voice_loop_echo",
+      "interrogation_lie_cargo",
       "forest_eyes",
       "empty_driver_seat",
-      "trunk_entity"
+      "trunk_entity",
+      "blinkless_stare",
+      "heartbeat_zero"
     ],
     "featuredAnomalies": [
+      "blinkless_stare",
+      "heartbeat_zero",
       "trunk_entity",
-      "forest_eyes",
-      "empty_driver_seat"
+      "forest_eyes"
     ]
   },
   {
@@ -128,12 +141,12 @@
     "carCount": 6,
     "anomalyCount": 4,
     "firstCarSafe": true,
-    "firstCarTutorialHint": "Последняя ночь. Проверяй камеры, прожектор, рентген и ориентировки.",
+    "firstCarTutorialHint": "Последняя ночь. Проверяй УФ-печать, допрос, прожектор, рентген и ориентировки.",
     "rules": [
-      "Пропуск (18.11, печать, номер, авто) и включённый ближний свет",
-      "Прожектор и рентген: один нормальный водитель, чистые багажник и днище",
-      "Стекло без чёрной сажи, спокойная рация, без дублей в журнале",
-      "На CAM-2 за сеткой в тумане не должно быть чужих глаз"
+      "Пропуск (18.11, УФ-печать «С-9», номер, авто, маршрут) и ближний свет",
+      "Прожектор CAM-3: один живой моргающий водитель с нормальным силуэтом",
+      "Рентген: живой пульс, нормальный скелет, честный груз, чистые багажник и днище",
+      "Допрос [Q] и камеры: живой голос без цикла, нет сажи, дублей и глаз на CAM-2"
     ],
     "allowedAnomalies": [
       "plate_mismatch",
@@ -142,19 +155,27 @@
       "expired_date",
       "car_mismatch",
       "extra_passenger",
+      "interrogation_lie_route",
       "handprint_glass",
       "duplicate_car",
       "radio_static",
       "bone_anomaly",
+      "uv_forged_stamp",
+      "voice_loop_echo",
+      "interrogation_lie_cargo",
       "forest_eyes",
       "empty_driver_seat",
       "trunk_entity",
+      "blinkless_stare",
+      "heartbeat_zero",
       "distorted_driver",
       "undercarriage_device"
     ],
     "featuredAnomalies": [
       "undercarriage_device",
-      "distorted_driver"
+      "distorted_driver",
+      "blinkless_stare",
+      "heartbeat_zero"
     ]
   }
 ]

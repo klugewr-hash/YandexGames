@@ -579,7 +579,7 @@ describe('E. Stage 1 mechanics: X-Ray grid load, consumables, directives, breach
     const shiftB = buildDailyShift('20261225');
     expect(shiftA).toEqual(shiftB);
     expect(shiftA.meta.dateLabel).toBe('25.12');
-    expect(shiftA.nightConfig.allowedAnomalies).toHaveLength(15);
+    expect(shiftA.nightConfig.allowedAnomalies).toHaveLength(21);
 
     const backend = createMemoryStorage();
     const storage = new GameStorage(backend);
@@ -596,7 +596,8 @@ describe('E. Stage 1 mechanics: X-Ray grid load, consumables, directives, breach
       const snap = game.getSnapshot();
       const car = snap.currentCar!;
       const detected = detectAnomalies(car, snap.nightConfig, snap.passedLog, snap.activeDirective);
-      const decision = detected.length > 0 ? 'deny' : 'allow';
+      const hasFixable = Boolean(car.fixableIssue && !car.fixableIssue.resolved);
+      const decision = detected.length > 0 || hasFixable ? 'deny' : 'allow';
       const res = game.submitDecision(decision);
       expect(res?.correct).toBe(true);
       game.advanceAfterFeedback();
