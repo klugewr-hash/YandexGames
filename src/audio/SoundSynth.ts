@@ -568,6 +568,33 @@ export class SoundSynth {
     });
   }
 
+  playBreachScratch(): void {
+    if (!this.canPlay()) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const length = Math.floor(ctx.sampleRate * 0.42);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      const p = i / length;
+      const env = Math.sin(p * Math.PI) * (0.65 + 0.35 * Math.sin(p * 34));
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2900, now);
+    filter.frequency.exponentialRampToValueAtTime(1150, now + 0.4);
+    filter.Q.value = 6.5;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.2;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain!);
+    source.start(now);
+  }
+
   private canPlay(): boolean {
     return Boolean(this.ctx && this.masterGain && !this.muted && !this.suspended);
   }

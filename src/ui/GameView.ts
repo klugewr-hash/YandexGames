@@ -1,9 +1,9 @@
 import forestBgUrl from '../assets/kpp9_pixel_forest_bg.webp?inline';
 import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
 import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
-import { NIGHTS } from '../engine/NightGenerator';
+import { ANOMALIES, buildDailyShift, getTodayDateKey, NIGHTS } from '../engine/NightGenerator';
 import type { GameSnapshot } from '../engine/GameState';
-import type { CameraId, DifficultyMode, UpgradeId, WorkspaceView } from '../engine/types';
+import type { CameraId, ConsumableId, DifficultyMode, UpgradeId, WorkspaceView } from '../engine/types';
 import { renderGuardDeskMarkup, renderXRayWorkspaceMarkup } from './DeskRenderer';
 import { renderDossierMarkup } from './DossierModal';
 import { renderJournalMarkup } from './JournalModal';
@@ -13,6 +13,7 @@ import { renderShopMarkup } from './ShopModal';
 
 export interface GameViewCallbacks {
   onStartNight(nightNumber: number): void;
+  onStartDaily(): void;
   onStartEndless(): void;
   onConfirmBriefing(): void;
   onCallNextCar(): void;
@@ -27,6 +28,7 @@ export interface GameViewCallbacks {
   onToggleDossier(open: boolean): void;
   onToggleShop(open: boolean): void;
   onBuyUpgrade(id: UpgradeId): void;
+  onBuyConsumable(id: ConsumableId): void;
   onSetDifficulty(difficulty: DifficultyMode): void;
   onDecision(decision: 'allow' | 'deny'): void;
   onAdvanceFeedback(): void;
@@ -145,6 +147,7 @@ export class GameView {
                   <h2 class="tablet-title" id="rules-title">Правила ночи</h2>
                 </div>
                 <ul class="rules-list" id="rules-list"></ul>
+                <div class="directive-sticky" id="directive-sticky" hidden></div>
               </div>
             </aside>
 
@@ -210,6 +213,12 @@ export class GameView {
                   <div class="rain-overlay" aria-hidden="true"></div>
                   <div class="lightning-flash" id="lightning-flash" aria-hidden="true"></div>
                   <div class="scene-host" id="scene-host"></div>
+                  <div class="breach-crack-overlay" id="breach-crack-overlay" hidden aria-hidden="true">
+                    <svg viewBox="0 0 180 120" fill="none" preserveAspectRatio="none">
+                      <path d="M180 4 L148 22 L126 16 L108 38 M148 22 L156 54 L134 72 M156 54 L176 76 M148 22 L176 32" stroke="rgba(255,210,196,0.52)" stroke-width="1.6" />
+                      <path d="M180 5 L149 23 L127 17 L109 39 M149 23 L157 55 L135 73" stroke="rgba(166,34,28,0.45)" stroke-width="1" />
+                    </svg>
+                  </div>
                   <div class="crt-scanlines" aria-hidden="true"></div>
                   <div class="tension-track" id="tension-track" aria-hidden="true">
                     <div class="tension-fill" id="tension-fill"></div>
@@ -476,6 +485,9 @@ export class GameView {
       } else if (btn.dataset.action === 'buy-upgrade') {
         const upgradeId = btn.dataset.upgrade as UpgradeId | undefined;
         if (upgradeId) this.callbacks.onBuyUpgrade(upgradeId);
+      } else if (btn.dataset.action === 'buy-consumable') {
+        const consumableId = btn.dataset.consumable as ConsumableId | undefined;
+        if (consumableId) this.callbacks.onBuyConsumable(consumableId);
       }
     });
     this.shopDialog.addEventListener('close', () => {
@@ -525,6 +537,8 @@ export class GameView {
       if (action === 'start-night') {
         const night = Number(btn.dataset.night ?? '1');
         this.callbacks.onStartNight(night);
+      } else if (action === 'start-daily') {
+        this.callbacks.onStartDaily();
       } else if (action === 'start-endless') {
         this.callbacks.onStartEndless();
       } else if (action === 'open-dossier') {
@@ -654,8 +668,11 @@ export class GameView {
     const deskEl = this.root.querySelector('#desk-workspace') as HTMLElement;
     const rulesTitle = this.root.querySelector('#rules-title')!;
     const rulesList = this.root.querySelector('#rules-list')!;
+    const directiveSticky = this.root.querySelector('#directive-sticky') as HTMLElement;
+    const rulesExpandBtn = this.root.querySelector('#btn-rules-expand') as HTMLElement;
     const camWindowTitle = this.root.querySelector('#cam-window-title')!;
     const kppWindow = this.root.querySelector('#kpp-window') as HTMLElement;
+    const breachCrackOverlay = this.root.querySelector('#breach-crack-overlay') as HTMLElement;
     const sceneHost = this.root.querySelector('#scene-host')!;
     const tensionTrack = this.root.querySelector('#tension-track') as HTMLElement;
     const tensionFill = this.root.querySelector('#tension-fill') as HTMLElement;
@@ -678,6 +695,12 @@ export class GameView {
     if (snapshot.mode === 'endless') {
       hudNight.textContent = 'СМЕНА ∞';
       hudCar.textContent = `СЕРИЯ: ${snapshot.endlessStreak}`;
+    } else if (snapshot.mode === 'daily') {
+      hudNight.textContent = 'СМЕНА ДНЯ';
+      hudCar.textContent =
+        snapshot.shiftPhase === 'idle_empty'
+          ? `ОЧЕРЕДЬ: ${snapshot.cars.length}`
+          : `АВТО ${Math.min(snapshot.currentCarIndex + 1, snapshot.cars.length)}/${snapshot.cars.length}`;
     } else {
       hudNight.textContent = `НОЧЬ ${snapshot.nightNumber}/5`;
       hudCar.textContent =
@@ -704,7 +727,7 @@ export class GameView {
     } else if (snapshot.fuseTripped) {
       btnDesk.textContent = 'Щиток: сбой';
     } else if (snapshot.dispatchCall && !snapshot.dispatchCall.answered) {
-      btnDesk.textContent = 'Рация: вызов';
+      btnDesk.textContent = snapshot.dispatchCall.directiveId ? 'Ориентировка' : 'Рация: вызов';
     } else {
       btnDesk.textContent = 'К столу';
     }
@@ -726,10 +749,14 @@ export class GameView {
         snapshot.currentCar?.id ?? 'none',
         snapshot.xrayPhase,
         snapshot.fuseTripped ? '1' : '0',
+        snapshot.gridLoad,
+        snapshot.breachCount,
+        snapshot.activeDirective?.id ?? 'none',
         snapshot.dispatchCall ? `${snapshot.dispatchCall.id}:${snapshot.dispatchCall.answered ? '1' : '0'}` : 'none',
         snapshot.remainingQueueCount,
         snapshot.save.credits,
-        snapshot.save.upgrades.length
+        snapshot.save.upgrades.length,
+        snapshot.save.consumables.spare_fuse
       ].join('|');
 
       if (deskKey !== this.lastDeskKey) {
@@ -745,16 +772,34 @@ export class GameView {
     this.lastDeskKey = null;
 
     rulesTitle.textContent =
-      snapshot.mode === 'endless' ? 'Бесконечная смена' : `Ночь ${snapshot.nightNumber}`;
+      snapshot.mode === 'endless'
+        ? 'Бесконечная смена'
+        : snapshot.mode === 'daily'
+          ? `Смена дня · ${snapshot.dailyMeta?.dateLabel ?? ''}`
+          : `Ночь ${snapshot.nightNumber}`;
     rulesList.innerHTML = snapshot.nightConfig.rules
       .map((rule) => `<li>${rule}</li>`)
       .join('');
+
+    if (snapshot.activeDirective) {
+      directiveSticky.hidden = false;
+      directiveSticky.innerHTML = `
+        <span class="directive-sticky-tag">${snapshot.activeDirective.stickyTitle}</span>
+        <p class="directive-sticky-text">${snapshot.activeDirective.stickyText}</p>
+      `;
+    } else {
+      directiveSticky.hidden = true;
+      directiveSticky.innerHTML = '';
+    }
+    rulesExpandBtn.classList.toggle('is-has-directive', Boolean(snapshot.activeDirective));
 
     camWindowTitle.textContent = CAMERA_TITLES[snapshot.activeCamera];
     kppWindow.dataset.camera = snapshot.activeCamera;
     kppWindow.dataset.tension = snapshot.tensionLevel;
     kppWindow.classList.toggle('is-dread', snapshot.dreadActive);
     kppWindow.classList.toggle('is-fuse-out', snapshot.fuseTripped);
+    kppWindow.classList.toggle('is-breach', snapshot.breachCount > 0);
+    breachCrackOverlay.hidden = snapshot.breachCount <= 0;
     camOsdLeft.textContent = CAMERA_OSD_LABELS[snapshot.activeCamera];
 
     tensionTrack.hidden = !snapshot.patienceActive;
@@ -820,17 +865,26 @@ export class GameView {
           ? 'ПОДЪЕЗД...'
           : 'ОЖИДАНИЕ';
 
-    camOsdRight.textContent = `${snapshot.nightConfig.shiftDate} · ${
-      snapshot.fuseTripped
-        ? 'СБОЙ ЩИТКА'
-        : snapshot.spotlightOverheated
-          ? 'ИК ПЕРЕГРЕВ'
-          : snapshot.spotlightOn
-            ? 'ИК-СВЕТ ВКЛ'
-            : 'НОЧНОЙ РЕЖИМ'
-    }`;
+    const osdStatus = snapshot.fuseTripped
+      ? 'СБОЙ ЩИТКА'
+      : snapshot.spotlightOverheated
+        ? 'ИК ПЕРЕГРЕВ'
+        : snapshot.spotlightOn
+          ? 'ИК-СВЕТ ВКЛ'
+          : snapshot.breachCount > 0
+            ? `ПРОРЫВ · СЕТЬ ${snapshot.gridLoad}%`
+            : snapshot.activeDirective
+              ? `ОРИЕНТИРОВКА · СЕТЬ ${snapshot.gridLoad}%`
+              : snapshot.gridLoad > 0
+                ? `СЕТЬ ${snapshot.gridLoad}%`
+                : 'НОЧНОЙ РЕЖИМ';
+
+    camOsdRight.textContent = `${snapshot.nightConfig.shiftDate} · ${osdStatus}`;
     camOsdRight.classList.toggle('is-ir', snapshot.spotlightOn);
-    camOsdRight.classList.toggle('is-overheat', snapshot.spotlightOverheated || snapshot.fuseTripped);
+    camOsdRight.classList.toggle(
+      'is-overheat',
+      snapshot.spotlightOverheated || snapshot.fuseTripped || snapshot.breachCount > 0
+    );
 
     // Start-of-shift empty road overlay
     if (snapshot.screen === 'playing' && snapshot.shiftPhase === 'idle_empty' && snapshot.activeCamera === 'cam1') {
@@ -982,7 +1036,7 @@ export class GameView {
     } else if (snapshot.spotlightHeat > 0) {
       spotlightState.textContent = `ОСТЫВАЕТ · ${snapshot.spotlightHeat}%`;
     } else {
-      spotlightState.textContent = 'ВЫКЛ';
+      spotlightState.textContent = snapshot.coolantActive ? 'ВЫКЛ · ОХЛАЖД.' : 'ВЫКЛ';
     }
 
     heatFill.style.width = `${snapshot.spotlightHeat}%`;
@@ -992,6 +1046,7 @@ export class GameView {
     passBtn.classList.toggle('is-hint-pulse', zone === 'pass' && inInspect);
     journalBtn.classList.toggle('is-hint-pulse', zone === 'journal' && inInspect);
     spotlightBtn.classList.toggle('is-hint-pulse', zone === 'spotlight' && inInspect);
+    btnDesk.classList.toggle('is-hint-pulse', zone === 'xray' && inInspect);
   }
 
   private renderOverlay(snapshot: GameSnapshot, overlay: HTMLElement): void {
@@ -1005,6 +1060,9 @@ export class GameView {
           : null;
       const endlessUnlocked = snapshot.save.completedNights.includes(5);
       const isParanoia = snapshot.difficulty === 'paranoia';
+      const todayKey = getTodayDateKey();
+      const todayShift = buildDailyShift(todayKey);
+      const dailyDone = snapshot.save.dailyCompletedDate === todayKey;
 
       overlay.innerHTML = `
         <div class="paper-card overlay-card menu-card">
@@ -1043,7 +1101,7 @@ export class GameView {
                 type="button"
                 class="menu-link"
                 data-action="open-dossier"
-              >Альманах <span>${snapshot.save.discoveredAnomalies.length}/12</span></button>
+              >Альманах <span>${snapshot.save.discoveredAnomalies.length}/${ANOMALIES.length}</span></button>
               <button
                 type="button"
                 class="menu-link"
@@ -1058,6 +1116,11 @@ export class GameView {
                 data-action="start-night"
                 data-night="${continueNight}"
               >${primaryLabel}</button>
+              <button
+                type="button"
+                class="btn-secondary btn-large"
+                data-action="start-daily"
+              >Смена дня · ${todayShift.meta.dateLabel}${dailyDone ? ' (сдана)' : ''}</button>
               ${
                 endlessUnlocked
                   ? `<button type="button" class="btn-secondary btn-large" data-action="start-endless">
@@ -1091,7 +1154,7 @@ export class GameView {
             ${
               overallAccuracy !== null
                 ? `<p class="menu-stats">Проверено машин: <strong>${snapshot.save.totalChecked}</strong>, точность <strong>${overallAccuracy}%</strong>, концовок <strong>${snapshot.save.unlockedEndings.length}/4</strong></p>`
-                : `<p class="menu-stats">Пять ночных смен, 4 камеры наблюдения, рентген-сканер и 12 аномалий</p>`
+                : `<p class="menu-stats">Пять ночных смен, 4 камеры наблюдения, рентген-сканер и ${ANOMALIES.length} аномалий</p>`
             }
           </div>
         </div>
@@ -1133,6 +1196,18 @@ export class GameView {
         snapshot.mode === 'endless'
           ? `<p class="menu-stats">Проверено подряд: <strong>${snapshot.endlessStreak}</strong>, личный рекорд: <strong>${snapshot.save.endlessBestStreak}</strong></p>`
           : '';
+      const failTitle =
+        snapshot.mode === 'endless'
+          ? 'Бесконечная смена окончена'
+          : snapshot.mode === 'daily'
+            ? 'Смена дня провалена'
+            : 'Смена провалена';
+      const restartLabel =
+        snapshot.mode === 'endless'
+          ? 'Начать смену заново'
+          : snapshot.mode === 'daily'
+            ? 'Повторить смену дня'
+            : 'Начать ночь заново';
       overlay.innerHTML = `
         <div class="paper-card overlay-card gameover-card">
           <div class="overlay-body">
@@ -1141,12 +1216,12 @@ export class GameView {
               <span>Допуск закрыт</span>
             </div>
             <div class="paper-stamp is-danger">0 жизней</div>
-            <h1 class="overlay-title">${snapshot.mode === 'endless' ? 'Бесконечная смена окончена' : 'Смена провалена'}</h1>
+            <h1 class="overlay-title">${failTitle}</h1>
             <p class="overlay-reason">${lastReason}</p>
             ${endlessRow}
             <div class="overlay-actions">
               <button type="button" class="btn-primary btn-large" data-action="restart-night">
-                ${snapshot.mode === 'endless' ? 'Начать смену заново' : 'Начать ночь заново'}
+                ${restartLabel}
               </button>
               <button type="button" class="btn-secondary" data-action="reward-continue">
                 Продолжить с этой машины (Реклама)
@@ -1162,21 +1237,29 @@ export class GameView {
     }
 
     if (snapshot.screen === 'night_complete') {
+      const isDaily = snapshot.mode === 'daily';
       const accuracy =
         snapshot.nightStats.checked > 0
           ? Math.round((snapshot.nightStats.correct / snapshot.nightStats.checked) * 100)
           : 100;
       const shiftTotalEarned =
         Math.max(0, snapshot.nightStats.earnedCredits) + snapshot.nightStats.perfectBonus;
+      const bonusLine = isDaily
+        ? snapshot.nightStats.mistakes === 0
+          ? `<p class="menu-stats">Смена дня без ошибок: бонус <strong>+${snapshot.nightStats.perfectBonus} ₽</strong> (${snapshot.dailyMeta?.modifierTitle ?? ''}).</p>`
+          : `<p class="menu-stats">Награда за смену дня: <strong>+${snapshot.nightStats.perfectBonus} ₽</strong> (${snapshot.dailyMeta?.modifierTitle ?? ''}).</p>`
+        : snapshot.nightStats.perfectBonus > 0
+          ? `<p class="menu-stats">Смена без единой ошибки: доплата <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>.</p>`
+          : '';
       overlay.innerHTML = `
         <div class="paper-card overlay-card complete-card">
           <div class="overlay-body">
             <div class="paper-head">
               <span>КПП-9</span>
-              <span>Отчёт за смену</span>
+              <span>${isDaily ? `Смена дня · ${snapshot.dailyMeta?.dateLabel ?? ''}` : 'Отчёт за смену'}</span>
             </div>
             <div class="paper-stamp is-ok">Смена сдана · +${shiftTotalEarned} ₽</div>
-            <h1 class="overlay-title">Ночь ${snapshot.nightNumber} пройдена</h1>
+            <h1 class="overlay-title">${isDaily ? 'Смена дня пройдена' : `Ночь ${snapshot.nightNumber} пройдена`}</h1>
             <div class="stats-grid">
               <div class="stat-box">
                 <span class="stat-label">Точность</span>
@@ -1191,15 +1274,17 @@ export class GameView {
                 <strong class="stat-value">${snapshot.save.credits} ₽</strong>
               </div>
             </div>
-            ${
-              snapshot.nightStats.perfectBonus > 0
-                ? `<p class="menu-stats">Смена без единой ошибки: доплата <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>.</p>`
-                : ''
-            }
+            ${bonusLine}
             <div class="overlay-actions">
-              <button type="button" class="btn-primary btn-large" data-action="next-night">
-                Следующая ночь (${snapshot.nightNumber + 1}/5)
-              </button>
+              ${
+                isDaily
+                  ? `<button type="button" class="btn-primary btn-large" data-action="restart-night">
+                      Повторить смену дня
+                    </button>`
+                  : `<button type="button" class="btn-primary btn-large" data-action="next-night">
+                      Следующая ночь (${snapshot.nightNumber + 1}/5)
+                    </button>`
+              }
               <button type="button" class="btn-secondary" data-action="open-shop">
                 Снабжение (${snapshot.save.credits} ₽)
               </button>
@@ -1242,7 +1327,7 @@ export class GameView {
               </div>
               <div class="stat-box">
                 <span class="stat-label">Альманах</span>
-                <strong class="stat-value">${snapshot.save.discoveredAnomalies.length}/12</strong>
+                <strong class="stat-value">${snapshot.save.discoveredAnomalies.length}/${ANOMALIES.length}</strong>
               </div>
               <div class="stat-box">
                 <span class="stat-label">Концовки</span>
@@ -1311,7 +1396,8 @@ export class GameView {
     if (snapshot.shopOpen) {
       this.shopDialog.innerHTML = renderShopMarkup(
         snapshot.save.credits,
-        snapshot.save.upgrades
+        snapshot.save.upgrades,
+        snapshot.save.consumables
       );
       if (!this.shopDialog.open) {
         this.shopDialog.showModal();

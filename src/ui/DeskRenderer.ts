@@ -1,4 +1,4 @@
-import type { GameSnapshot } from '../engine/GameState';
+import { XRAY_GRID_COST_BASE, XRAY_GRID_COST_STABILIZED, type GameSnapshot } from '../engine/GameState';
 import { renderXRayScene } from './XRayRenderer';
 
 export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
@@ -7,6 +7,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
   const radioRinging = Boolean(snapshot.dispatchCall && !snapshot.dispatchCall.answered);
   const radioAnswered = Boolean(snapshot.dispatchCall && snapshot.dispatchCall.answered);
   const hasCar = Boolean(snapshot.currentCar && snapshot.shiftPhase === 'inspecting');
+  const spareFuses = snapshot.save.consumables.spare_fuse ?? 0;
 
   const pcStatus = fuseAlert
     ? 'НЕТ ПИТАНИЯ'
@@ -22,20 +23,37 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
         ? 'СНИМОК ГОТОВ'
         : snapshot.xrayPhase === 'scanning'
           ? 'СКАНИРОВАНИЕ...'
-          : 'ГОТОВ К СКАНУ';
+          : `СЕТЬ ${snapshot.gridLoad}%`;
 
   const radioStatus = radioRinging
-    ? 'ВХОДЯЩИЙ (+15 ₽)'
+    ? snapshot.dispatchCall?.directiveId
+      ? 'ОРИЕНТИРОВКА (+15 ₽)'
+      : 'ВХОДЯЩИЙ (+15 ₽)'
     : radioAnswered
       ? 'ПРИЁМ СООБЩЕНИЯ'
       : 'ТИШИНА В ЭФИРЕ';
 
+  const fuseStatus = fuseAlert
+    ? 'СБОЙ · ВКЛЮЧИТЬ'
+    : `СЕТЬ ${snapshot.gridLoad}%${spareFuses > 0 ? ` · ЗАП:${spareFuses}` : ''}`;
+
   return `
-    <div class="booth-room-stage">
+    <div class="booth-room-stage ${snapshot.breachCount > 0 ? 'is-breach-room' : ''}">
       <div class="booth-room-header">
         <span class="booth-room-title">БУДКА КПП-9 · СТОЛ ДЕЖУРНОГО</span>
         <span class="booth-room-hint">Наведите на прибор: жёлтая рамка показывает доступные действия</span>
       </div>
+
+      ${
+        snapshot.breachCount > 0
+          ? `
+        <div class="desk-breach-banner">
+          <span>ПЕРИМЕТР НАРУШЕН (ПРОРЫВОВ: ${snapshot.breachCount})</span>
+          <span>За окном движение — сеть и нервы на пределе</span>
+        </div>
+      `
+          : ''
+      }
 
       ${
         radioAnswered && snapshot.dispatchCall
@@ -57,7 +75,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
         <!-- 1. Wall Electrical Fuse Box (left wall) -->
         <button
           type="button"
-          class="desk-hotspot hs-fuse ${fuseAlert ? 'is-urgent-hotspot' : ''}"
+          class="desk-hotspot hs-fuse ${fuseAlert || snapshot.gridLoad >= 75 ? 'is-urgent-hotspot' : ''}"
           data-action="reset-fuse"
           aria-label="Электрощиток питания камер"
         >
@@ -66,14 +84,15 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
             <rect x="6" y="4" width="68" height="78" fill="#2c3330" stroke="#101412" stroke-width="3" />
             <rect x="10" y="8" width="60" height="70" fill="#3a423e" />
             <rect x="16" y="14" width="48" height="14" fill="#181e1c" />
-            <rect x="20" y="18" width="10" height="6" fill="${fuseAlert ? '#ff4242' : '#40d97c'}" />
-            <rect x="34" y="18" width="26" height="6" fill="${fuseAlert ? '#ff9d3b' : '#264234'}" />
+            <rect x="20" y="18" width="10" height="6" fill="${fuseAlert ? '#ff4242' : snapshot.gridLoad >= 70 ? '#f0a848' : '#40d97c'}" />
+            <rect x="34" y="18" width="26" height="6" fill="#222b27" />
+            <rect x="34" y="18" width="${Math.round((Math.min(100, snapshot.gridLoad) / 100) * 26)}" height="6" fill="${fuseAlert || snapshot.gridLoad >= 75 ? '#ff5447' : '#f0b848'}" />
             <!-- Breaker lever -->
             <rect x="26" y="36" width="28" height="32" fill="#1d2421" />
             <rect x="34" y="${fuseAlert ? '52' : '40'}" width="12" height="12" fill="${fuseAlert ? '#d94538' : '#d6a442'}" />
             <rect x="20" y="34" width="40" height="2" fill="#5e6b64" />
           </svg>
-          <span class="hotspot-status ${fuseAlert ? 'is-alert' : ''}">${fuseAlert ? 'СБОЙ · ВКЛЮЧИТЬ' : '220В · НОРМА'}</span>
+          <span class="hotspot-status ${fuseAlert || snapshot.gridLoad >= 75 ? 'is-alert' : ''}">${fuseStatus}</span>
         </button>
 
         <!-- 2. Main Surveillance PC "ОКО-КПП" (center desk) -->
@@ -136,7 +155,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
             <rect x="56" y="74" width="10" height="10" fill="${hasCar ? '#40d97c' : '#5e5a46'}" />
             <rect x="72" y="74" width="28" height="10" fill="#1a2420" />
           </svg>
-          <span class="hotspot-status">${xrayStatus}</span>
+          <span class="hotspot-status ${snapshot.gridLoad >= 75 ? 'is-alert' : ''}">${xrayStatus}</span>
         </button>
 
         <!-- 4. Dispatch Radio Transceiver (bottom-left desk) -->
@@ -212,6 +231,15 @@ export function renderXRayWorkspaceMarkup(snapshot: GameSnapshot): string {
     Boolean(car) &&
     snapshot.xrayPhase === 'idle';
 
+  const scanCost =
+    (snapshot.save.upgrades.includes('stabilizer')
+      ? XRAY_GRID_COST_STABILIZED
+      : XRAY_GRID_COST_BASE) +
+    (snapshot.dailyMeta?.modifierId === 'storm_grid' ? 10 : 0) +
+    snapshot.breachCount * 6;
+
+  const willTrip = snapshot.gridLoad + scanCost >= 100 && snapshot.save.consumables.spare_fuse <= 0;
+
   const scanLabel = snapshot.fuseTripped
     ? 'НЕТ ПИТАНИЯ (ПРОВЕРЬ ЩИТОК)'
     : !car
@@ -220,21 +248,24 @@ export function renderXRayWorkspaceMarkup(snapshot: GameSnapshot): string {
         ? 'ИДЁТ ПРОСВЕТКА...'
         : snapshot.xrayPhase === 'ready'
           ? 'ПРОСВЕТКА ЗАВЕРШЕНА'
-          : 'ЗАПУСТИТЬ РЕНТГЕН';
+          : willTrip
+            ? `ЗАПУСТИТЬ РЕНТГЕН (РИСК ВЫБИТЬ ЩИТОК · +${scanCost}%)`
+            : `ЗАПУСТИТЬ РЕНТГЕН (+${scanCost}% К СЕТИ)`;
 
   return `
     <div class="os-window xray-console-window">
       <div class="os-titlebar os-titlebar-xray">
-        <span class="os-title-text">РЕНТГЕН КПП-9 · ПРОСВЕТКА САЛОНА И КУЗОВА</span>
+        <span class="os-title-text">РЕНТГЕН КПП-9 · ПРОСВЕТКА САЛОНА, БАГАЖНИКА И ДНИЩА</span>
+        <span class="grid-load-pill ${snapshot.gridLoad >= 70 ? 'is-hot' : ''}">СЕТЬ: ${snapshot.gridLoad}%</span>
       </div>
       <div class="xray-console-body">
         <div class="xray-screen-wrap">
-          ${renderXRayScene(car, snapshot.xrayPhase)}
+          ${renderXRayScene(car, snapshot.xrayPhase, snapshot.gridLoad)}
         </div>
         <div class="xray-controls">
           <button
             type="button"
-            class="btn-primary xray-scan-btn"
+            class="btn-primary xray-scan-btn ${willTrip ? 'is-danger-scan' : ''}"
             data-action="trigger-xray"
             ${canScan ? '' : 'disabled'}
           >${scanLabel}</button>

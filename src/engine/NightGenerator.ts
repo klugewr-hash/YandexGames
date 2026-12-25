@@ -1,5 +1,6 @@
 import anomaliesJson from '../config/anomalies.json';
 import dialogueJson from '../config/dialogue.json';
+import directivesJson from '../config/directives.json';
 import nightsJson from '../config/nights.json';
 import storyJson from '../config/story.json';
 import upgradesJson from '../config/upgrades.json';
@@ -7,7 +8,11 @@ import type {
   AnomalyConfig,
   AnomalyId,
   CarEncounter,
+  ConsumableConfig,
+  DailyModifierId,
+  DailyShiftMeta,
   DialogueConfig,
+  DirectiveConfig,
   DriverAppearance,
   NightConfig,
   PassedLogEntry,
@@ -23,6 +28,28 @@ export const NIGHTS: NightConfig[] = nightsJson as NightConfig[];
 export const DIALOGUE: DialogueConfig = dialogueJson as DialogueConfig;
 export const STORY: StoryConfig = storyJson as StoryConfig;
 export const UPGRADES: UpgradeConfig[] = upgradesJson as UpgradeConfig[];
+export const DIRECTIVES: DirectiveConfig[] = directivesJson as DirectiveConfig[];
+
+export const CONSUMABLES: ConsumableConfig[] = [
+  {
+    id: 'spare_fuse',
+    name: 'Запасной предохранитель',
+    price: 90,
+    maxStack: 3,
+    shortTag: 'Автозащита щитка',
+    description:
+      'Срабатывает сам при перегрузке сети или скачке: удерживает камеры и свет без похода к щитку (1 раз).'
+  },
+  {
+    id: 'coolant_cartridge',
+    name: 'Охлаждающий картридж',
+    price: 80,
+    maxStack: 3,
+    shortTag: '−30% нагрева на смену',
+    description:
+      'Расходуется в начале смены: прожектор греется на 30% медленнее до самого утра.'
+  }
+];
 
 export const DRIVER_PERSONAS: DriverAppearance[] = [
   {
@@ -103,13 +130,92 @@ export const ENDLESS_NIGHT_CONFIG: NightConfig = {
   firstCarSafe: true,
   rules: [
     'Пропуск (19.11, печать «КПП-9», номер, авто) и включённый ближний свет',
-    'CAM-03 + Прожектор: 1 нормальный водитель, без искажений и пассажиров',
+    'Прожектор и рентген: нормальный водитель, чистые багажник и днище',
     'Стекло без чёрной сажи, спокойная рация, без повторов в журнале',
-    'CAM-02: на лесной обочине в тумане не должно быть чужих глаз'
+    'CAM-2: на лесной обочине в тумане не должно быть чужих глаз'
   ],
   allowedAnomalies: ANOMALIES.map((a) => a.id),
   featuredAnomalies: ANOMALIES.map((a) => a.id)
 };
+
+const DAILY_MODIFIERS: Array<{
+  id: DailyModifierId;
+  title: string;
+  desc: string;
+}> = [
+  {
+    id: 'storm_grid',
+    title: 'Гроза на подстанции',
+    desc: 'Рентген грузит сеть сильнее (+10% к нагрузке) и щиток сбоит чаще.'
+  },
+  {
+    id: 'dense_fog',
+    title: 'Тяжёлый туман',
+    desc: 'Водители быстрее теряют терпение у шлагбаума (−5 с на проверку).'
+  },
+  {
+    id: 'strict_directives',
+    title: 'Ночь ориентировок',
+    desc: 'Оперативная ориентировка от диспетчера приходит уже на первой машине.'
+  }
+];
+
+export function getTodayDateKey(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
+
+export function buildDailyShift(dateKey: string = getTodayDateKey()): {
+  seed: number;
+  nightConfig: NightConfig;
+  meta: DailyShiftMeta;
+} {
+  const numeric = Number(dateKey) || 20261225;
+  const seed = ((numeric * 2654435761) >>> 0) ^ 0x9e3779b9;
+  const mod = DAILY_MODIFIERS[numeric % DAILY_MODIFIERS.length];
+  const dd = dateKey.slice(6, 8) || '25';
+  const mm = dateKey.slice(4, 6) || '12';
+  const dayNum = Number(dd) || 25;
+  const monthNum = Number(mm) || 12;
+  const shiftDate = `${dd}.${mm}`;
+  const expiredDate =
+    dayNum > 1
+      ? `${String(dayNum - 1).padStart(2, '0')}.${mm}`
+      : `28.${String(monthNum > 1 ? monthNum - 1 : 12).padStart(2, '0')}`;
+
+  const nightConfig: NightConfig = {
+    nightNumber: 5,
+    title: `Смена дня (${shiftDate})`,
+    shiftDate,
+    expiredDate,
+    carCount: 6,
+    anomalyCount: 4,
+    firstCarSafe: true,
+    firstCarTutorialHint: `Смена дня · ${mod.title}: ${mod.desc}`,
+    rules: [
+      `Пропуск (${shiftDate}, печать «КПП-9», номер, авто) и ближний свет`,
+      'Прожектор и рентген: нормальный водитель, чистые багажник и днище',
+      'Стекло без чёрной сажи, тихая рация, без повторов в журнале',
+      'CAM-2: на лесной обочине за сеткой не должно быть глаз'
+    ],
+    allowedAnomalies: ANOMALIES.map((a) => a.id),
+    featuredAnomalies: ['bone_anomaly', 'trunk_entity', 'undercarriage_device', 'forest_eyes']
+  };
+
+  return {
+    seed,
+    nightConfig,
+    meta: {
+      dateKey,
+      dateLabel: shiftDate,
+      modifierId: mod.id,
+      modifierTitle: mod.title,
+      modifierDesc: mod.desc
+    }
+  };
+}
 
 export function createAnomalyMap(
   anomalies: AnomalyConfig[] = ANOMALIES
@@ -294,6 +400,15 @@ function applyAnomalyToCar(
   if (anomalyCfg.visualFlags.includes('radio_static')) {
     car.radioStatic = true;
   }
+  if (anomalyCfg.visualFlags.includes('bone_anomaly')) {
+    car.xrayBoneAnomaly = true;
+  }
+  if (anomalyCfg.visualFlags.includes('trunk_entity')) {
+    car.xrayTrunkEntity = true;
+  }
+  if (anomalyCfg.visualFlags.includes('undercarriage_device')) {
+    car.xrayUndercarriageDevice = true;
+  }
 }
 
 function selectAnomaliesForNight(
@@ -403,6 +518,9 @@ export function generateNightEncounters(
         extraPassenger: false,
         driverState: 'normal',
         radioStatic: false,
+        xrayBoneAnomaly: false,
+        xrayTrunkEntity: false,
+        xrayUndercarriageDevice: false,
         anomalyId: 'duplicate_car',
         duplicateOfIndex: sourceCar.index,
         intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
@@ -442,6 +560,9 @@ export function generateNightEncounters(
       extraPassenger: false,
       driverState: 'normal',
       radioStatic: false,
+      xrayBoneAnomaly: false,
+      xrayTrunkEntity: false,
+      xrayUndercarriageDevice: false,
       anomalyId,
       duplicateOfIndex: null,
       intercomLine: pickIntercomLine(anomalyId, rng, deceptive),
@@ -510,6 +631,9 @@ export function generateEndlessCar(
       extraPassenger: false,
       driverState: 'normal',
       radioStatic: false,
+      xrayBoneAnomaly: false,
+      xrayTrunkEntity: false,
+      xrayUndercarriageDevice: false,
       anomalyId: 'duplicate_car',
       duplicateOfIndex: sourceLog.carIndex,
       intercomLine: pickIntercomLine('duplicate_car', rng, deceptive),
@@ -546,6 +670,9 @@ export function generateEndlessCar(
     extraPassenger: false,
     driverState: 'normal',
     radioStatic: false,
+    xrayBoneAnomaly: false,
+    xrayTrunkEntity: false,
+    xrayUndercarriageDevice: false,
     anomalyId,
     duplicateOfIndex: null,
     intercomLine: pickIntercomLine(anomalyId, rng, deceptive),

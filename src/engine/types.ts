@@ -10,7 +10,10 @@ export type AnomalyId =
   | 'extra_passenger'
   | 'empty_driver_seat'
   | 'distorted_driver'
-  | 'radio_static';
+  | 'radio_static'
+  | 'bone_anomaly'
+  | 'trunk_entity'
+  | 'undercarriage_device';
 
 export type AnomalyCategory =
   | 'document'
@@ -18,7 +21,8 @@ export type AnomalyCategory =
   | 'log'
   | 'environment'
   | 'cabin'
-  | 'equipment';
+  | 'equipment'
+  | 'xray';
 
 export type VisualFlag =
   | 'headlights_off'
@@ -27,7 +31,10 @@ export type VisualFlag =
   | 'extra_passenger'
   | 'empty_driver_seat'
   | 'distorted_driver'
-  | 'radio_static';
+  | 'radio_static'
+  | 'bone_anomaly'
+  | 'trunk_entity'
+  | 'undercarriage_device';
 
 export type HighlightZone =
   | 'pass'
@@ -36,13 +43,15 @@ export type HighlightZone =
   | 'journal'
   | 'forest'
   | 'spotlight'
-  | 'radio';
+  | 'radio'
+  | 'xray';
 
 export type CameraId = 'cam1' | 'cam2' | 'cam3' | 'cam4';
-export type GameMode = 'story' | 'endless';
+export type GameMode = 'story' | 'endless' | 'daily';
 export type DifficultyMode = 'standard' | 'paranoia';
 export type TensionLevel = 'calm' | 'impatient' | 'critical';
 export type UpgradeId = 'cooler' | 'thermos' | 'scanner' | 'stabilizer';
+export type ConsumableId = 'spare_fuse' | 'coolant_cartridge';
 export type ShiftPhase = 'idle_empty' | 'arriving' | 'inspecting' | 'departing_allow' | 'departing_deny';
 export type WorkspaceView = 'monitor' | 'desk' | 'xray';
 export type XRayPhase = 'idle' | 'scanning' | 'ready';
@@ -61,17 +70,61 @@ export interface ActiveHallucination {
   caption: string;
 }
 
+export type DirectiveEffect = 'headlights_exempt' | 'ban_color' | 'xray_bounty';
+
+export interface DirectiveConfig {
+  id: string;
+  minNight: number;
+  effect: DirectiveEffect;
+  targetColor?: VehicleColorId;
+  bonusCredits?: number;
+  stickyTitle: string;
+  stickyText: string;
+  radioText: string;
+  failReason?: string;
+}
+
+export interface ActiveDirective {
+  id: string;
+  effect: DirectiveEffect;
+  targetColor?: VehicleColorId;
+  bonusCredits?: number;
+  stickyTitle: string;
+  stickyText: string;
+  failReason?: string;
+}
+
+export type DailyModifierId = 'storm_grid' | 'dense_fog' | 'strict_directives';
+
+export interface DailyShiftMeta {
+  dateKey: string;
+  dateLabel: string;
+  modifierId: DailyModifierId;
+  modifierTitle: string;
+  modifierDesc: string;
+}
+
 export interface DispatchCall {
   id: string;
   text: string;
   remainingSec: number;
   answered: boolean;
+  directiveId?: string;
 }
 
 export interface UpgradeConfig {
   id: UpgradeId;
   name: string;
   price: number;
+  shortTag: string;
+  description: string;
+}
+
+export interface ConsumableConfig {
+  id: ConsumableId;
+  name: string;
+  price: number;
+  maxStack: number;
   shortTag: string;
   description: string;
 }
@@ -90,6 +143,7 @@ export interface AnomalyConfig {
   category: AnomalyCategory;
   minNight: number;
   requiresSpotlight: boolean;
+  requiresXRay?: boolean;
   visualFlags: VisualFlag[];
   passOverride: PassOverride;
   highlightZone: HighlightZone;
@@ -196,6 +250,9 @@ export interface CarEncounter {
   extraPassenger: boolean;
   driverState: DriverVisualState;
   radioStatic: boolean;
+  xrayBoneAnomaly: boolean;
+  xrayTrunkEntity: boolean;
+  xrayUndercarriageDevice: boolean;
   anomalyId: AnomalyId | null;
   duplicateOfIndex: number | null;
   intercomLine: string;
@@ -216,6 +273,7 @@ export interface DecisionResult {
   expectedDecision: PlayerDecision;
   anomalyId: AnomalyId | null;
   detectedAnomalies: AnomalyId[];
+  directiveTriggered: boolean;
   reason: string;
   carPassed: boolean;
 }
@@ -262,6 +320,9 @@ export interface SaveData {
   anomalyCatchCounts: Partial<Record<AnomalyId, number>>;
   credits: number;
   upgrades: UpgradeId[];
+  consumables: Record<ConsumableId, number>;
+  dailyCompletedDate: string;
+  dailyBestAccuracy: number;
   endlessBestStreak: number;
   totalChecked: number;
   totalCorrect: number;

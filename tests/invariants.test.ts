@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { GameState } from '../src/engine/GameState';
+import {
+  DAILY_COMPLETION_BONUS,
+  GameState,
+  XRAY_GRID_COST_BASE
+} from '../src/engine/GameState';
 import {
   ANOMALIES,
+  CONSUMABLES,
+  DIRECTIVES,
   NIGHTS,
+  buildDailyShift,
   createAnomalyMap,
   formatVehicleLabel,
   generateNightEncounters,
   getNightConfig
 } from '../src/engine/NightGenerator';
-import { detectAnomalies, evaluateDecision } from '../src/engine/RuleEngine';
+import { detectAnomalies, evaluateDecision, getRadioHintForCar } from '../src/engine/RuleEngine';
 import { createDefaultSaveData, GameStorage, type CloudSyncAdapter, type StorageLike } from '../src/engine/Storage';
 import { YandexSdkBridge } from '../src/sdk/yandexSdk';
-import type { PassedLogEntry, SaveData } from '../src/engine/types';
+import type { ActiveDirective, PassedLogEntry, SaveData } from '../src/engine/types';
 
 const SAVE_KEY = 'kpp9_night_shift_save_v1';
 
@@ -335,5 +342,276 @@ describe('D. Content & Yandex Games compliance lint', () => {
         expect(text, `Forbidden pattern ${pattern} matched in ${relPath}`).not.toMatch(pattern);
       }
     }
+  });
+});
+
+describe('E. Stage 1 mechanics: X-Ray grid load, consumables, directives, breach dread & Daily Shift', () => {
+  it('tracks X-Ray grid load, overloads fuse on rapid scans, clears on reset, and auto-saves with spare_fuse', () => {
+    const backend = createMemoryStorage();
+    const storage = new GameStorage(backend);
+    storage.save({
+      ...createDefaultSaveData(),
+      credits: 300
+    });
+    const game = new GameState({ storage });
+
+    expect(CONSUMABLES).toHaveLength(2);
+    expect(game.buyConsumable('spare_fuse')).toBe(true);
+    expect(game.getSnapshot().save.consumables.spare_fuse).toBe(1);
+
+    game.startNight(3, 3003);
+    expect(game.getSnapshot().gridLoad).toBe(0);
+
+    // Scan car 0 -> +38% grid load
+    expect(game.triggerXRayScan()).toBe(true);
+    expect(game.getSnapshot().gridLoad).toBe(XRAY_GRID_COST_BASE);
+
+    // Advance immediately to car 1 (minimal cooling) and scan -> +76%
+    const car0 = game.getSnapshot().currentCar!;
+    game.submitDecision(car0.anomalyId ? 'deny' : 'allow');
+    game.advanceAfterFeedback();
+    expect(game.triggerXRayScan()).toBe(true);
+    expect(game.getSnapshot().gridLoad).toBe(XRAY_GRID_COST_BASE * 2);
+
+    // Advance immediately to car 2 and scan -> 114% >= 100%, spare_fuse intercepts and saves!
+    const car1 = game.getSnapshot().currentCar!;
+    game.submitDecision(car1.anomalyId ? 'deny' : 'allow');
+    game.advanceAfterFeedback();
+    expect(game.triggerXRayScan()).toBe(true);
+    expect(game.getSnapshot().fuseTripped).toBe(false);
+    expect(game.getSnapshot().save.consumables.spare_fuse).toBe(0);
+    expect(game.getSnapshot().gridLoad).toBe(35);
+
+    // Two more quick scans with 0 spare fuses -> 35 + 38 = 73 -> 73 + 38 = 111 >= 100 -> trips fuse!
+    const car2 = game.getSnapshot().currentCar!;
+    game.submitDecision(car2.anomalyId ? 'deny' : 'allow');
+    game.advanceAfterFeedback();
+    expect(game.triggerXRayScan()).toBe(true);
+    expect(game.getSnapshot().gridLoad).toBe(73);
+
+    const car3 = game.getSnapshot().currentCar!;
+    game.submitDecision(car3.anomalyId ? 'deny' : 'allow');
+    game.advanceAfterFeedback();
+    expect(game.triggerXRayScan()).toBe(false);
+    expect(game.getSnapshot().fuseTripped).toBe(true);
+    expect(game.getSnapshot().gridLoad).toBe(100);
+
+    // Resetting fuse clears gridLoad back to 0
+    expect(game.resetFuse()).toBe(true);
+    expect(game.getSnapshot().fuseTripped).toBe(false);
+    expect(game.getSnapshot().gridLoad).toBe(0);
+  });
+
+  it('consumes coolant_cartridge on shift start and slows spotlight heating by 30%', () => {
+    const storage1 = new GameStorage(createMemoryStorage());
+    const baselineGame = new GameState({ storage: storage1 });
+    baselineGame.startNight(2, 2100);
+    baselineGame.toggleSpotlight();
+    baselineGame.tick(0.5);
+    baselineGame.tick(0.5);
+    const baselineHeat = baselineGame.getSnapshot().spotlightHeat;
+
+    const storage2 = new GameStorage(createMemoryStorage());
+    storage2.save({
+      ...createDefaultSaveData(),
+      credits: 200
+    });
+    const cooledGame = new GameState({ storage: storage2 });
+    expect(cooledGame.buyConsumable('coolant_cartridge')).toBe(true);
+    expect(cooledGame.getSnapshot().save.consumables.coolant_cartridge).toBe(1);
+
+    cooledGame.startNight(2, 2100);
+    expect(cooledGame.getSnapshot().coolantActive).toBe(true);
+    expect(cooledGame.getSnapshot().save.consumables.coolant_cartridge).toBe(0);
+
+    cooledGame.toggleSpotlight();
+    cooledGame.tick(0.5);
+    cooledGame.tick(0.5);
+    const cooledHeat = cooledGame.getSnapshot().spotlightHeat;
+    expect(cooledHeat).toBeLessThan(baselineHeat);
+    expect(Math.abs(cooledHeat - Math.round(baselineHeat * 0.7))).toBeLessThanOrEqual(1);
+  });
+
+  it('applies directives (headlights_exempt, ban_color, xray_bounty) and pins missed directives via teletype', () => {
+    expect(DIRECTIVES.length).toBeGreaterThanOrEqual(4);
+    const night5 = getNightConfig(5);
+    const anomalyMap = createAnomalyMap(ANOMALIES);
+    const cars = generateNightEncounters(night5, 9090);
+    const cleanCar = cars.find((c) => c.anomalyId === null)!;
+
+    // 1. headlights_exempt makes a car whose only issue is headlights_off legal to allow
+    const headlightsCar = { ...cleanCar, headlightsOn: false, anomalyId: 'headlights_off' as const };
+    const exemptDirective: ActiveDirective = {
+      id: 'dir_headlights_exempt',
+      effect: 'headlights_exempt',
+      stickyTitle: 'ОРИЕНТИРОВКА · ФАРЫ',
+      stickyText: 'Без фар можно пропускать.'
+    };
+    const allowRes = evaluateDecision('allow', headlightsCar, night5, [], anomalyMap, exemptDirective);
+    expect(allowRes.correct).toBe(true);
+    expect(allowRes.directiveTriggered).toBe(true);
+
+    // 2. ban_color blocks even a clean vehicle of that color and updates radio hint
+    const banDirective: ActiveDirective = {
+      id: 'dir_ban_test',
+      effect: 'ban_color',
+      targetColor: cleanCar.vehicle.colorId,
+      stickyTitle: 'КАРАНТИН ЦВЕТА',
+      stickyText: 'Заворачивать этот цвет.'
+    };
+    const banDenyRes = evaluateDecision('deny', cleanCar, night5, [], anomalyMap, banDirective);
+    expect(banDenyRes.correct).toBe(true);
+    expect(banDenyRes.directiveTriggered).toBe(true);
+    const banAllowRes = evaluateDecision('allow', cleanCar, night5, [], anomalyMap, banDirective);
+    expect(banAllowRes.correct).toBe(false);
+    expect(banAllowRes.directiveTriggered).toBe(true);
+    const banHint = getRadioHintForCar(cleanCar, night5, [], anomalyMap, banDirective);
+    expect(banHint.zone).toBe('scene');
+    expect(banHint.text).toContain('ориентировк');
+
+    // 3. Missing the directive dispatch call still pins activeDirective via teletype so rules stay fair
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+    game.startNight(2, 2424);
+    game.setWorkspaceView('desk'); // slower patience while letting call ring out
+    let sawRing = false;
+    let sawDirectiveTeletype = false;
+    for (let i = 0; i < 80; i += 1) {
+      const evs = game.tick(0.5);
+      if (evs.includes('dispatch_ring')) sawRing = true;
+      if (evs.includes('directive_active')) {
+        sawDirectiveTeletype = true;
+        break;
+      }
+    }
+    expect(sawRing).toBe(true);
+    expect(sawDirectiveTeletype).toBe(true);
+    expect(game.getSnapshot().activeDirective).not.toBeNull();
+  });
+
+  it('tracks perimeter breaches when an anomalous car is let through and plays breach_scratch on next arrival', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+    game.startNight(2, 6060, { manualStart: true });
+    game.callNextCar();
+    game.tick(0.5);
+    game.tick(0.5);
+
+    // Walk until we hit an anomalous car (with 2 lives available)
+    while (game.getSnapshot().currentCar && !game.getSnapshot().currentCar!.anomalyId) {
+      game.submitDecision('allow');
+      game.advanceAfterFeedback();
+      game.tick(0.5);
+      game.tick(0.5);
+    }
+
+    const anomCar = game.getSnapshot().currentCar!;
+    expect(anomCar.anomalyId).not.toBeNull();
+
+    // Wrongly allow the anomalous car -> perimeter breached!
+    const badRes = game.submitDecision('allow');
+    expect(badRes?.correct).toBe(false);
+    expect(game.getSnapshot().breachCount).toBe(1);
+    expect(game.getSnapshot().feedback?.reason).toContain('Периметр нарушен');
+
+    // Advance to next car -> arriving emits breach_scratch when car stops at gate, and dread stays active even on clean cars
+    game.advanceAfterFeedback();
+    expect(game.getSnapshot().shiftPhase).toBe('arriving');
+    const ev1 = game.tick(0.5);
+    const ev2 = game.tick(0.5);
+    const allEvs = [...ev1, ...ev2];
+    expect(allEvs).toContain('car_arrived');
+    expect(allEvs).toContain('breach_scratch');
+    expect(game.getSnapshot().dreadActive).toBe(true);
+  });
+
+  it('awards +35 ₽ X-Ray bounty when xray_bounty directive is active and an X-Ray anomaly is rejected', () => {
+    const storage = new GameStorage(createMemoryStorage());
+    const game = new GameState({ storage });
+
+    // Find a Night 5 seed whose shift directive is dir_xray_bounty and has an X-Ray anomaly
+    const xraySet = new Set(['bone_anomaly', 'trunk_entity', 'undercarriage_device']);
+    let foundSeed = -1;
+    for (let s = 1; s <= 120; s += 1) {
+      game.startNight(5, s);
+      // Trigger dispatch ring at 14s and answer it
+      game.setWorkspaceView('desk');
+      for (let t = 0; t < 35; t += 1) {
+        const evs = game.tick(0.5);
+        if (evs.includes('dispatch_ring')) {
+          game.answerDispatchCall();
+          break;
+        }
+      }
+      const snap = game.getSnapshot();
+      if (
+        snap.activeDirective?.effect === 'xray_bounty' &&
+        snap.cars.some((c) => c.anomalyId && xraySet.has(c.anomalyId))
+      ) {
+        foundSeed = s;
+        break;
+      }
+    }
+    expect(foundSeed).toBeGreaterThan(0);
+
+    // Inspect through the cars until we reject the X-Ray anomaly car
+    game.setWorkspaceView('monitor');
+    let sawBounty = false;
+    while (game.getSnapshot().screen === 'playing') {
+      const snap = game.getSnapshot();
+      const car = snap.currentCar!;
+      const decision = car.anomalyId ? 'deny' : 'allow';
+      game.submitDecision(decision);
+      const fb = game.getSnapshot().feedback!;
+      if (car.anomalyId && xraySet.has(car.anomalyId)) {
+        expect(fb.creditsDelta).toBe(50 + 35);
+        expect(fb.headline).toContain('РЕНТГЕН');
+        sawBounty = true;
+        break;
+      }
+      game.advanceAfterFeedback();
+    }
+    expect(sawBounty).toBe(true);
+  });
+
+  it('generates deterministic Daily Shifts and saves daily completion bonus cleanly', () => {
+    const shiftA = buildDailyShift('20261225');
+    const shiftB = buildDailyShift('20261225');
+    expect(shiftA).toEqual(shiftB);
+    expect(shiftA.meta.dateLabel).toBe('25.12');
+    expect(shiftA.nightConfig.allowedAnomalies).toHaveLength(15);
+
+    const backend = createMemoryStorage();
+    const storage = new GameStorage(backend);
+    const game = new GameState({ storage });
+    game.startDailyShift('20261225', { showBriefing: true });
+    expect(game.getSnapshot().screen).toBe('briefing');
+    expect(game.getSnapshot().mode).toBe('daily');
+    expect(game.getSnapshot().dailyMeta?.dateKey).toBe('20261225');
+
+    game.confirmBriefing();
+    expect(game.getSnapshot().cars).toHaveLength(6);
+
+    while (game.getSnapshot().screen === 'playing') {
+      const snap = game.getSnapshot();
+      const car = snap.currentCar!;
+      const detected = detectAnomalies(car, snap.nightConfig, snap.passedLog, snap.activeDirective);
+      const decision = detected.length > 0 ? 'deny' : 'allow';
+      const res = game.submitDecision(decision);
+      expect(res?.correct).toBe(true);
+      game.advanceAfterFeedback();
+    }
+
+    const doneSnap = game.getSnapshot();
+    expect(doneSnap.screen).toBe('night_complete');
+    expect(doneSnap.mode).toBe('daily');
+    expect(doneSnap.nightStats.perfectBonus).toBeGreaterThanOrEqual(DAILY_COMPLETION_BONUS);
+    expect(doneSnap.save.dailyCompletedDate).toBe('20261225');
+    expect(doneSnap.save.dailyBestAccuracy).toBe(100);
+
+    // Reload save and confirm daily completion persisted
+    const reloaded = new GameStorage(backend).load();
+    expect(reloaded.dailyCompletedDate).toBe('20261225');
+    expect(reloaded.dailyBestAccuracy).toBe(100);
   });
 });

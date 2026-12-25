@@ -45,14 +45,17 @@ const EXPECTED_ANOMALY_IDS: AnomalyId[] = [
   'extra_passenger',
   'empty_driver_seat',
   'distorted_driver',
-  'radio_static'
+  'radio_static',
+  'bone_anomaly',
+  'trunk_entity',
+  'undercarriage_device'
 ];
 
 describe('1. Config integrity (anomalies.json & nights.json)', () => {
-  it('defines all 12 unique anomalies with complete metadata', () => {
-    expect(ANOMALIES).toHaveLength(12);
+  it('defines all 15 unique anomalies with complete metadata', () => {
+    expect(ANOMALIES).toHaveLength(15);
     const ids = ANOMALIES.map((a) => a.id);
-    expect(new Set(ids).size).toBe(12);
+    expect(new Set(ids).size).toBe(15);
     expect(ids).toEqual(expect.arrayContaining(EXPECTED_ANOMALY_IDS));
 
     for (const anomaly of ANOMALIES) {
@@ -87,8 +90,8 @@ describe('1. Config integrity (anomalies.json & nights.json)', () => {
       }
     });
 
-    // Night 5 must allow all 12 anomalies
-    expect(NIGHTS[4].allowedAnomalies).toHaveLength(12);
+    // Night 5 must allow all 15 anomalies
+    expect(NIGHTS[4].allowedAnomalies).toHaveLength(15);
     expect(NIGHTS[0].firstCarSafe).toBe(true);
   });
 });
@@ -147,7 +150,7 @@ describe('2. NightGenerator determinism and invariants', () => {
   });
 });
 
-describe('3. RuleEngine evaluation for all 12 anomalies and clean cars', () => {
+describe('3. RuleEngine evaluation for all 15 anomalies and clean cars', () => {
   const night5 = getNightConfig(5);
   const anomalyMap = createAnomalyMap(ANOMALIES);
 
@@ -182,6 +185,9 @@ describe('3. RuleEngine evaluation for all 12 anomalies and clean cars', () => {
       extraPassenger: false,
       driverState: 'normal',
       radioStatic: false,
+      xrayBoneAnomaly: false,
+      xrayTrunkEntity: false,
+      xrayUndercarriageDevice: false,
       anomalyId: null,
       duplicateOfIndex: null,
       intercomLine: 'Ночная смена, документы в порядке.',
@@ -203,7 +209,7 @@ describe('3. RuleEngine evaluation for all 12 anomalies and clean cars', () => {
     expect(denyRes.reason.length).toBeGreaterThan(10);
   });
 
-  it('accurately detects and explains every single one of the 12 anomalies', () => {
+  it('accurately detects and explains every single one of the 15 anomalies', () => {
     const cases: Array<{
       id: AnomalyId;
       mutate: (car: CarEncounter) => PassedLogEntry[];
@@ -297,10 +303,31 @@ describe('3. RuleEngine evaluation for all 12 anomalies and clean cars', () => {
           car.radioStatic = true;
           return [];
         }
+      },
+      {
+        id: 'bone_anomaly',
+        mutate: (car) => {
+          car.xrayBoneAnomaly = true;
+          return [];
+        }
+      },
+      {
+        id: 'trunk_entity',
+        mutate: (car) => {
+          car.xrayTrunkEntity = true;
+          return [];
+        }
+      },
+      {
+        id: 'undercarriage_device',
+        mutate: (car) => {
+          car.xrayUndercarriageDevice = true;
+          return [];
+        }
       }
     ];
 
-    expect(cases).toHaveLength(12);
+    expect(cases).toHaveLength(15);
 
     for (const testCase of cases) {
       const car = makeCleanCar('Е 512 МН');

@@ -2203,8 +2203,6 @@ dialog.dossier-dialog {
 }
 
 .shop-grid {
-  max-height: 54dvh;
-  overflow: auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
@@ -2917,6 +2915,206 @@ dialog.dossier-dialog {
 
   .menu-link {
     min-block-size: 28px;
+  }
+}
+
+/* ==========================================================================
+   Stage 1: Operational Directives, Breach Dread, Grid Load & Consumables Shop
+   ========================================================================== */
+
+.directive-sticky {
+  margin-top: 9px;
+  padding: 6px 8px;
+  background: #efe08c;
+  color: #1d1a0f;
+  border: 2px solid #8c6a1f;
+  border-left: 4px solid #a8331c;
+  box-shadow: 2px 2px 0 rgba(20, 18, 12, 0.32);
+}
+
+.directive-sticky[hidden] {
+  display: none;
+}
+
+.directive-sticky-tag {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8f2214;
+}
+
+.directive-sticky-text {
+  margin: 0;
+  font-size: clamp(0.66rem, 0.6rem + 0.3vw, 0.78rem);
+  line-height: 1.28;
+  font-weight: 800;
+  color: #1d1a0f;
+}
+
+.rules-expand-strip.is-has-directive {
+  background: #c79a26;
+  color: #19150b;
+  box-shadow:
+    inset 2px 2px 0 #ffe488,
+    inset -2px -2px 0 #7a580f,
+    0 0 10px rgba(246, 207, 86, 0.55);
+}
+
+.breach-crack-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 34%;
+  height: 34%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.breach-crack-overlay[hidden] {
+  display: none;
+}
+
+.breach-crack-overlay svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.kpp-window.is-breach {
+  border-color: #9e2626;
+  box-shadow: inset 0 0 28px rgba(155, 24, 24, 0.42);
+}
+
+.desk-breach-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 10px;
+  background: rgba(74, 14, 14, 0.94);
+  border: 2px solid #d94c4c;
+  color: #ffe0da;
+  font-size: clamp(0.66rem, 0.62rem + 0.25vw, 0.78rem);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.booth-room-stage.is-breach-room .booth-interactive-scene {
+  border-color: #8c2626;
+  box-shadow: inset 0 0 42px rgba(130, 18, 18, 0.42);
+}
+
+.grid-load-pill {
+  padding: 2px 7px;
+  background: #0c2b25;
+  color: #7ff0d1;
+  border: 1px solid #2b7a68;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.grid-load-pill.is-hot {
+  background: #611818;
+  color: #ffd4cc;
+  border-color: #e05246;
+  animation: deskAlertPulse 0.9s ease-in-out infinite;
+}
+
+.xray-scan-btn.is-danger-scan {
+  background: #9c2b22;
+  color: #fff0ed;
+  box-shadow:
+    inset 2px 2px 0 #e06a5c,
+    inset -2px -2px 0 #57140f;
+}
+
+.shop-scroll {
+  max-height: 58dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-section-title {
+  margin: 4px 0 0;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed #8c8266;
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #544b36;
+}
+
+.shop-consumable-item.is-stocked {
+  border-color: #3f7a58;
+  background: #1d2a23;
+}
+
+@media (max-height: 460px) {
+  .screen-overlay {
+    padding: 4px 8px;
+  }
+
+  .menu-card .overlay-body {
+    padding: 7px 12px;
+  }
+
+  .menu-card .menu-title {
+    font-size: 1.28rem;
+    margin-bottom: 3px;
+  }
+
+  .menu-card .menu-lead {
+    margin-bottom: 5px;
+    font-size: 0.72rem;
+    line-height: 1.28;
+  }
+
+  .menu-card .difficulty-row {
+    margin-bottom: 5px;
+  }
+
+  .menu-card .night-chip {
+    padding: 4px 4px;
+  }
+
+  .directive-sticky {
+    margin-top: 5px;
+    padding: 4px 6px;
+  }
+
+  .directive-sticky-tag {
+    font-size: 0.56rem;
+    margin-bottom: 2px;
+  }
+
+  .directive-sticky-text {
+    font-size: 0.62rem;
+    line-height: 1.2;
+  }
+
+  .desk-breach-banner {
+    padding: 3px 7px;
+    font-size: 0.62rem;
+  }
+
+  .shop-scroll {
+    max-height: 48dvh;
+  }
+
+  .menu-primary-row .btn-large {
+    min-block-size: 34px;
+    padding: 5px 14px;
+    font-size: 0.75rem;
   }
 }
 

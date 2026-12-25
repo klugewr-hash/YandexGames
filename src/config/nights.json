@@ -62,8 +62,8 @@
     "firstCarTutorialHint": "Сверяй повторные машины по Журналу и следи за стеклом и рацией.",
     "rules": [
       "Пропуск (16.11, печать, номер, авто), включённые фары, 1 человек в салоне",
-      "Стекло без следов чёрной сажи (карантин); рация без красных помех",
-      "Дубли запрещены — сверяй номера по «Журналу проехавших»"
+      "Стекло без чёрной сажи, спокойная рация, без повторов в журнале",
+      "Рентген на столе: проверь, что скелет водителя нормальный"
     ],
     "allowedAnomalies": [
       "plate_mismatch",
@@ -74,9 +74,11 @@
       "extra_passenger",
       "handprint_glass",
       "duplicate_car",
-      "radio_static"
+      "radio_static",
+      "bone_anomaly"
     ],
     "featuredAnomalies": [
+      "bone_anomaly",
       "handprint_glass",
       "duplicate_car",
       "radio_static"
@@ -90,10 +92,10 @@
     "carCount": 6,
     "anomalyCount": 4,
     "firstCarSafe": true,
-    "firstCarTutorialHint": "Туман густеет: проверяй обочину за сеткой на CAM-2 и место водителя.",
+    "firstCarTutorialHint": "Туман густеет: проверяй CAM-2, место водителя и багажники рентгеном.",
     "rules": [
       "Пропуск (17.11, печать, номер, авто) и включённый ближний свет",
-      "Прожектор / Рентген: за рулём есть водитель, лишних пассажиров нет",
+      "Прожектор и рентген: нормальный водитель, пустой багажник, без пассажиров",
       "Стекло без чёрной сажи, тихая рация, нет повторов в журнале",
       "На CAM-2 за сеткой в тумане никого быть не должно"
     ],
@@ -107,10 +109,13 @@
       "handprint_glass",
       "duplicate_car",
       "radio_static",
+      "bone_anomaly",
       "forest_eyes",
-      "empty_driver_seat"
+      "empty_driver_seat",
+      "trunk_entity"
     ],
     "featuredAnomalies": [
+      "trunk_entity",
       "forest_eyes",
       "empty_driver_seat"
     ]
@@ -123,10 +128,10 @@
     "carCount": 6,
     "anomalyCount": 4,
     "firstCarSafe": true,
-    "firstCarTutorialHint": "Последняя ночь. Проверяй камеры, прожектор и рентген в будке.",
+    "firstCarTutorialHint": "Последняя ночь. Проверяй камеры, прожектор, рентген и ориентировки.",
     "rules": [
       "Пропуск (18.11, печать, номер, авто) и включённый ближний свет",
-      "Прожектор / Рентген: один нормальный водитель, без искажений и пассажиров",
+      "Прожектор и рентген: один нормальный водитель, чистые багажник и днище",
       "Стекло без чёрной сажи, спокойная рация, без дублей в журнале",
       "На CAM-2 за сеткой в тумане не должно быть чужих глаз"
     ],
@@ -140,11 +145,15 @@
       "handprint_glass",
       "duplicate_car",
       "radio_static",
+      "bone_anomaly",
       "forest_eyes",
       "empty_driver_seat",
-      "distorted_driver"
+      "trunk_entity",
+      "distorted_driver",
+      "undercarriage_device"
     ],
     "featuredAnomalies": [
+      "undercarriage_device",
       "distorted_driver"
     ]
   }

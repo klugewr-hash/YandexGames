@@ -152,5 +152,44 @@
     "highlightZone": "radio",
     "radioHint": "Посмотри на рацию на подоконнике — нет ли красного сигнала и помех.",
     "failReason": "Рация на подоконнике мигала красным и передавала тревожные помехи."
+  },
+  {
+    "id": "bone_anomaly",
+    "name": "Подмена скелета",
+    "category": "xray",
+    "minNight": 3,
+    "requiresSpotlight": false,
+    "requiresXRay": true,
+    "visualFlags": ["bone_anomaly"],
+    "passOverride": {},
+    "highlightZone": "xray",
+    "radioHint": "Отойди к столу и просвети машину рентгеном — проверь строение скелета водителя.",
+    "failReason": "На камерах водитель выглядел нормально, но рентген показал неестественный скелет без рёбер."
+  },
+  {
+    "id": "trunk_entity",
+    "name": "Живой груз в багажнике",
+    "category": "xray",
+    "minNight": 4,
+    "requiresSpotlight": false,
+    "requiresXRay": true,
+    "visualFlags": ["trunk_entity"],
+    "passOverride": {},
+    "highlightZone": "xray",
+    "radioHint": "Проверь багажник и кузов рентген-сканером на столе дежурного.",
+    "failReason": "На рентгене в багажнике машины пряталась скрюченная живая фигура."
+  },
+  {
+    "id": "undercarriage_device",
+    "name": "Контейнер под днищем",
+    "category": "xray",
+    "minNight": 5,
+    "requiresSpotlight": false,
+    "requiresXRay": true,
+    "visualFlags": ["undercarriage_device"],
+    "passOverride": {},
+    "highlightZone": "xray",
+    "radioHint": "Просвети днище автомобиля через рентген-сканер на рабочем столе.",
+    "failReason": "Под днищем кузова был закреплён чужой металлический контейнер с проводами."
   }
 ]

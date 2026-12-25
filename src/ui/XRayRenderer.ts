@@ -83,24 +83,57 @@ function renderHumanSkeleton(x: number, y: number, color = '#7bffdf'): string {
   `;
 }
 
-export function renderXRayScene(car: CarEncounter | null, phase: XRayPhase): string {
+export function renderXRayScene(
+  car: CarEncounter | null,
+  phase: XRayPhase,
+  gridLoad = 0
+): string {
+  const safeLoad = Math.min(100, Math.max(0, Math.round(gridLoad)));
+  const loadColor = safeLoad >= 75 ? '#ff5e5e' : safeLoad >= 45 ? '#f5b841' : '#4ff5cc';
+
   if (!car) {
     return `
       <svg class="xray-svg" viewBox="0 0 320 180" shape-rendering="crispEdges" role="img" aria-label="Рентген-сканер: нет автомобиля на линии">
         <rect width="320" height="180" fill="#031211" />
         <rect x="12" y="12" width="296" height="156" fill="#051a18" stroke="#1e6b5b" stroke-width="2" />
         <text x="160" y="84" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="800" fill="#46c9a8">НЕТ ТРАНСПОРТА В ЗОНЕ СКАНИРОВАНИЯ</text>
-        <text x="160" y="102" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6.4" fill="#2c8570">ВЫЗОВИТЕ МАШИНУ К ШЛАГБАУМУ</text>
+        <text x="160" y="102" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6.4" fill="#2c8570">ВЫЗОВИТЕ МАШИНУ К ШЛАГБАУМУ · СЕТЬ ${safeLoad}%</text>
       </svg>
     `;
   }
 
   let interiorMarkup = '';
-  let bioStatus = 'БИО-СИГНАТУР: 1 · НОРМА';
+  let bioStatus = 'БИО-СИГНАТУР: 1 · КУЗОВ И ДНИЩЕ ЧИСТЫ';
   let statusAlert = false;
 
   if (phase === 'ready') {
-    if (car.driverState === 'normal') {
+    if (car.xrayBoneAnomaly) {
+      statusAlert = true;
+      bioStatus = '! ПОДМЕНА СКЕЛЕТА — НЕТ РЁБЕР, ДВОЙНЫЕ СУСТАВЫ';
+      interiorMarkup += `
+        <g class="xray-alert-pulse">
+          <!-- Hollow ribless torso + fractured double-jointed arms & split spine -->
+          <rect x="172" y="60" width="28" height="52" fill="none" stroke="#ff5e5e" stroke-width="1.4" stroke-dasharray="3 2" />
+          <g fill="#ff8f5e">
+            <rect x="178" y="62" width="12" height="12" />
+            <rect x="181" y="66" width="3" height="3" fill="#1e0808" />
+            <rect x="186" y="66" width="3" height="3" fill="#1e0808" />
+            <!-- Split hollow spine, NO ribcage -->
+            <rect x="180" y="74" width="2" height="24" />
+            <rect x="186" y="74" width="2" height="24" />
+            <rect x="179" y="84" width="10" height="2" fill="#ff4747" />
+            <!-- Twisted jagged multi-joint arms -->
+            <rect x="188" y="78" width="10" height="2" />
+            <rect x="196" y="72" width="2" height="8" />
+            <rect x="196" y="72" width="10" height="2" />
+            <rect x="188" y="88" width="14" height="2" />
+            <!-- Pelvis & elongated leg -->
+            <rect x="179" y="98" width="16" height="3" />
+            <rect x="192" y="100" width="3" height="15" />
+          </g>
+        </g>
+      `;
+    } else if (car.driverState === 'normal') {
       interiorMarkup += renderHumanSkeleton(174, 64, '#7bffdf');
     } else if (car.driverState === 'empty') {
       statusAlert = true;
@@ -114,7 +147,6 @@ export function renderXRayScene(car: CarEncounter | null, phase: XRayPhase): str
       bioStatus = '! АНОМАЛЬНАЯ АНАТОМИЯ ВОДИТЕЛЯ';
       interiorMarkup += `
         <g fill="#ffcf6e">
-          <!-- Impossibly elongated curved spine & extra-tall skull -->
           <rect x="178" y="44" width="12" height="24" />
           <rect x="184" y="52" width="4" height="4" fill="#260c0c" />
           <rect x="181" y="68" width="4" height="32" />
@@ -140,6 +172,46 @@ export function renderXRayScene(car: CarEncounter | null, phase: XRayPhase): str
       `;
     }
 
+    if (car.xrayTrunkEntity) {
+      statusAlert = true;
+      bioStatus = '! БИО-СИГНАТУРА В БАГАЖНИКЕ — ЖИВОЙ ГРУЗ';
+      interiorMarkup += `
+        <g class="xray-alert-pulse">
+          <rect x="52" y="92" width="46" height="30" fill="#4f1212" opacity="0.34" stroke="#ff5c5c" stroke-width="1.5" stroke-dasharray="3 2" />
+          <!-- Curled fetal skeleton tucked inside trunk/cargo bed -->
+          <g fill="#ff7b54">
+            <rect x="58" y="98" width="10" height="9" />
+            <rect x="65" y="101" width="2" height="2" fill="#210808" />
+            <rect x="68" y="101" width="14" height="3" />
+            <rect x="72" y="104" width="2" height="8" />
+            <rect x="76" y="104" width="2" height="8" />
+            <rect x="80" y="104" width="2" height="8" />
+            <rect x="82" y="103" width="8" height="10" />
+            <rect x="64" y="112" width="20" height="3" />
+            <rect x="60" y="107" width="6" height="6" />
+          </g>
+        </g>
+      `;
+    }
+
+    if (car.xrayUndercarriageDevice) {
+      statusAlert = true;
+      bioStatus = '! ПОСТОРОННИЙ КОНТЕЙНЕР ПОД ДНИЩЕМ КУЗОВА';
+      interiorMarkup += `
+        <g class="xray-alert-pulse">
+          <!-- Metal container clamped beneath chassis between axles -->
+          <rect x="118" y="128" width="74" height="16" fill="#4f1212" opacity="0.45" stroke="#ff5c5c" stroke-width="1.5" stroke-dasharray="3 2" />
+          <rect x="124" y="131" width="62" height="10" fill="#2b1010" stroke="#ff944d" stroke-width="1.5" />
+          <rect x="130" y="134" width="14" height="4" fill="#ffcf6e" />
+          <rect x="150" y="134" width="10" height="4" fill="#ff4747" />
+          <rect x="166" y="134" width="14" height="4" fill="#ffcf6e" />
+          <!-- Wiring clamps up to frame -->
+          <rect x="128" y="126" width="3" height="5" fill="#ff944d" />
+          <rect x="179" y="126" width="3" height="5" fill="#ff944d" />
+        </g>
+      `;
+    }
+
     if (car.handprintOnGlass) {
       statusAlert = true;
       bioStatus = '! КАРАНТИН: БИО-ЗАРАЖЕНИЕ (ЧЁРНАЯ САЖА)';
@@ -161,7 +233,7 @@ export function renderXRayScene(car: CarEncounter | null, phase: XRayPhase): str
           <rect x="0" y="20" width="24" height="134" fill="#52ffd5" opacity="0.26" />
           <rect x="11" y="20" width="3" height="134" fill="#c7fff0" />
         </g>
-        <text x="160" y="94" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="800" fill="#a8ffea">ИДЁТ ПРОСВЕТКА САЛОНА...</text>
+        <text x="160" y="94" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="800" fill="#a8ffea">ИДЁТ ПРОСВЕТКА САЛОНА И ДНИЩА...</text>
       `
       : '';
 
@@ -211,15 +283,16 @@ export function renderXRayScene(car: CarEncounter | null, phase: XRayPhase): str
 
       <!-- Top telemetry bar -->
       <rect x="8" y="6" width="304" height="13" fill="#051c19" stroke="#1f6e5c" stroke-width="1" />
-      <text x="14" y="15" font-family="'JetBrains Mono', monospace" font-size="6" font-weight="800" fill="#7bffdf">РЕНТГЕН-КПП9 · ${car.vehicle.typeLabel.toUpperCase()} (${car.vehicle.colorLabel.toUpperCase()}) · ${car.plate}</text>
+      <text x="14" y="15" font-family="'JetBrains Mono', monospace" font-size="5.8" font-weight="800" fill="#7bffdf">РЕНТГЕН КПП-9 · ${car.vehicle.typeLabel.toUpperCase()} (${car.vehicle.colorLabel.toUpperCase()}) · ${car.plate}</text>
+      <text x="306" y="15" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="5.8" font-weight="800" fill="${loadColor}">СЕТЬ ${safeLoad}%</text>
 
       <!-- Bottom status bar -->
       <rect x="8" y="158" width="304" height="15" fill="${statusAlert ? '#421212' : '#051f1b'}" stroke="${statusAlert ? '#ff5e5e' : '#2aa68a'}" stroke-width="1" />
-      <text x="14" y="168" font-family="'JetBrains Mono', monospace" font-size="6.4" font-weight="800" fill="${statusAlert ? '#ffcfcf' : '#8cffdf'}">${
+      <text x="14" y="168" font-family="'JetBrains Mono', monospace" font-size="6.1" font-weight="800" fill="${statusAlert ? '#ffcfcf' : '#8cffdf'}">${
         phase === 'ready'
           ? bioStatus
           : phase === 'scanning'
-            ? 'СКАНИРОВАНИЕ ВНУТРЕННЕГО ОБЪЁМА...'
+            ? 'СКАНИРОВАНИЕ КАБИНЫ, БАГАЖНИКА И ДНИЩА...'
             : 'СТАТУС: ОЖИДАНИЕ КОМАНДЫ ОПЕРАТОРА'
       }</text>
     </svg>

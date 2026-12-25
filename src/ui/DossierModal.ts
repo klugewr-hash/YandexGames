@@ -8,14 +8,20 @@ const METHOD_LABELS: Record<AnomalyConfig['highlightZone'], string> = {
   journal: 'Журнал проехавших',
   forest: 'CAM-2 Лес',
   spotlight: 'CAM-3 и прожектор',
-  radio: 'Рация и помехи'
+  radio: 'Рация и помехи',
+  xray: 'Рентген-сканер'
 };
 
 function getThreatInfo(item: AnomalyConfig): { label: string; cls: string } {
-  if (item.minNight >= 5 || item.id === 'distorted_driver') {
+  if (item.minNight >= 5 || item.id === 'distorted_driver' || item.id === 'undercarriage_device') {
     return { label: 'КРИТИЧЕСКИЙ', cls: 'threat-critical' };
   }
-  if (item.minNight >= 4 || item.id === 'forest_eyes' || item.id === 'empty_driver_seat') {
+  if (
+    item.minNight >= 4 ||
+    item.id === 'forest_eyes' ||
+    item.id === 'empty_driver_seat' ||
+    item.id === 'trunk_entity'
+  ) {
     return { label: 'ВЫСОКИЙ', cls: 'threat-high' };
   }
   if (item.minNight >= 2) {

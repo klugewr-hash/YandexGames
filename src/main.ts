@@ -54,6 +54,12 @@ async function bootstrap(): Promise<void> {
       clearAutoAdvance();
       state.startEndlessShift(undefined, { showBriefing: true, manualStart: true });
     },
+    onStartDaily() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.startDailyShift(undefined, { showBriefing: true, manualStart: true });
+    },
     onConfirmBriefing() {
       sound.unlock();
       sound.playClick();
@@ -74,8 +80,11 @@ async function bootstrap(): Promise<void> {
     },
     onTriggerXRay() {
       sound.unlock();
+      const wasFuseTripped = state.getSnapshot().fuseTripped;
       if (state.triggerXRayScan()) {
         sound.playXRayScan();
+      } else if (!wasFuseTripped && state.getSnapshot().fuseTripped) {
+        sound.playFuseTrip();
       } else {
         sound.playError();
       }
@@ -147,6 +156,14 @@ async function bootstrap(): Promise<void> {
     onBuyUpgrade(id) {
       sound.unlock();
       if (state.buyUpgrade(id)) {
+        sound.playCashChime();
+      } else {
+        sound.playError();
+      }
+    },
+    onBuyConsumable(id) {
+      sound.unlock();
+      if (state.buyConsumable(id)) {
         sound.playCashChime();
       } else {
         sound.playError();
@@ -351,10 +368,16 @@ async function bootstrap(): Promise<void> {
         sound.playClick();
       } else if (ev === 'fuse_trip') {
         sound.playFuseTrip();
+      } else if (ev === 'fuse_saved') {
+        sound.playBreakerReset();
       } else if (ev === 'dispatch_ring') {
         sound.playDispatchRing();
       } else if (ev === 'dispatch_missed') {
         sound.playError();
+      } else if (ev === 'directive_active') {
+        sound.playDispatchRing();
+      } else if (ev === 'breach_scratch') {
+        sound.playBreachScratch();
       } else if (ev === 'overheat') {
         sound.playOverheatTrip();
       } else if (ev === 'tension_impatient') {

@@ -1,4 +1,4 @@
-import type { AnomalyId, DifficultyMode, EndingId, SaveData, UpgradeId } from './types';
+import type { AnomalyId, ConsumableId, DifficultyMode, EndingId, SaveData, UpgradeId } from './types';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -31,7 +31,10 @@ const VALID_ANOMALIES: ReadonlySet<string> = new Set([
   'extra_passenger',
   'empty_driver_seat',
   'distorted_driver',
-  'radio_static'
+  'radio_static',
+  'bone_anomaly',
+  'trunk_entity',
+  'undercarriage_device'
 ]);
 
 const VALID_UPGRADES: ReadonlySet<string> = new Set([
@@ -40,6 +43,8 @@ const VALID_UPGRADES: ReadonlySet<string> = new Set([
   'scanner',
   'stabilizer'
 ]);
+
+const VALID_CONSUMABLES: ConsumableId[] = ['spare_fuse', 'coolant_cartridge'];
 
 export function createDefaultSaveData(): SaveData {
   return {
@@ -50,6 +55,12 @@ export function createDefaultSaveData(): SaveData {
     anomalyCatchCounts: {},
     credits: 0,
     upgrades: [],
+    consumables: {
+      spare_fuse: 0,
+      coolant_cartridge: 0
+    },
+    dailyCompletedDate: '',
+    dailyBestAccuracy: 0,
     endlessBestStreak: 0,
     totalChecked: 0,
     totalCorrect: 0,
@@ -137,6 +148,31 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ) as UpgradeId[])
     : [];
 
+  const consumables: Record<ConsumableId, number> = {
+    spare_fuse: 0,
+    coolant_cartridge: 0
+  };
+  if (raw.consumables && typeof raw.consumables === 'object') {
+    for (const cid of VALID_CONSUMABLES) {
+      const v = (raw.consumables as Partial<Record<ConsumableId, unknown>>)[cid];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        consumables[cid] = Math.min(3, Math.floor(v));
+      }
+    }
+  }
+
+  const dailyCompletedDate =
+    typeof raw.dailyCompletedDate === 'string' && /^\d{8}$/.test(raw.dailyCompletedDate)
+      ? raw.dailyCompletedDate
+      : '';
+
+  const dailyBestAccuracy =
+    typeof raw.dailyBestAccuracy === 'number' &&
+    Number.isFinite(raw.dailyBestAccuracy) &&
+    raw.dailyBestAccuracy >= 0
+      ? Math.min(100, Math.round(raw.dailyBestAccuracy))
+      : 0;
+
   const endlessBestStreak =
     typeof raw.endlessBestStreak === 'number' && Number.isFinite(raw.endlessBestStreak)
       ? Math.max(0, Math.floor(raw.endlessBestStreak))
@@ -172,6 +208,9 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     anomalyCatchCounts,
     credits,
     upgrades,
+    consumables,
+    dailyCompletedDate,
+    dailyBestAccuracy,
     endlessBestStreak,
     totalChecked,
     totalCorrect,

@@ -1,5 +1,6 @@
 import { ANOMALIES, createAnomalyMap } from './NightGenerator';
 import type {
+  ActiveDirective,
   AnomalyConfig,
   AnomalyId,
   CarEncounter,
@@ -13,7 +14,8 @@ import type {
 export function detectAnomalies(
   car: CarEncounter,
   night: NightConfig,
-  passedLog: PassedLogEntry[]
+  passedLog: PassedLogEntry[],
+  activeDirective?: ActiveDirective | null
 ): AnomalyId[] {
   const detected: AnomalyId[] = [];
 
@@ -32,7 +34,8 @@ export function detectAnomalies(
   ) {
     detected.push('car_mismatch');
   }
-  if (!car.headlightsOn) {
+  const headlightsExempt = activeDirective?.effect === 'headlights_exempt';
+  if (!car.headlightsOn && !headlightsExempt) {
     detected.push('headlights_off');
   }
   if (car.handprintOnGlass) {
@@ -56,8 +59,32 @@ export function detectAnomalies(
   if (car.radioStatic) {
     detected.push('radio_static');
   }
+  if (car.xrayBoneAnomaly) {
+    detected.push('bone_anomaly');
+  }
+  if (car.xrayTrunkEntity) {
+    detected.push('trunk_entity');
+  }
+  if (car.xrayUndercarriageDevice) {
+    detected.push('undercarriage_device');
+  }
 
   return detected;
+}
+
+function isBlockedByDirective(
+  car: CarEncounter,
+  activeDirective?: ActiveDirective | null
+): boolean {
+  if (!activeDirective) return false;
+  if (
+    activeDirective.effect === 'ban_color' &&
+    activeDirective.targetColor &&
+    car.vehicle.colorId === activeDirective.targetColor
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function evaluateDecision(
@@ -65,11 +92,14 @@ export function evaluateDecision(
   car: CarEncounter,
   night: NightConfig,
   passedLog: PassedLogEntry[],
-  anomalyMap: Map<AnomalyId, AnomalyConfig> = createAnomalyMap(ANOMALIES)
+  anomalyMap: Map<AnomalyId, AnomalyConfig> = createAnomalyMap(ANOMALIES),
+  activeDirective?: ActiveDirective | null
 ): DecisionResult {
-  const detected = detectAnomalies(car, night, passedLog);
+  const detected = detectAnomalies(car, night, passedLog, activeDirective);
   const primaryAnomalyId = detected[0] ?? null;
-  const expectedDecision: PlayerDecision = primaryAnomalyId ? 'deny' : 'allow';
+  const directiveBlocked = isBlockedByDirective(car, activeDirective);
+  const expectedDecision: PlayerDecision =
+    primaryAnomalyId || directiveBlocked ? 'deny' : 'allow';
   const correct = decision === expectedDecision;
 
   if (primaryAnomalyId) {
@@ -83,10 +113,28 @@ export function evaluateDecision(
       expectedDecision,
       anomalyId: primaryAnomalyId,
       detectedAnomalies: detected,
+      directiveTriggered: false,
       reason,
       carPassed: decision === 'allow'
     };
   }
+
+  if (directiveBlocked && activeDirective) {
+    return {
+      correct,
+      expectedDecision: 'deny',
+      anomalyId: null,
+      detectedAnomalies: [],
+      directiveTriggered: true,
+      reason:
+        activeDirective.failReason ??
+        `Действовала ориентировка диспетчера: ${activeDirective.stickyText}`,
+      carPassed: decision === 'allow'
+    };
+  }
+
+  const savedByHeadlightExemption =
+    !car.headlightsOn && activeDirective?.effect === 'headlights_exempt';
 
   if (correct) {
     return {
@@ -94,7 +142,10 @@ export function evaluateDecision(
       expectedDecision: 'allow',
       anomalyId: null,
       detectedAnomalies: [],
-      reason: 'Документы и машина в порядке. Шлагбаум поднят.',
+      directiveTriggered: savedByHeadlightExemption,
+      reason: savedByHeadlightExemption
+        ? 'Ориентировка учтена: фары сегодня не требуются. Шлагбаум поднят.'
+        : 'Документы и машина в порядке. Шлагбаум поднят.',
       carPassed: true
     };
   }
@@ -104,7 +155,10 @@ export function evaluateDecision(
     expectedDecision: 'allow',
     anomalyId: null,
     detectedAnomalies: [],
-    reason: 'Машина была чистой — её следовало пропустить.',
+    directiveTriggered: savedByHeadlightExemption,
+    reason: savedByHeadlightExemption
+      ? 'Действовала ориентировка: машины без фар сегодня нужно было пропускать.'
+      : 'Машина была чистой — её следовало пропустить.',
     carPassed: false
   };
 }
@@ -113,9 +167,10 @@ export function getRadioHintForCar(
   car: CarEncounter,
   night: NightConfig,
   passedLog: PassedLogEntry[],
-  anomalyMap: Map<AnomalyId, AnomalyConfig> = createAnomalyMap(ANOMALIES)
+  anomalyMap: Map<AnomalyId, AnomalyConfig> = createAnomalyMap(ANOMALIES),
+  activeDirective?: ActiveDirective | null
 ): { text: string; zone: HighlightZone | null } {
-  const detected = detectAnomalies(car, night, passedLog);
+  const detected = detectAnomalies(car, night, passedLog, activeDirective);
   const primary = detected[0];
   if (primary) {
     const config = anomalyMap.get(primary);
@@ -125,6 +180,18 @@ export function getRadioHintForCar(
         zone: config.highlightZone
       };
     }
+  }
+  if (isBlockedByDirective(car, activeDirective) && activeDirective) {
+    return {
+      text: `Помни об ориентировке в регламенте: ${activeDirective.stickyText}`,
+      zone: 'scene'
+    };
+  }
+  if (!car.headlightsOn && activeDirective?.effect === 'headlights_exempt') {
+    return {
+      text: 'По ориентировке фары сегодня не требуются — остальное чисто, можно пропускать.',
+      zone: 'pass'
+    };
   }
   return {
     text: 'По докладу рации всё чисто — сверь пропуск и можешь пропускать.',
