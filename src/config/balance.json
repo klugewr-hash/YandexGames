@@ -1,0 +1,61 @@
+{
+  "maxLives": 2,
+  "fixableHelpBonus": 15,
+  "dispatchBonus": 15,
+  "penaltyPerMistake": 40,
+  "perfectNightBonus": 150,
+  "dailyCompletionBonus": 150,
+  "rewardPerCar": {
+    "story": 45,
+    "standard": 50,
+    "paranoia": 75,
+    "custom": 55
+  },
+  "spotlight": {
+    "heatRate": {
+      "story": 24,
+      "standard": 34,
+      "paranoia": 44,
+      "custom": 34
+    },
+    "coolRate": 22,
+    "recoveryThreshold": 25,
+    "coolerHeatMult": 0.58,
+    "coolerCoolMult": 1.45,
+    "coolantHeatMult": 0.7
+  },
+  "patience": {
+    "duration": {
+      "story": 60,
+      "standard": 42,
+      "paranoia": 28,
+      "custom": 42
+    },
+    "thermosBonusSec": 10,
+    "denseFogPenaltySec": 5,
+    "minLimitSec": 16,
+    "deskSpeedMult": 0.35,
+    "breachStepMult": 0.18,
+    "impatientThreshold": 0.55,
+    "criticalThreshold": 0.8,
+    "fixableResolveReliefSec": 3.5
+  },
+  "xray": {
+    "durationSec": 1.0,
+    "gridCostBase": 38,
+    "gridCostStabilized": 26,
+    "gridCoolBase": 5.5,
+    "gridCoolStabilized": 8.0,
+    "breachCoolSlowdown": 0.78
+  },
+  "timings": {
+    "arrivalDurationSec": 0.95,
+    "dispatchDurationSec": 18,
+    "dispatchCooldownDefault": 30,
+    "dispatchCooldownParanoia": 22,
+    "dispatchMissedPenaltySec": 5,
+    "hallucinationCooldownBase": 14,
+    "hallucinationCooldownThermos": 26,
+    "autoAdvanceMs": 1450
+  }
+}

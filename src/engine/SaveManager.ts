@@ -393,7 +393,8 @@ function getBrowserLocalStorage(): StorageLike | null {
     if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
       return globalThis.localStorage;
     }
-  } catch {
+  } catch (error) {
+    console.warn('[KPP9:SaveManager] localStorage unavailable:', error);
     return null;
   }
   return null;
@@ -461,7 +462,8 @@ export class SaveManager {
         this.saveProfile(profile);
         return profile;
       }
-    } catch {
+    } catch (error) {
+      console.warn('[KPP9:SaveManager] Failed to load profile, falling back to defaults:', error);
       return createDefaultProfile();
     }
     return createDefaultProfile();
@@ -475,13 +477,15 @@ export class SaveManager {
         // Mirror active slot's SaveData to v1 key for legacy Yandex cloud compatibility
         const activeSave = clean.slots[clean.activeSlotId].save;
         this.backend.setItem(STORAGE_KEY_V1, JSON.stringify(activeSave));
-      } catch {
-        // Ignore storage quota or sandbox restrictions gracefully
+      } catch (error) {
+        console.warn('[KPP9:SaveManager] Failed to persist profile to localStorage:', error);
       }
     }
     if (this.cloud) {
       const activeSave = clean.slots[clean.activeSlotId].save;
-      void this.cloud.saveCloudData(activeSave).catch(() => {});
+      void this.cloud.saveCloudData(activeSave).catch((error: unknown) => {
+        console.warn('[KPP9:SaveManager] Cloud save failed:', error);
+      });
     }
     return clean;
   }
@@ -513,7 +517,8 @@ export class SaveManager {
         return this.saveProfile(current);
       }
       return null;
-    } catch {
+    } catch (error) {
+      console.warn('[KPP9:SaveManager] Rejected invalid profile JSON import:', error);
       return null;
     }
   }

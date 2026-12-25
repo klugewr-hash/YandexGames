@@ -146,7 +146,7 @@ export function renderSettingsMarkup(state: SettingsRenderState): string {
     tabBody = `
       <div class="settings-panel">
         <p class="modal-subtitle">
-          Нажми на клавишу справа и нажми новую кнопку на клавиатуре. Esc всегда открывает паузу.
+          Кликни по клавише справа и нажми новую кнопку. Esc всегда ставит смену на паузу.
         </p>
         <div class="keybind-list">
           ${actions

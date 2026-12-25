@@ -1,6 +1,6 @@
 import './styles/main.css';
 import { SoundSynth } from './audio/SoundSynth';
-import { GameState } from './engine/GameState';
+import { BALANCE, GameState } from './engine/GameState';
 import { SaveManager } from './engine/SaveManager';
 import { GameStorage } from './engine/Storage';
 import { YandexSdkBridge } from './sdk/yandexSdk';
@@ -272,8 +272,8 @@ async function bootstrap(): Promise<void> {
       sdk.gameplayStop();
       try {
         window.close();
-      } catch {
-        // Browsers block window.close() for non-script tabs; fallback screen is shown.
+      } catch (error) {
+        console.warn('[KPP9:Main] window.close blocked by browser, fallback screen shown:', error);
       }
     },
     onReturnFromExit() {
@@ -323,7 +323,7 @@ async function bootstrap(): Promise<void> {
               sound.playEngineArrive();
             }
           }
-        }, 1450);
+        }, BALANCE.timings.autoAdvanceMs);
       } else {
         sound.playError();
       }

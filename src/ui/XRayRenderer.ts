@@ -97,7 +97,7 @@ export function renderXRayScene(
         <rect width="320" height="180" fill="#031211" />
         <rect x="12" y="12" width="296" height="156" fill="#051a18" stroke="#1e6b5b" stroke-width="2" />
         <text x="160" y="84" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="800" fill="#46c9a8">НЕТ ТРАНСПОРТА В ЗОНЕ СКАНИРОВАНИЯ</text>
-        <text x="160" y="102" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6.4" fill="#2c8570">ВЫЗОВИТЕ МАШИНУ К ШЛАГБАУМУ · СЕТЬ ${safeLoad}%</text>
+        <text x="160" y="102" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="6.4" fill="#2c8570">ВЫЗОВИ МАШИНУ К ШЛАГБАУМУ · СЕТЬ ${safeLoad}%</text>
       </svg>
     `;
   }

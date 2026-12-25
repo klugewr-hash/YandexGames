@@ -41,7 +41,7 @@ export function renderGuardDeskMarkup(snapshot: GameSnapshot): string {
     <div class="booth-room-stage ${snapshot.breachCount > 0 ? 'is-breach-room' : ''}">
       <div class="booth-room-header">
         <span class="booth-room-title">БУДКА КПП-9 · СТОЛ ДЕЖУРНОГО</span>
-        <span class="booth-room-hint">Наведите на прибор: жёлтая рамка показывает доступные действия</span>
+        <span class="booth-room-hint">Наведи на прибор — жёлтая рамка подскажет действие</span>
       </div>
 
       ${

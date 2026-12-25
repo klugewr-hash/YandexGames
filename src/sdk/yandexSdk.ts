@@ -72,11 +72,13 @@ export class YandexSdkBridge implements CloudSyncAdapter {
       if (this.ysdk.getPlayer) {
         try {
           this.player = await this.ysdk.getPlayer({ scopes: false });
-        } catch {
+        } catch (error) {
+          console.warn('[KPP9:YandexSDK] getPlayer failed, running without cloud profile:', error);
           this.player = null;
         }
       }
-    } catch {
+    } catch (error) {
+      console.warn('[KPP9:YandexSDK] YaGames.init failed, running in mock mode:', error);
       this.ysdk = null;
     }
   }
@@ -84,8 +86,8 @@ export class YandexSdkBridge implements CloudSyncAdapter {
   ready(): void {
     try {
       this.ysdk?.features?.LoadingAPI?.ready();
-    } catch {
-      // Safe fallback
+    } catch (error) {
+      console.warn('[KPP9:YandexSDK] LoadingAPI.ready failed:', error);
     }
   }
 
@@ -94,8 +96,8 @@ export class YandexSdkBridge implements CloudSyncAdapter {
     this.gameplayActive = true;
     try {
       this.ysdk?.features?.GameplayAPI?.start();
-    } catch {
-      // Safe fallback
+    } catch (error) {
+      console.warn('[KPP9:YandexSDK] GameplayAPI.start failed:', error);
     }
   }
 
@@ -104,8 +106,8 @@ export class YandexSdkBridge implements CloudSyncAdapter {
     this.gameplayActive = false;
     try {
       this.ysdk?.features?.GameplayAPI?.stop();
-    } catch {
-      // Safe fallback
+    } catch (error) {
+      console.warn('[KPP9:YandexSDK] GameplayAPI.stop failed:', error);
     }
   }
 
@@ -131,10 +133,14 @@ export class YandexSdkBridge implements CloudSyncAdapter {
           callbacks: {
             onOpen: () => callbacks.onOpen?.(),
             onClose: () => done(),
-            onError: () => done()
+            onError: (error) => {
+              console.warn('[KPP9:YandexSDK] Fullscreen ad error:', error);
+              done();
+            }
           }
         });
-      } catch {
+      } catch (error) {
+        console.warn('[KPP9:YandexSDK] showFullscreenAdv threw:', error);
         done();
       }
     });
@@ -168,10 +174,14 @@ export class YandexSdkBridge implements CloudSyncAdapter {
               callbacks.onRewarded?.();
             },
             onClose: () => done(),
-            onError: () => done()
+            onError: (error) => {
+              console.warn('[KPP9:YandexSDK] Rewarded video error:', error);
+              done();
+            }
           }
         });
-      } catch {
+      } catch (error) {
+        console.warn('[KPP9:YandexSDK] showRewardedVideo threw:', error);
         done();
       }
     });
@@ -182,7 +192,9 @@ export class YandexSdkBridge implements CloudSyncAdapter {
   saveCloudData(data: SaveData): Promise<void> {
     const snapshot = JSON.parse(JSON.stringify(data)) as Record<string, unknown>;
     this.cloudSaveChain = this.cloudSaveChain
-      .catch(() => {})
+      .catch((error: unknown) => {
+        console.warn('[KPP9:YandexSDK] Previous cloud save failed:', error);
+      })
       .then(async () => {
         if (!this.player) return;
         await this.player.setData(snapshot, true);

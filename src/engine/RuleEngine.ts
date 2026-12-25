@@ -179,8 +179,8 @@ export function evaluateDecision(
         directiveTriggered: false,
         fixableUnresolved: true,
         reason: isHeadlights
-          ? 'Отказ по регламенту засчитан, но водитель был живой — можно было уточнить по рации [Q] и попросить включить фары.'
-          : 'Отказ по регламенту засчитан, но у водителя была доп. накладная — стоило уточнить по рации [Q].',
+          ? 'Отказ по регламенту засчитан, но за рулём был живой — можно было уточнить [Q] и попросить включить фары.'
+          : 'Отказ по регламенту засчитан, но у водителя была накладная — стоило уточнить по рации [Q].',
         carPassed: false
       };
     }
@@ -192,8 +192,8 @@ export function evaluateDecision(
       directiveTriggered: false,
       fixableUnresolved: true,
       reason: isHeadlights
-        ? 'Машина проехала с выключенными фарами — нужно было попросить включить свет через «Уточнить» [Q] или отказать.'
-        : 'Машина проехала без подтверждённой накладной — нужно было уточнить груз по рации [Q] или отказать.',
+        ? 'Машина ушла без ближнего света — надо было попросить включить фары через [Q] или развернуть.'
+        : 'Машина ушла без накладной — надо было уточнить груз через [Q] или развернуть.',
       carPassed: true
     };
   }
@@ -211,10 +211,10 @@ export function evaluateDecision(
       directiveTriggered: savedByHeadlightExemption,
       fixableHelped,
       reason: fixableHelped
-        ? `${car.fixableIssue!.resolutionNote} Проверка завершена — шлагбаум поднят.`
+        ? `${car.fixableIssue!.resolutionNote} Шлагбаум поднят.`
         : savedByHeadlightExemption
           ? 'Ориентировка учтена: фары сегодня не требуются. Шлагбаум поднят.'
-          : 'Документы и машина в порядке. Шлагбаум поднят.',
+          : 'Бумаги и машина чистые. Шлагбаум поднят.',
       carPassed: true
     };
   }
@@ -227,7 +227,7 @@ export function evaluateDecision(
     directiveTriggered: savedByHeadlightExemption,
     fixableHelped,
     reason: savedByHeadlightExemption
-      ? 'Действовала ориентировка: машины без фар сегодня нужно было пропускать.'
+      ? 'Шла ориентировка: машины без фар сегодня велено пропускать.'
       : 'Машина была чистой — её следовало пропустить.',
     carPassed: false
   };
@@ -255,25 +255,25 @@ export function getRadioHintForCar(
     return {
       text:
         car.fixableIssue.kind === 'forgot_headlights'
-          ? 'Водитель похож на живого, но фары не горят — нажми «Уточнить» [Q] и попроси включить свет!'
-          : 'У водителя не подтверждена накладная — нажми «Уточнить» [Q] и проверь груз.',
+          ? 'Водитель похож на живого, а фары не горят — жми «Уточнить» [Q] и попроси включить свет.'
+          : 'У водителя не подтверждена накладная — жми «Уточнить» [Q] и спроси про груз.',
       zone: 'interrogate'
     };
   }
   if (isBlockedByDirective(car, activeDirective) && activeDirective) {
     return {
-      text: `Помни об ориентировке в регламенте: ${activeDirective.stickyText}`,
+      text: `Сверься с ориентировкой в регламенте: ${activeDirective.stickyText}`,
       zone: 'scene'
     };
   }
   if (!car.headlightsOn && activeDirective?.effect === 'headlights_exempt') {
     return {
-      text: 'По ориентировке фары сегодня не требуются — остальное чисто, можно пропускать.',
+      text: 'По ориентировке фары сегодня не нужны — остальное чисто, пропускай.',
       zone: 'pass'
     };
   }
   return {
-    text: 'По докладу рации всё чисто — сверь пропуск и можешь пропускать.',
+    text: 'По сводке всё чисто — сверь пропуск и поднимай шлагбаум.',
     zone: 'pass'
   };
 }

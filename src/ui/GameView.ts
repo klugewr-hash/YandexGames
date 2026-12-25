@@ -706,7 +706,8 @@ export class GameView {
           link.remove();
           window.setTimeout(() => URL.revokeObjectURL(url), 1000);
           this.slotsIoStatus = 'Файл сохранения экспортирован (kpp9_save_backup.json).';
-        } catch {
+        } catch (error) {
+          console.warn('[KPP9:GameView] Save export failed:', error);
           this.slotsIoStatus = 'Не удалось скачать файл в этом браузере.';
         }
         this.lastSlotsKey = null;
@@ -1367,7 +1368,7 @@ export class GameView {
           'radio-toast is-intercom',
           'is-intercom-tag',
           'ПОСТ',
-          'Нажмите «Вызвать первую машину» на CAM-1 или со стола будки.',
+          'Нажми «Вызвать первую машину» на CAM-1 или со стола будки.',
           false
         );
       } else if (snapshot.activeHint) {

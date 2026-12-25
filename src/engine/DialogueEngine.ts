@@ -1,5 +1,6 @@
 import type {
   CarEncounter,
+  DriverPersonaId,
   InterrogationExchange,
   InterrogationQuestion,
   InterrogationState,
@@ -14,10 +15,10 @@ export function getOscilloscopeReadout(profile: OscilloscopeProfile): string {
     case 'static':
       return 'СИГНАЛ: ИНФРАЗВУК · ПОМЕХИ КАНАЛА';
     case 'nervous':
-      return 'СИГНАЛ: ЖИВОЙ · ПОВЫШЕННЫЙ ПУЛЬС';
+      return 'СИГНАЛ: ЖИВОЙ · ЧАСТЫЙ ПУЛЬС';
     case 'natural':
     default:
-      return 'СИГНАЛ: ЖИВОЙ · ЕСТЕСТВЕННАЯ РЕЧЬ';
+      return 'СИГНАЛ: ЖИВОЙ · РОВНАЯ РЕЧЬ';
   }
 }
 
@@ -25,14 +26,14 @@ export function buildInterrogationQuestions(car: CarEncounter): InterrogationQue
   const questions: InterrogationQuestion[] = [
     {
       id: 'route',
-      label: 'Назовите ваш сектор и цель маршрута',
+      label: 'Куда едете? Назовите сектор.',
       asked: false
     },
     {
       id: 'cargo',
       label:
         car.fixableIssue?.kind === 'missing_waybill' && !car.fixableIssue.resolved
-          ? 'Что везёте? Где доп. накладная?'
+          ? 'Что в кузове? Где доп. накладная?'
           : 'Что везёте в багажнике / кузове?',
       asked: false
     }
@@ -41,7 +42,7 @@ export function buildInterrogationQuestions(car: CarEncounter): InterrogationQue
   if (!car.headlightsOn) {
     questions.push({
       id: 'headlights',
-      label: 'Почему вы подъехали без ближнего света?',
+      label: 'Почему без ближнего света?',
       asked: false
     });
   } else if (car.extraPassenger || car.handprintOnGlass) {
@@ -53,7 +54,7 @@ export function buildInterrogationQuestions(car: CarEncounter): InterrogationQue
   } else {
     questions.push({
       id: 'check',
-      label: 'Контроль связи: повторите дату и номер',
+      label: 'Проверка связи: дата и номер.',
       asked: false
     });
   }
@@ -77,7 +78,7 @@ export function createInitialInterrogation(car: CarEncounter | null): Interrogat
     questions: buildInterrogationQuestions(car),
     history: [],
     lastOscilloscope: initialOsc,
-    signalReadout: 'НАЖМИТЕ ВОПРОС ДЛЯ ЗАМЕРА ВОЛНЫ'
+    signalReadout: 'ВЫБЕРИ ВОПРОС ДЛЯ ЗАМЕРА ВОЛНЫ'
   };
 }
 
@@ -86,6 +87,55 @@ export interface AskQuestionOutcome {
   mutatedCar: CarEncounter;
   resolvedFixable: boolean;
   headlightsTurnedOn: boolean;
+}
+
+function formatCleanRouteReply(persona: DriverPersonaId, route: string): string {
+  switch (persona) {
+    case 'trucker':
+      return `Тяну в «${route}». Трасса мокрая, еле дошёл.`;
+    case 'engineer':
+      return `По наряду в «${route}», ночной осмотр линии.`;
+    case 'medic':
+      return `Дежурный выезд в «${route}», там смена ждёт.`;
+    case 'courier':
+      return `Мне в «${route}», пакет сдать и обратно.`;
+    case 'veteran':
+      return `В «${route}», как всегда по вторникам. В бланке всё написано.`;
+    case 'inspector':
+    default:
+      return `Направляюсь в «${route}», сверь с пропуском.`;
+  }
+}
+
+function formatCleanCargoReply(persona: DriverPersonaId, cargo: string): string {
+  switch (persona) {
+    case 'trucker':
+      return `В кузове «${cargo}», ремнями стянул на базе.`;
+    case 'engineer':
+      return `Везу «${cargo}» — всё по накладной.`;
+    case 'medic':
+      return `С собой «${cargo}», ничего постороннего.`;
+    case 'courier':
+      return `Обычная поставка: «${cargo}».`;
+    case 'veteran':
+      return `Что велят, то и везу: «${cargo}».`;
+    case 'inspector':
+    default:
+      return `По описи «${cargo}», можешь глянуть на рентгене.`;
+  }
+}
+
+function formatCleanCheckReply(persona: DriverPersonaId, date: string, plate: string): string {
+  switch (persona) {
+    case 'trucker':
+      return `Слышу, брат: число ${date}, номер ${plate}.`;
+    case 'medic':
+      return `Да, связь чистая: ${date}, госномер ${plate}.`;
+    case 'veteran':
+      return `Да слышу я. Сегодня ${date}, номер ${plate}.`;
+    default:
+      return `Принял: дата ${date}, номер ${plate}.`;
+  }
 }
 
 export function evaluateInterrogationQuestion(
@@ -110,9 +160,9 @@ export function evaluateInterrogationQuestion(
       ? 'static'
       : updatedCar.oscilloscopeProfile;
 
-  // Empty driver seat or distorted driver special behavior
+  // Empty driver seat special behavior
   if (updatedCar.driverState === 'empty') {
-    answer = '... [в динамике только ровный гул мотора и глухой щелчок реле] ...';
+    answer = '... [в динамике ровный гул мотора и сухой щелчок реле] ...';
     suspiciousTag = 'НЕТ ГОЛОСА';
     return {
       exchange: {
@@ -146,29 +196,31 @@ export function evaluateInterrogationQuestion(
     };
   }
 
+  const persona = updatedCar.driver.personaId;
+
   if (topic === 'route') {
     if (updatedCar.anomalyId === 'interrogation_lie_route') {
-      answer = `Еду в «${updatedCar.spokenRoute}», срочный вызов. Открывай, не задерживай.`;
+      answer = `В «${updatedCar.spokenRoute}», срочный вызов. Открывай, не держи.`;
       suspiciousTag = 'СВЕРЬ С ПРОПУСКОМ';
     } else if (updatedCar.anomalyId === 'duplicate_car') {
-      answer = `В «${updatedCar.spokenRoute}», я только выехал с трассы, раньше здесь не проезжал.`;
+      answer = `В «${updatedCar.spokenRoute}», только свернул с трассы, раньше тут не был.`;
     } else {
-      answer = `Направляюсь в «${updatedCar.spokenRoute}», всё как вписано в пропуск.`;
+      answer = formatCleanRouteReply(persona, updatedCar.spokenRoute);
     }
   } else if (topic === 'cargo') {
     if (updatedCar.fixableIssue?.kind === 'missing_waybill' && !updatedCar.fixableIssue.resolved) {
       updatedCar.pass.waybillVerified = true;
       updatedCar.fixableIssue.resolved = true;
       resolvedFixable = true;
-      answer = `Ой, извини, талон завалился под козырёк! Вот доп. накладная — везу «${updatedCar.spokenCargo}».`;
+      answer = `Ой, талон за козырёк уполз! Вот накладная — везу «${updatedCar.spokenCargo}».`;
       suspiciousTag = 'НАКЛАДНАЯ ПОДТВЕРЖДЕНА';
     } else if (updatedCar.anomalyId === 'interrogation_lie_cargo') {
-      answer = `В кузове только «${updatedCar.spokenCargo}», ничего лишнего. Рентген можешь не включать.`;
+      answer = `В кузове только «${updatedCar.spokenCargo}», железо одно. Рентген не гоняй зря.`;
       suspiciousTag = 'ПРОВЕРЬ РЕНТГЕНОМ';
     } else if (updatedCar.anomalyId === 'trunk_entity') {
-      answer = `В багажнике «${updatedCar.spokenCargo}». Замок замёрз, сам не открою.`;
+      answer = `В багажнике «${updatedCar.spokenCargo}». Замок прихватило морозом, не открою.`;
     } else {
-      answer = `Везу «${updatedCar.spokenCargo}», всё строго по накладной.`;
+      answer = formatCleanCargoReply(persona, updatedCar.spokenCargo);
     }
   } else if (topic === 'headlights') {
     if (updatedCar.fixableIssue?.kind === 'forgot_headlights' && !updatedCar.fixableIssue.resolved) {
@@ -176,7 +228,7 @@ export function evaluateInterrogationQuestion(
       updatedCar.fixableIssue.resolved = true;
       resolvedFixable = true;
       headlightsTurnedOn = true;
-      answer = 'Виноват, командир! На повороте переключил на габариты. Вот — включил ближний!';
+      answer = 'Виноват, дежурный! На повороте сбросил на габариты. Вот — включил ближний.';
       suspiciousTag = 'ФАРЫ ВКЛЮЧЕНЫ';
     } else {
       answer = 'Свет режет глаза в тумане. Мне и так всё видно, поднимай шлагбаум.';
@@ -184,22 +236,22 @@ export function evaluateInterrogationQuestion(
     }
   } else if (topic === 'cabin') {
     if (updatedCar.extraPassenger) {
-      answer = 'Да один я еду, это брезент на заднем сиденье. Выключи прожектор!';
+      answer = 'Один я еду, сзади брезент накинут. Выключи прожектор!';
     } else if (updatedCar.handprintOnGlass) {
-      answer = 'Просто конденсат и сажа от печки. Не тяни, пускай уже.';
+      answer = 'Конденсат и копоть от печки. Не тяни, открывай.';
     } else {
-      answer = 'В салоне один, стекло чистое, всё по уставу.';
+      answer = 'В кабине один, стекло чистое.';
     }
   } else {
     // 'check'
     if (updatedCar.anomalyId === 'expired_date') {
-      answer = `Сегодня ${updatedCar.pass.shiftDate}, номер ${updatedCar.plate}. Всё верно же?`;
+      answer = `Число ${updatedCar.pass.shiftDate}, номер ${updatedCar.plate}. Всё же верно?`;
     } else if (updatedCar.anomalyId === 'plate_mismatch') {
-      answer = `Номер ${updatedCar.pass.plate}, дата ${updatedCar.pass.shiftDate}. Проверяй быстрее.`;
+      answer = `Номер ${updatedCar.pass.plate}, число ${updatedCar.pass.shiftDate}. Пускай быстрее.`;
     } else if (updatedCar.anomalyId === 'uv_forged_stamp') {
-      answer = `Дата ${updatedCar.pass.shiftDate}, номер ${updatedCar.plate}. Печать свежая, только поставили.`;
+      answer = `Дата ${updatedCar.pass.shiftDate}, номер ${updatedCar.plate}. Печать свежая, с базы.`;
     } else {
-      answer = `Связь слышу хорошо: дата ${updatedCar.pass.shiftDate}, номер ${updatedCar.plate}.`;
+      answer = formatCleanCheckReply(persona, updatedCar.pass.shiftDate, updatedCar.plate);
     }
   }
 

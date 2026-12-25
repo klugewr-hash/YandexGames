@@ -1,3 +1,4 @@
+import balanceJson from '../config/balance.json';
 import {
   createInitialInterrogation,
   evaluateInterrogationQuestion,
@@ -41,6 +42,7 @@ import type {
   ActiveHint,
   AnomalyConfig,
   AnomalyId,
+  BalanceConfig,
   BriefingConfig,
   CameraId,
   CarEncounter,
@@ -76,51 +78,38 @@ import type {
   XRayPhase
 } from './types';
 
-export const MAX_LIVES = 2;
-export const FIXABLE_HELP_BONUS = 15;
+export const BALANCE: BalanceConfig = balanceJson as BalanceConfig;
 
-const SPOTLIGHT_HEAT_RATE: Record<DifficultyMode, number> = {
-  story: 24,
-  standard: 34,
-  paranoia: 44,
-  custom: 34
-};
-const SPOTLIGHT_COOL_RATE = 22;
-const SPOTLIGHT_RECOVERY_THRESHOLD = 25;
+export const MAX_LIVES = BALANCE.maxLives;
+export const FIXABLE_HELP_BONUS = BALANCE.fixableHelpBonus;
 
-const PATIENCE_DURATION: Record<DifficultyMode, number> = {
-  story: 60,
-  standard: 42,
-  paranoia: 28,
-  custom: 42
-};
+const SPOTLIGHT_HEAT_RATE: Record<DifficultyMode, number> = BALANCE.spotlight.heatRate;
+const SPOTLIGHT_COOL_RATE = BALANCE.spotlight.coolRate;
+const SPOTLIGHT_RECOVERY_THRESHOLD = BALANCE.spotlight.recoveryThreshold;
 
-const ARRIVAL_DURATION_SEC = 0.95;
-const XRAY_DURATION_SEC = 1.0;
+const PATIENCE_DURATION: Record<DifficultyMode, number> = BALANCE.patience.duration;
 
-export const XRAY_GRID_COST_BASE = 38;
-export const XRAY_GRID_COST_STABILIZED = 26;
-const GRID_COOL_RATE_BASE = 5.5;
-const GRID_COOL_RATE_STABILIZED = 8.0;
+const ARRIVAL_DURATION_SEC = BALANCE.timings.arrivalDurationSec;
+const XRAY_DURATION_SEC = BALANCE.xray.durationSec;
 
-export const REWARD_PER_CAR: Record<DifficultyMode, number> = {
-  story: 45,
-  standard: 50,
-  paranoia: 75,
-  custom: 55
-};
-export const DISPATCH_BONUS = 15;
-export const PENALTY_PER_MISTAKE = 40;
-export const PERFECT_NIGHT_BONUS = 150;
-export const DAILY_COMPLETION_BONUS = 150;
+export const XRAY_GRID_COST_BASE = BALANCE.xray.gridCostBase;
+export const XRAY_GRID_COST_STABILIZED = BALANCE.xray.gridCostStabilized;
+const GRID_COOL_RATE_BASE = BALANCE.xray.gridCoolBase;
+const GRID_COOL_RATE_STABILIZED = BALANCE.xray.gridCoolStabilized;
+
+export const REWARD_PER_CAR: Record<DifficultyMode, number> = BALANCE.rewardPerCar;
+export const DISPATCH_BONUS = BALANCE.dispatchBonus;
+export const PENALTY_PER_MISTAKE = BALANCE.penaltyPerMistake;
+export const PERFECT_NIGHT_BONUS = BALANCE.perfectNightBonus;
+export const DAILY_COMPLETION_BONUS = BALANCE.dailyCompletionBonus;
 
 const DISPATCH_LINES: string[] = [
   'КПП-9, приём. На 4-м километре пропала связь с патрулём. Проверяй каждую кабину.',
-  'Дежурный, отзовись. По трассе идёт туман, возможны скачки напряжения на щитке.',
-  'Пост-9, база. Если на стекле изнутри чёрная сажа — немедленный разворот по карантину.',
-  'Слышишь меня, смена? У сетки на втором столбе кто-то ходит. Из будки не выходи.',
-  'КПП-9, проверка связи. Не задерживай чистые машины, но двойников из журнала не пускай.',
-  'Дежурный, напоминаю: рентген-сканер в будке просвечивает салон, багажник и днище.'
+  'Дежурный, отзовись. По трассе лёг туман, на щитке возможны скачки.',
+  'Пост-9, база. Увидишь на стекле чёрную сажу — сразу разворачивай по карантину.',
+  'Слышишь меня, смена? У второго столба за сеткой кто-то ходит. Из будки не выходи.',
+  'КПП-9, проверка связи. Чистые машины не держи, а двойников из журнала заворачивай.',
+  'Дежурный, напоминаю: рентген на столе просвечивает кабину, багажник и днище.'
 ];
 
 export const PARANORMAL_ANOMALIES: ReadonlySet<AnomalyId> = new Set([
@@ -497,9 +486,11 @@ export class GameState {
       this.difficulty === 'custom'
         ? Math.round(PATIENCE_DURATION.standard * this.customDifficulty.patienceMultiplier)
         : PATIENCE_DURATION[this.difficulty];
-    if (this.hasUpgrade('thermos')) base += 10;
-    if (this.dailyMeta?.modifierId === 'dense_fog') base = Math.max(18, base - 5);
-    return Math.max(16, base);
+    if (this.hasUpgrade('thermos')) base += BALANCE.patience.thermosBonusSec;
+    if (this.dailyMeta?.modifierId === 'dense_fog') {
+      base = Math.max(18, base - BALANCE.patience.denseFogPenaltySec);
+    }
+    return Math.max(BALANCE.patience.minLimitSec, base);
   }
 
   private isPatienceEnabled(): boolean {
@@ -1337,8 +1328,8 @@ export class GameState {
         heading: daily.meta.modifierTitle,
         lines: [
           daily.meta.modifierDesc,
-          'Очередь из 6 машин, одинаковая для всех дежурных в эти сутки. Работают все 15 аномалий и ориентировки.',
-          `Награда за успешную смену дня: +${DAILY_COMPLETION_BONUS} ₽ сверх обычной премии.`
+          `Очередь из 6 машин, одинаковая для всех дежурных в эти сутки. В деле все ${this.anomalies.length} аномалий и ориентировки.`,
+          `Награда за смену дня: +${DAILY_COMPLETION_BONUS} ₽ сверх обычной премии.`
         ]
       };
       this.screen = 'briefing';
@@ -1406,7 +1397,7 @@ export class GameState {
     this.lightningCooldown = 14;
     this.resetCarMeters();
     this.activeHint = {
-      text: 'Бесконечная смена: все 15 аномалий, рентген, щиток, рация и ориентировки.',
+      text: `Бесконечная смена: все ${this.anomalies.length} аномалий, УФ, допрос, рентген, щиток и ориентировки.`,
       zone: null
     };
 
@@ -1514,7 +1505,9 @@ export class GameState {
     }
 
     this.hallucinationCounter += 1;
-    this.hallucinationCooldown = this.hasUpgrade('thermos') ? 26 : 14;
+    this.hallucinationCooldown = this.hasUpgrade('thermos')
+      ? BALANCE.timings.hallucinationCooldownThermos
+      : BALANCE.timings.hallucinationCooldownBase;
     return true;
   }
 
@@ -1622,7 +1615,10 @@ export class GameState {
       signalReadout: getOscilloscopeReadout(outcome.exchange.oscilloscope)
     };
     if (outcome.resolvedFixable) {
-      this.patienceElapsed = Math.max(0, this.patienceElapsed - 3.5);
+      this.patienceElapsed = Math.max(
+        0,
+        this.patienceElapsed - BALANCE.patience.fixableResolveReliefSec
+      );
     }
     this.mutateWorldFlags({ interrogationsCount: 1 });
     this.emit();
@@ -1720,7 +1716,7 @@ export class GameState {
       const coolBase = this.hasUpgrade('stabilizer')
         ? GRID_COOL_RATE_STABILIZED
         : GRID_COOL_RATE_BASE;
-      const breachSlowdown = this.breachCount > 0 ? 0.78 : 1;
+      const breachSlowdown = this.breachCount > 0 ? BALANCE.xray.breachCoolSlowdown : 1;
       this.gridLoad = Math.max(0, this.gridLoad - coolBase * breachSlowdown * dt);
       if (Math.round(this.gridLoad) !== prevLoad) {
         changed = true;
@@ -1758,9 +1754,12 @@ export class GameState {
         const wasMissed = !this.dispatchCall.answered;
         const missedDirectiveId = this.dispatchCall.directiveId;
         this.dispatchCall = null;
-        this.dispatchCooldown = this.difficulty === 'paranoia' ? 22 : 30;
+        this.dispatchCooldown =
+          this.difficulty === 'paranoia'
+            ? BALANCE.timings.dispatchCooldownParanoia
+            : BALANCE.timings.dispatchCooldownDefault;
         if (wasMissed) {
-          this.patienceElapsed += 5;
+          this.patienceElapsed += BALANCE.timings.dispatchMissedPenaltySec;
           events.push('dispatch_missed');
           // Even if the call was missed, print the directive sticker via teletype so rules stay fair & visible
           if (missedDirectiveId && this.pendingShiftDirective?.id === missedDirectiveId) {
@@ -1779,7 +1778,7 @@ export class GameState {
           this.dispatchCall = {
             id: `dispatch-${this.dispatchIndex}`,
             text: this.pendingShiftDirective.radioText,
-            remainingSec: 18,
+            remainingSec: BALANCE.timings.dispatchDurationSec,
             answered: false,
             directiveId: this.pendingShiftDirective.id
           };
@@ -1788,7 +1787,7 @@ export class GameState {
           this.dispatchCall = {
             id: `dispatch-${this.dispatchIndex}`,
             text: line,
-            remainingSec: 18,
+            remainingSec: BALANCE.timings.dispatchDurationSec,
             answered: false
           };
         }
@@ -1811,9 +1810,11 @@ export class GameState {
 
     // 1. Spotlight heat & overheat recovery
     const prevHeatRounded = Math.round(this.spotlightHeat);
-    const coolerMult = this.hasUpgrade('cooler') ? 0.58 : 1;
-    const coolantMult = this.coolantActive ? 0.7 : 1;
-    const coolSpeed = this.hasUpgrade('cooler') ? SPOTLIGHT_COOL_RATE * 1.45 : SPOTLIGHT_COOL_RATE;
+    const coolerMult = this.hasUpgrade('cooler') ? BALANCE.spotlight.coolerHeatMult : 1;
+    const coolantMult = this.coolantActive ? BALANCE.spotlight.coolantHeatMult : 1;
+    const coolSpeed = this.hasUpgrade('cooler')
+      ? SPOTLIGHT_COOL_RATE * BALANCE.spotlight.coolerCoolMult
+      : SPOTLIGHT_COOL_RATE;
 
     if (this.spotlightOn) {
       const rate = this.getHeatRate() * coolerMult * coolantMult;
@@ -1840,8 +1841,10 @@ export class GameState {
       const maxPatience = this.getPatienceLimit();
       const prevRatioPct = Math.floor((this.patienceElapsed / maxPatience) * 100);
       const speedMult =
-        this.workspaceView !== 'monitor' || this.interrogation.open ? 0.35 : 1;
-      const breachMult = 1 + this.breachCount * 0.18;
+        this.workspaceView !== 'monitor' || this.interrogation.open
+          ? BALANCE.patience.deskSpeedMult
+          : 1;
+      const breachMult = 1 + this.breachCount * BALANCE.patience.breachStepMult;
       this.patienceElapsed += dt * speedMult * breachMult;
       const ratio = this.patienceElapsed / maxPatience;
       const nextRatioPct = Math.floor(ratio * 100);
@@ -1856,7 +1859,11 @@ export class GameState {
       }
 
       const nextLevel: TensionLevel =
-        ratio >= 0.8 ? 'critical' : ratio >= 0.55 ? 'impatient' : 'calm';
+        ratio >= BALANCE.patience.criticalThreshold
+          ? 'critical'
+          : ratio >= BALANCE.patience.impatientThreshold
+            ? 'impatient'
+            : 'calm';
 
       if (nextLevel !== this.tensionLevel) {
         this.tensionLevel = nextLevel;
@@ -2065,7 +2072,7 @@ export class GameState {
         ? 'ВРЕМЯ ВЫШЛО · 0 ЖИЗНЕЙ'
         : 'МЕДЛЕННАЯ ПРОВЕРКА · −1 ЖИЗНЬ',
       reason:
-        'Превышено время ожидания у шлагбаума — ситуация вышла из-под контроля.',
+        'Водитель не дождался шлагбаума и пошёл на таран.',
       carIndex: this.currentCarIndex,
       creditsDelta: -penalty
     };

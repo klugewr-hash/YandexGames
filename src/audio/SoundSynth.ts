@@ -84,7 +84,9 @@ export class SoundSynth {
     }
 
     if (this.ctx.state === 'suspended' && !this.suspended) {
-      void this.ctx.resume().catch(() => {});
+      void this.ctx.resume().catch((error: unknown) => {
+        console.warn('[KPP9:SoundSynth] AudioContext resume failed during unlock:', error);
+      });
     }
   }
 
@@ -100,10 +102,14 @@ export class SoundSynth {
     if (!this.ctx) return;
     if (suspended) {
       if (this.ctx.state === 'running') {
-        void this.ctx.suspend().catch(() => {});
+        void this.ctx.suspend().catch((error: unknown) => {
+          console.warn('[KPP9:SoundSynth] AudioContext suspend failed:', error);
+        });
       }
     } else if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
+      void this.ctx.resume().catch((error: unknown) => {
+        console.warn('[KPP9:SoundSynth] AudioContext resume failed:', error);
+      });
     }
   }
 

@@ -40,7 +40,7 @@ export function renderJournalMarkup(entries: PassedLogEntry[]): string {
           <h1 id="journal-dialog-title">Журнал проехавших</h1>
           <button type="button" class="retro-btn" data-action="close-journal" autofocus>Закрыть</button>
         </div>
-        <p class="modal-subtitle">Сверяйте госномера: повторный заезд одной машины за смену запрещён.</p>
+        <p class="modal-subtitle">Сверяй госномера: повторный заезд одной машины за смену запрещён.</p>
         <div class="journal-scroll" tabindex="0" role="region" aria-label="Список проехавших автомобилей">
           ${rows}
         </div>

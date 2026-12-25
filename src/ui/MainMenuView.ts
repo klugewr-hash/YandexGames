@@ -48,7 +48,7 @@ export function renderMainMenuMarkup(snapshot: GameSnapshot): string {
         </div>
         <h1 class="menu-title">Ночная смена: КПП-9</h1>
         <p class="menu-lead">
-          Проверяй машины на въезде по камерам, пропускам и рентгену. Не пропускай то, чему здесь не место.
+          Сверяй пропуска, свети прожектором, слушай осциллограф и рентген. Чужих за шлагбаум не пускай.
         </p>
 
         <div class="menu-nav-row" role="navigation" aria-label="Разделы игры">

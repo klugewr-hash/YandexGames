@@ -512,3 +512,51 @@ export interface SaveData {
   difficulty: DifficultyMode;
   updatedAt: number;
 }
+
+export interface BalanceConfig {
+  maxLives: number;
+  fixableHelpBonus: number;
+  dispatchBonus: number;
+  penaltyPerMistake: number;
+  perfectNightBonus: number;
+  dailyCompletionBonus: number;
+  rewardPerCar: Record<DifficultyMode, number>;
+  spotlight: {
+    heatRate: Record<DifficultyMode, number>;
+    coolRate: number;
+    recoveryThreshold: number;
+    coolerHeatMult: number;
+    coolerCoolMult: number;
+    coolantHeatMult: number;
+  };
+  patience: {
+    duration: Record<DifficultyMode, number>;
+    thermosBonusSec: number;
+    denseFogPenaltySec: number;
+    minLimitSec: number;
+    deskSpeedMult: number;
+    breachStepMult: number;
+    impatientThreshold: number;
+    criticalThreshold: number;
+    fixableResolveReliefSec: number;
+  };
+  xray: {
+    durationSec: number;
+    gridCostBase: number;
+    gridCostStabilized: number;
+    gridCoolBase: number;
+    gridCoolStabilized: number;
+    breachCoolSlowdown: number;
+  };
+  timings: {
+    arrivalDurationSec: number;
+    dispatchDurationSec: number;
+    dispatchCooldownDefault: number;
+    dispatchCooldownParanoia: number;
+    dispatchMissedPenaltySec: number;
+    hallucinationCooldownBase: number;
+    hallucinationCooldownThermos: number;
+    autoAdvanceMs: number;
+  };
+}
+

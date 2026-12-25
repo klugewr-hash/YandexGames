@@ -59,8 +59,8 @@ export function renderDossierMarkup(
             <span class="threat-badge ${threat.cls}">${threat.label}</span>
           </div>
           <p class="dossier-meta">
-            Появляется с ночи ${item.minNight}, канал проверки: ${METHOD_LABELS[item.highlightZone]}.
-            Разверните такую машину на посту, чтобы открыть запись.
+            С ночи ${item.minNight}, канал: ${METHOD_LABELS[item.highlightZone]}.
+            Разверни такую машину на посту, чтобы открыть запись.
           </p>
         </article>
       `;

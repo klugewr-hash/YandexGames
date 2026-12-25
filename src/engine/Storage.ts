@@ -83,7 +83,8 @@ function getBrowserLocalStorage(): StorageLike | null {
     if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
       return globalThis.localStorage;
     }
-  } catch {
+  } catch (error) {
+    console.warn('[KPP9:Storage] localStorage unavailable:', error);
     return null;
   }
   return null;
@@ -252,7 +253,8 @@ export class GameStorage {
       if (!raw) return createDefaultSaveData();
       const parsed = JSON.parse(raw) as Partial<SaveData>;
       return sanitizeSaveData(parsed);
-    } catch {
+    } catch (error) {
+      console.warn('[KPP9:Storage] Failed to parse local save, using defaults:', error);
       return createDefaultSaveData();
     }
   }
@@ -262,12 +264,14 @@ export class GameStorage {
     if (this.backend) {
       try {
         this.backend.setItem(STORAGE_KEY, JSON.stringify(clean));
-      } catch {
-        // Ignore storage quota or sandbox restrictions gracefully
+      } catch (error) {
+        console.warn('[KPP9:Storage] Failed to persist local save:', error);
       }
     }
     if (this.cloud) {
-      void this.cloud.saveCloudData(clean).catch(() => {});
+      void this.cloud.saveCloudData(clean).catch((error: unknown) => {
+        console.warn('[KPP9:Storage] Cloud save failed:', error);
+      });
     }
     return clean;
   }
@@ -284,18 +288,21 @@ export class GameStorage {
         if (this.backend) {
           try {
             this.backend.setItem(STORAGE_KEY, JSON.stringify(remote));
-          } catch {
-            // Ignore storage errors
+          } catch (error) {
+            console.warn('[KPP9:Storage] Failed to cache remote save locally:', error);
           }
         }
         return remote;
       }
       if (local.updatedAt > remote.updatedAt) {
-        void this.cloud.saveCloudData(local).catch(() => {});
+        void this.cloud.saveCloudData(local).catch((error: unknown) => {
+          console.warn('[KPP9:Storage] Failed to push newer local save to cloud:', error);
+        });
         return local;
       }
       return local;
-    } catch {
+    } catch (error) {
+      console.warn('[KPP9:Storage] Cloud sync failed, keeping local save:', error);
       return local;
     }
   }
