@@ -8,6 +8,7 @@ import {
 import {
   ANOMALIES,
   CONSUMABLES,
+  CORKBOARD,
   DIRECTIVES,
   ENDLESS_NIGHT_CONFIG,
   NIGHTS,
@@ -73,6 +74,7 @@ import type {
   ShiftPhase,
   TensionLevel,
   UpgradeId,
+  WeatherBiome,
   WorkspaceView,
   WorldFlags,
   XRayPhase
@@ -165,6 +167,7 @@ export interface GameSnapshot {
   dailyMeta: DailyShiftMeta | null;
   nightNumber: number;
   nightConfig: NightConfig;
+  weatherBiome: WeatherBiome;
   briefing: BriefingConfig | null;
   activeEnding: EndingConfig | null;
   cars: CarEncounter[];
@@ -191,6 +194,7 @@ export interface GameSnapshot {
   journalOpen: boolean;
   dossierOpen: boolean;
   shopOpen: boolean;
+  corkboardOpen: boolean;
   slotsOpen: boolean;
   settingsOpen: boolean;
   exitConfirmOpen: boolean;
@@ -268,6 +272,7 @@ export class GameState {
   private journalOpen = false;
   private dossierOpen = false;
   private shopOpen = false;
+  private corkboardOpen = false;
   private slotsOpen = false;
   private settingsOpen = false;
   private exitConfirmOpen = false;
@@ -593,6 +598,7 @@ export class GameState {
       dailyMeta: this.dailyMeta ? { ...this.dailyMeta } : null,
       nightNumber: this.nightNumber,
       nightConfig: this.nightConfig,
+      weatherBiome: this.fuseTripped ? 'blackout' : (this.nightConfig.weatherBiome ?? 'rain'),
       briefing: this.briefing,
       activeEnding: this.activeEnding,
       cars: this.cars,
@@ -623,6 +629,7 @@ export class GameState {
       journalOpen: this.journalOpen,
       dossierOpen: this.dossierOpen,
       shopOpen: this.shopOpen,
+      corkboardOpen: this.corkboardOpen,
       slotsOpen: this.slotsOpen,
       settingsOpen: this.settingsOpen,
       exitConfirmOpen: this.exitConfirmOpen,
@@ -749,6 +756,7 @@ export class GameState {
     if (open) {
       this.dossierOpen = false;
       this.shopOpen = false;
+      this.corkboardOpen = false;
       this.settingsOpen = false;
       this.exitConfirmOpen = false;
     }
@@ -760,6 +768,7 @@ export class GameState {
     if (open) {
       this.dossierOpen = false;
       this.shopOpen = false;
+      this.corkboardOpen = false;
       this.slotsOpen = false;
       this.exitConfirmOpen = false;
       if (this.screen === 'playing' || this.screen === 'feedback') {
@@ -776,6 +785,7 @@ export class GameState {
     if (open) {
       this.dossierOpen = false;
       this.shopOpen = false;
+      this.corkboardOpen = false;
       this.slotsOpen = false;
       this.settingsOpen = false;
     }
@@ -957,6 +967,7 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.corkboardOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -974,6 +985,7 @@ export class GameState {
     this.exitConfirmOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.corkboardOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.pauseReasons.clear();
@@ -988,10 +1000,72 @@ export class GameState {
     this.emit();
   }
 
+  enterBarracks(): boolean {
+    if (
+      this.screen !== 'night_complete' ||
+      this.mode !== 'story' ||
+      this.nightNumber >= this.nights.length
+    ) {
+      return false;
+    }
+    this.dossierOpen = false;
+    this.shopOpen = false;
+    this.corkboardOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.exitConfirmOpen = false;
+    this.screen = 'barracks';
+    this.emit();
+    return true;
+  }
+
+  setCorkboardOpen(open: boolean): void {
+    if (open && this.screen !== 'barracks' && this.screen !== 'menu') {
+      return;
+    }
+    this.corkboardOpen = open;
+    if (open) {
+      this.dossierOpen = false;
+      this.shopOpen = false;
+      this.slotsOpen = false;
+      this.settingsOpen = false;
+      this.exitConfirmOpen = false;
+    }
+    this.emit();
+  }
+
+  collectTape(tapeId: string): void {
+    if (!CORKBOARD.tapes.some((t) => t.id === tapeId)) return;
+    this.mutateWorldFlags({ tapeId });
+    this.emit();
+  }
+
+  payMotherFund(amount = 100): boolean {
+    if (amount <= 0) return false;
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    const remaining = Math.max(0, slot.worldFlags.motherFundGoal - slot.worldFlags.motherFundPaid);
+    if (remaining <= 0) return false;
+    const actual = Math.min(amount, remaining);
+    if (this.save.credits < actual) return false;
+
+    this.persistSave({
+      ...this.save,
+      credits: this.save.credits - actual
+    });
+    this.mutateWorldFlags({ motherFundPaid: actual, humanity: 1 });
+    this.emit();
+    return true;
+  }
+
   setDossierOpen(open: boolean): void {
+    if (open && this.screen !== 'menu' && this.screen !== 'barracks') {
+      return;
+    }
     this.dossierOpen = open;
     if (open) {
       this.shopOpen = false;
+      this.corkboardOpen = false;
+      this.slotsOpen = false;
       this.passOpen = false;
       this.journalOpen = false;
     }
@@ -1002,6 +1076,8 @@ export class GameState {
     this.shopOpen = open;
     if (open) {
       this.dossierOpen = false;
+      this.corkboardOpen = false;
+      this.slotsOpen = false;
       this.passOpen = false;
       this.journalOpen = false;
       if (this.screen === 'playing' || this.screen === 'feedback') {
@@ -1167,6 +1243,7 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.corkboardOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1211,6 +1288,7 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.corkboardOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1280,6 +1358,7 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.corkboardOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1363,6 +1442,7 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.corkboardOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -2279,6 +2359,17 @@ export class GameState {
       totalCorrect,
       bestAccuracy: Math.max(this.save.bestAccuracy, nightAccuracy)
     });
+
+    for (const clue of CORKBOARD.clues) {
+      if (clue.unlockNight <= this.nightNumber) {
+        this.mutateWorldFlags({ clueId: clue.id });
+      }
+    }
+    for (const tape of CORKBOARD.tapes) {
+      if (tape.unlockNight <= this.nightNumber) {
+        this.mutateWorldFlags({ tapeId: tape.id });
+      }
+    }
 
     this.feedback = null;
     this.activeHint = null;

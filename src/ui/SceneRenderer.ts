@@ -6,7 +6,9 @@ import type {
   FeedbackState,
   GameMode,
   HighlightZone,
-  ShiftPhase
+  ShiftPhase,
+  VehicleType,
+  WeatherBiome
 } from '../engine/types';
 
 export interface SceneRenderOptions {
@@ -23,10 +25,144 @@ export interface SceneRenderOptions {
   forestClose?: boolean;
   criticalTension?: boolean;
   hallucination?: ActiveHallucination | null;
+  weatherBiome?: WeatherBiome;
 }
 
-function renderPixelVehicle(car: CarEncounter): string {
+function renderRoofWeatherCap(
+  x: number,
+  y: number,
+  width: number,
+  weatherBiome: WeatherBiome
+): string {
+  if (weatherBiome === 'snow') {
+    return `
+      <rect x="${x}" y="${y - 3}" width="${width}" height="4" fill="#d9e8f2" opacity="0.92" />
+      <rect x="${x + 6}" y="${y - 4}" width="${Math.max(12, width - 12)}" height="2" fill="#f2f8fc" opacity="0.88" />
+    `;
+  }
+  if (weatherBiome === 'ash') {
+    return `
+      <rect x="${x}" y="${y - 2}" width="${width}" height="3" fill="#635748" opacity="0.82" />
+      <rect x="${x + 10}" y="${y - 3}" width="${Math.max(10, width - 22)}" height="2" fill="#85745f" opacity="0.7" />
+    `;
+  }
+  return '';
+}
+
+function renderPixelVehicle(car: CarEncounter, weatherBiome: WeatherBiome = 'rain'): string {
   const { hex, accentHex, type } = car.vehicle;
+
+  if (type === 'ambulance') {
+    return `
+      <g class="car-chassis">
+        <rect x="100" y="124" width="21" height="17" fill="#0d1114" />
+        <rect x="199" y="124" width="21" height="17" fill="#0d1114" />
+        <rect x="87" y="86" width="9" height="11" fill="${accentHex}" />
+        <rect x="224" y="86" width="9" height="11" fill="${accentHex}" />
+        <!-- Roof emergency beacon -->
+        <rect x="148" y="51" width="24" height="6" fill="#182226" />
+        <rect x="150" y="52" width="9" height="4" fill="#3a9bff" />
+        <rect x="161" y="52" width="9" height="4" fill="#ff4747" />
+        <rect x="98" y="57" width="124" height="70" fill="${hex}" />
+        <rect x="96" y="62" width="128" height="65" fill="${hex}" />
+        <!-- Red medical cross & stripe -->
+        <rect x="96" y="102" width="128" height="4" fill="#b32e2e" />
+        <rect x="156" y="60" width="8" height="9" fill="#d9e0dc" />
+        <rect x="159" y="61" width="2" height="7" fill="#c93232" />
+        <rect x="157" y="64" width="6" height="2" fill="#c93232" />
+        ${renderRoofWeatherCap(100, 57, 120, weatherBiome)}
+        <rect x="128" y="106" width="64" height="10" fill="#101518" />
+        <rect x="131" y="108" width="58" height="2" fill="#2b383f" />
+        <rect x="131" y="112" width="58" height="2" fill="#2b383f" />
+        <rect x="92" y="117" width="136" height="12" fill="#1a2024" />
+        <rect x="92" y="116" width="136" height="2" fill="#0b0f12" />
+      </g>
+    `;
+  }
+
+  if (type === 'truck') {
+    return `
+      <g class="car-chassis">
+        <rect x="94" y="122" width="26" height="19" fill="#0d1114" />
+        <rect x="200" y="122" width="26" height="19" fill="#0d1114" />
+        <!-- High canvas cargo tent behind cab -->
+        <rect x="96" y="46" width="128" height="24" fill="${accentHex}" />
+        <rect x="98" y="45" width="124" height="2" fill="#0e1316" />
+        <rect x="108" y="48" width="2" height="20" fill="#0d1215" opacity="0.45" />
+        <rect x="159" y="48" width="2" height="20" fill="#0d1215" opacity="0.45" />
+        <rect x="210" y="48" width="2" height="20" fill="#0d1215" opacity="0.45" />
+        ${renderRoofWeatherCap(98, 46, 124, weatherBiome)}
+        <!-- Heavy Ural front cab & square hood -->
+        <rect x="84" y="84" width="10" height="12" fill="#242e33" />
+        <rect x="226" y="84" width="10" height="12" fill="#242e33" />
+        <rect x="102" y="68" width="116" height="32" fill="${hex}" />
+        <rect x="92" y="96" width="136" height="28" fill="${hex}" />
+        <rect x="122" y="101" width="76" height="15" fill="#101518" />
+        <rect x="128" y="102" width="3" height="13" fill="#2d3a40" />
+        <rect x="140" y="102" width="3" height="13" fill="#2d3a40" />
+        <rect x="152" y="102" width="3" height="13" fill="#2d3a40" />
+        <rect x="164" y="102" width="3" height="13" fill="#2d3a40" />
+        <rect x="176" y="102" width="3" height="13" fill="#2d3a40" />
+        <rect x="188" y="102" width="3" height="13" fill="#2d3a40" />
+        <rect x="88" y="116" width="144" height="13" fill="#192024" />
+        <rect x="88" y="115" width="144" height="2" fill="#0b0f12" />
+      </g>
+    `;
+  }
+
+  if (type === 'volga') {
+    return `
+      <g class="car-chassis">
+        <rect x="100" y="124" width="21" height="16" fill="#0d1114" />
+        <rect x="199" y="124" width="21" height="16" fill="#0d1114" />
+        <rect x="86" y="95" width="11" height="5" fill="${accentHex}" />
+        <rect x="223" y="95" width="11" height="5" fill="${accentHex}" />
+        <rect x="112" y="74" width="96" height="26" fill="${hex}" />
+        <rect x="104" y="82" width="112" height="18" fill="${hex}" />
+        ${renderRoofWeatherCap(112, 74, 96, weatherBiome)}
+        <!-- Wide low executive hood + chrome Volga grille -->
+        <rect x="90" y="98" width="140" height="26" fill="${hex}" />
+        <rect x="90" y="98" width="140" height="2" fill="#7f96a0" opacity="0.35" />
+        <rect x="122" y="103" width="76" height="12" fill="#0d1215" />
+        <rect x="124" y="104" width="72" height="1" fill="#9eb0b8" />
+        <rect x="124" y="114" width="72" height="1" fill="#9eb0b8" />
+        <rect x="132" y="105" width="2" height="9" fill="#70828a" />
+        <rect x="144" y="105" width="2" height="9" fill="#70828a" />
+        <rect x="159" y="105" width="2" height="9" fill="#b4c4cc" />
+        <rect x="174" y="105" width="2" height="9" fill="#70828a" />
+        <rect x="186" y="105" width="2" height="9" fill="#70828a" />
+        <rect x="88" y="117" width="144" height="11" fill="#181f24" />
+        <rect x="92" y="119" width="136" height="2" fill="#a2b4bc" opacity="0.6" />
+      </g>
+    `;
+  }
+
+  if (type === 'utility') {
+    return `
+      <g class="car-chassis">
+        <rect x="100" y="124" width="22" height="17" fill="#0d1114" />
+        <rect x="198" y="124" width="22" height="17" fill="#0d1114" />
+        <!-- Roof ladder & amber utility strobe -->
+        <rect x="108" y="54" width="104" height="4" fill="#3a474d" />
+        <rect x="152" y="50" width="16" height="6" fill="#f0a830" />
+        <rect x="86" y="88" width="10" height="10" fill="${accentHex}" />
+        <rect x="224" y="88" width="10" height="10" fill="${accentHex}" />
+        <rect x="98" y="58" width="124" height="68" fill="${hex}" />
+        <!-- Yellow-black hazard bumper stripe -->
+        <rect x="96" y="101" width="128" height="4" fill="#d99b26" />
+        <rect x="104" y="101" width="8" height="4" fill="#161b1e" />
+        <rect x="128" y="101" width="8" height="4" fill="#161b1e" />
+        <rect x="184" y="101" width="8" height="4" fill="#161b1e" />
+        <rect x="208" y="101" width="8" height="4" fill="#161b1e" />
+        ${renderRoofWeatherCap(100, 58, 120, weatherBiome)}
+        <rect x="126" y="106" width="68" height="10" fill="#101518" />
+        <rect x="129" y="108" width="62" height="2" fill="#2c3a42" />
+        <rect x="129" y="112" width="62" height="2" fill="#2c3a42" />
+        <rect x="92" y="117" width="136" height="12" fill="#1a2024" />
+        <rect x="92" y="116" width="136" height="2" fill="#0b0f12" />
+      </g>
+    `;
+  }
 
   if (type === 'van') {
     return `
@@ -41,6 +177,7 @@ function renderPixelVehicle(car: CarEncounter): string {
         <rect x="223" y="87" width="10" height="1" fill="#0d1215" />
         <rect x="100" y="60" width="120" height="68" fill="${hex}" />
         <rect x="97" y="64" width="126" height="64" fill="${hex}" />
+        ${renderRoofWeatherCap(100, 60, 120, weatherBiome)}
         <rect x="101" y="61" width="118" height="2" fill="#89bcc4" opacity="0.35" />
         <rect x="220" y="65" width="2" height="58" fill="#f0a848" opacity="0.32" />
         <rect x="100" y="59" width="120" height="2" fill="#0e1316" />
@@ -72,6 +209,7 @@ function renderPixelVehicle(car: CarEncounter): string {
         <rect x="197" y="67" width="3" height="4" fill="#182126" />
         <rect x="106" y="70" width="108" height="28" fill="${hex}" />
         <rect x="102" y="76" width="116" height="22" fill="${hex}" />
+        ${renderRoofWeatherCap(106, 70, 108, weatherBiome)}
         <rect x="106" y="69" width="108" height="2" fill="#0e1316" />
         <rect x="107" y="71" width="106" height="2" fill="#89bcc4" opacity="0.32" />
         <rect x="94" y="97" width="132" height="29" fill="${hex}" />
@@ -103,6 +241,7 @@ function renderPixelVehicle(car: CarEncounter): string {
         <rect x="223" y="92" width="11" height="7" fill="${accentHex}" />
         <rect x="110" y="72" width="100" height="26" fill="${hex}" />
         <rect x="104" y="80" width="112" height="18" fill="${hex}" />
+        ${renderRoofWeatherCap(110, 72, 100, weatherBiome)}
         <rect x="110" y="71" width="100" height="2" fill="#0e1316" />
         <rect x="111" y="73" width="98" height="2" fill="#89bcc4" opacity="0.32" />
         <rect x="93" y="97" width="134" height="28" fill="${hex}" />
@@ -130,6 +269,7 @@ function renderPixelVehicle(car: CarEncounter): string {
       <rect x="114" y="75" width="92" height="25" fill="${hex}" />
       <rect x="108" y="82" width="104" height="18" fill="${hex}" />
       <rect x="102" y="90" width="116" height="10" fill="${hex}" />
+      ${renderRoofWeatherCap(114, 75, 92, weatherBiome)}
       <rect x="114" y="74" width="92" height="2" fill="#0e1316" />
       <rect x="115" y="76" width="90" height="2" fill="#89bcc4" opacity="0.34" />
       <rect x="94" y="99" width="132" height="25" fill="${hex}" />
@@ -739,7 +879,7 @@ function renderSideProfileCar(
   x: number,
   y: number,
   scale: number,
-  type: 'sedan' | 'suv' | 'van' | 'pickup',
+  type: VehicleType,
   hex: string,
   accentHex: string,
   headlightsOn: boolean,
@@ -747,7 +887,40 @@ function renderSideProfileCar(
 ): string {
   const s = scale.toFixed(2);
   let bodySvg = '';
-  if (type === 'van') {
+  if (type === 'ambulance') {
+    bodySvg = `
+      <rect x="0" y="6" width="56" height="24" fill="${hex}" />
+      <rect x="26" y="3" width="8" height="3" fill="#ff4747" />
+      <rect x="0" y="18" width="56" height="3" fill="#b32e2e" />
+      <rect x="38" y="9" width="14" height="8" fill="#13262e" />
+      <rect x="14" y="10" width="8" height="6" fill="#d9e0dc" />
+      <rect x="17" y="11" width="2" height="4" fill="#c93232" />
+      <rect x="15" y="12" width="6" height="2" fill="#c93232" />
+    `;
+  } else if (type === 'truck') {
+    bodySvg = `
+      <rect x="0" y="3" width="34" height="25" fill="${accentHex}" />
+      <rect x="35" y="9" width="14" height="19" fill="${hex}" />
+      <rect x="39" y="11" width="9" height="7" fill="#13262e" />
+      <rect x="48" y="16" width="10" height="12" fill="${hex}" />
+    `;
+  } else if (type === 'volga') {
+    bodySvg = `
+      <rect x="-2" y="17" width="60" height="13" fill="${hex}" />
+      <rect x="13" y="8" width="29" height="10" fill="${hex}" />
+      <rect x="16" y="10" width="10" height="7" fill="#13262e" />
+      <rect x="29" y="10" width="11" height="7" fill="#13262e" />
+      <rect x="0" y="21" width="56" height="1" fill="#a2b4bc" opacity="0.6" />
+    `;
+  } else if (type === 'utility') {
+    bodySvg = `
+      <rect x="0" y="7" width="56" height="23" fill="${hex}" />
+      <rect x="6" y="4" width="38" height="3" fill="#4f6169" />
+      <rect x="28" y="3" width="6" height="3" fill="#f0a830" />
+      <rect x="38" y="10" width="14" height="8" fill="#13262e" />
+      <rect x="0" y="21" width="56" height="3" fill="#d99b26" />
+    `;
+  } else if (type === 'van') {
     bodySvg = `
       <rect x="0" y="6" width="56" height="24" fill="${hex}" />
       <rect x="1" y="5" width="54" height="2" fill="${accentHex}" />
@@ -823,7 +996,7 @@ function renderCam4Queue(
 ): string {
   // Side-angle highway view: cars lined up left-to-right waiting toward KPP-9 on the right
   const previewList: Array<{
-    type: 'sedan' | 'suv' | 'van' | 'pickup';
+    type: VehicleType;
     hex: string;
     accentHex: string;
     headlightsOn: boolean;
@@ -831,10 +1004,10 @@ function renderCam4Queue(
   }> =
     mode === 'endless'
       ? [
-          { type: 'sedan', hex: '#435b6e', accentHex: '#2c3d4a', headlightsOn: true },
-          { type: 'suv', hex: '#3d5444', accentHex: '#28382d', headlightsOn: true },
-          { type: 'van', hex: '#8c7e62', accentHex: '#635843', headlightsOn: true },
-          { type: 'pickup', hex: '#6e3b38', accentHex: '#4a2624', headlightsOn: true }
+          { type: 'volga', hex: '#28333b', accentHex: '#182026', headlightsOn: true },
+          { type: 'ambulance', hex: '#747f86', accentHex: '#525b61', headlightsOn: true },
+          { type: 'truck', hex: '#2f4b44', accentHex: '#1f332e', headlightsOn: true },
+          { type: 'utility', hex: '#384c5e', accentHex: '#253442', headlightsOn: true }
         ]
       : upcomingCars.slice(0, 4).map((c, idx) => ({
           type: c.vehicle.type,
@@ -969,7 +1142,8 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
     highlightZone,
     forestClose = false,
     criticalTension = false,
-    hallucination = null
+    hallucination = null,
+    weatherBiome = 'rain'
   } = options;
 
   if (camera === 'cam2') {
@@ -1024,8 +1198,13 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
   const isRadioStatic = Boolean(car?.radioStatic);
 
   if (car) {
-    const windshieldY = car.vehicle.type === 'van' ? 72 : 77;
-    const windshieldH = car.vehicle.type === 'van' ? 27 : 23;
+    const isTallCab =
+      car.vehicle.type === 'van' ||
+      car.vehicle.type === 'ambulance' ||
+      car.vehicle.type === 'utility' ||
+      car.vehicle.type === 'truck';
+    const windshieldY = isTallCab ? 72 : 77;
+    const windshieldH = isTallCab ? 27 : 23;
 
     if (car.headlightsOn) {
       wetReflectionsSvg = `
@@ -1112,7 +1291,7 @@ export function renderCheckpointScene(options: SceneRenderOptions): string {
       ${wetReflectionsSvg}
 
       <g class="vehicle-group ${vehicleMotionClass}">
-        ${renderPixelVehicle(car)}
+        ${renderPixelVehicle(car, weatherBiome)}
 
         <rect
           x="113"

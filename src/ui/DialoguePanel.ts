@@ -1,57 +1,9 @@
 import type {
   CarEncounter,
-  DriverAppearance,
   InterrogationState,
   OscilloscopeProfile
 } from '../engine/types';
-
-function renderMiniDriverPortrait(driver: DriverAppearance, isEmpty: boolean, isDistorted: boolean): string {
-  if (isEmpty) {
-    return `
-      <svg class="interrogate-portrait" viewBox="0 0 48 48" shape-rendering="crispEdges" aria-hidden="true">
-        <rect width="48" height="48" fill="#10181a" />
-        <rect x="12" y="14" width="24" height="14" fill="#1b262b" stroke="#425961" stroke-width="1" />
-        <rect x="10" y="30" width="28" height="16" fill="#162024" />
-        <text x="24" y="24" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="7" font-weight="800" fill="#7c969e">ПУСТО</text>
-      </svg>
-    `;
-  }
-  if (isDistorted) {
-    return `
-      <svg class="interrogate-portrait" viewBox="0 0 48 48" shape-rendering="crispEdges" aria-hidden="true">
-        <rect width="48" height="48" fill="#111618" />
-        <rect x="18" y="6" width="12" height="24" fill="#d8e0d4" />
-        <rect x="12" y="32" width="24" height="16" fill="#0d1214" />
-      </svg>
-    `;
-  }
-  return `
-    <svg class="interrogate-portrait" viewBox="0 0 48 48" shape-rendering="crispEdges" aria-hidden="true">
-      <rect width="48" height="48" fill="#10191c" />
-      <rect x="8" y="32" width="32" height="16" fill="${driver.coatHex}" />
-      <rect x="16" y="30" width="16" height="8" fill="${driver.collarHex}" />
-      <rect x="14" y="12" width="20" height="20" fill="${driver.skinHex}" />
-      <rect x="12" y="8" width="24" height="8" fill="${driver.hatHex}" />
-      ${
-        driver.hasGlasses
-          ? `<rect x="16" y="18" width="6" height="4" fill="#162226" />
-             <rect x="26" y="18" width="6" height="4" fill="#162226" />
-             <rect x="22" y="19" width="4" height="1" fill="#162226" />
-             <rect x="17" y="19" width="4" height="2" fill="#9bc7c2" />
-             <rect x="27" y="19" width="4" height="2" fill="#9bc7c2" />`
-          : `<rect x="17" y="19" width="3" height="2" fill="#171d20" />
-             <rect x="28" y="19" width="3" height="2" fill="#171d20" />`
-      }
-      ${
-        driver.facialHair === 'beard'
-          ? `<rect x="14" y="25" width="20" height="7" fill="#2c241d" />`
-          : driver.facialHair === 'mustache'
-            ? `<rect x="18" y="24" width="12" height="3" fill="#3a332b" />`
-            : `<rect x="20" y="26" width="8" height="2" fill="#3a423d" />`
-      }
-    </svg>
-  `;
-}
+import { renderDriverPortraitSvg } from './NpcPortraitRenderer';
 
 export function renderOscilloscopeSvg(profile: OscilloscopeProfile, active: boolean): string {
   const stroke =
@@ -174,7 +126,12 @@ export function renderInterrogationMarkup(
         </div>
 
         <div class="interrogate-top">
-          ${renderMiniDriverPortrait(car.driver, car.driverState === 'empty', car.driverState === 'distorted')}
+          ${renderDriverPortraitSvg(car.driver, {
+            isEmpty: car.driverState === 'empty',
+            isDistorted: car.driverState === 'distorted',
+            nervous: interrogation.lastOscilloscope === 'nervous',
+            blinkless: car.blinklessStare
+          })}
           <div class="osc-box ${oscAlert ? 'is-osc-alert' : ''}">
             <div class="osc-head">
               <span>ОСЦИЛЛОГРАФ РЕЧИ</span>

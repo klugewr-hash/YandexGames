@@ -176,6 +176,7 @@ export interface NightConfig {
   title: string;
   shiftDate: string;
   expiredDate: string;
+  weatherBiome?: WeatherBiome;
   carCount: number;
   anomalyCount: number;
   firstCarSafe: boolean;
@@ -211,7 +212,55 @@ export interface DialogueConfig {
   byAnomaly: Record<AnomalyId, string[]>;
 }
 
-export type VehicleType = 'sedan' | 'suv' | 'van' | 'pickup';
+export type WeatherBiome = 'rain' | 'fog' | 'storm' | 'snow' | 'ash' | 'blackout';
+
+export interface BiomeConfig {
+  id: WeatherBiome;
+  label: string;
+  osdTag: string;
+  audioMode: 'rain' | 'storm' | 'blizzard' | 'ash' | 'blackout';
+  particleMode: 'rain' | 'fog' | 'storm' | 'snow' | 'ash' | 'blackout';
+  roofOverlay: 'wet' | 'snow' | 'ash' | 'none';
+  description: string;
+}
+
+export type NpcId = 'mikhalych' | 'anna' | 'krasnov' | 'lena' | 'volkov' | 'passenger';
+export type NpcExpression = 'calm' | 'nervous' | 'distorted';
+
+export interface CorkboardClue {
+  id: string;
+  title: string;
+  unlockNight: number;
+  x: number;
+  y: number;
+  category: 'document' | 'forensic' | 'audio' | 'dossier' | 'anomaly';
+  summary: string;
+  linksTo: string[];
+}
+
+export interface VolkovTape {
+  id: string;
+  code: string;
+  title: string;
+  unlockNight: number;
+  durationLabel: string;
+  transcript: string;
+}
+
+export interface CorkboardConfig {
+  clues: CorkboardClue[];
+  tapes: VolkovTape[];
+}
+
+export type VehicleType =
+  | 'sedan'
+  | 'suv'
+  | 'van'
+  | 'pickup'
+  | 'ambulance'
+  | 'truck'
+  | 'volga'
+  | 'utility';
 export type VehicleColorId = 'slate' | 'forest' | 'rust' | 'sand' | 'white';
 
 export interface VehicleInfo {
@@ -233,6 +282,7 @@ export type DriverPersonaId =
 
 export interface DriverAppearance {
   personaId: DriverPersonaId;
+  npcId?: NpcId;
   roleLabel: string;
   skinHex: string;
   coatHex: string;
@@ -354,6 +404,7 @@ export type GameScreen =
   | 'playing'
   | 'feedback'
   | 'night_complete'
+  | 'barracks'
   | 'game_over'
   | 'victory'
   | 'exited';
@@ -411,6 +462,8 @@ export interface WorldFlags {
   fixableDenied: number;
   interrogationsCount: number;
   uvChecksCount: number;
+  motherFundPaid: number;
+  motherFundGoal: number;
   npcDecisions: Record<string, string>;
   discoveredClues: string[];
   collectedTapes: string[];

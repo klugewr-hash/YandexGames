@@ -4053,4 +4053,797 @@ dialog.dossier-dialog {
   }
 }
 
+/* ==========================================================================
+   Phase 3 & Classic Game Title Screen, 6 Weather Biomes, Barracks & Corkboard
+   ========================================================================== */
+
+/* Full-bleed Classic Game Title Screen */
+.screen-overlay.is-title-screen {
+  padding: 0;
+  background:
+    linear-gradient(180deg, rgba(6, 10, 12, 0.72) 0%, rgba(6, 10, 12, 0.28) 42%, rgba(6, 10, 12, 0.74) 100%),
+    var(--menu-bg) center / cover no-repeat;
+}
+
+.title-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(22px, 5dvh, 52px) clamp(18px, 4vw, 48px) clamp(24px, 6dvh, 56px);
+  overflow: hidden;
+}
+
+.title-rain-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.24;
+  background-image: repeating-linear-gradient(
+    -74deg,
+    transparent 0 18px,
+    rgba(182, 214, 224, 0.34) 18px 19px,
+    transparent 19px 44px
+  );
+  background-size: 140px 140px;
+  animation: titleRainFall 0.65s linear infinite;
+}
+
+@keyframes titleRainFall {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -32px 140px;
+  }
+}
+
+.title-header {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  margin-top: clamp(4px, 1.5dvh, 18px);
+}
+
+.title-logo {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(2px, 0.8dvh, 8px);
+  text-transform: uppercase;
+}
+
+.title-logo-main {
+  font-size: clamp(1.8rem, 4.4vw, 3.6rem);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1.04;
+  color: #edf3ee;
+  text-shadow:
+    0 3px 0 #0b1114,
+    0 0 24px rgba(10, 18, 22, 0.92),
+    0 0 10px rgba(242, 184, 75, 0.28);
+}
+
+.title-logo-sub {
+  font-size: clamp(1.35rem, 3vw, 2.35rem);
+  font-weight: 900;
+  letter-spacing: 0.34em;
+  line-height: 1;
+  color: #f3b54a;
+  padding: 4px 16px 5px 22px;
+  background: rgba(11, 16, 18, 0.72);
+  border: 2px solid rgba(243, 181, 74, 0.65);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.65),
+    inset 0 0 12px rgba(243, 181, 74, 0.14);
+}
+
+.title-menu-stack {
+  position: relative;
+  z-index: 2;
+  width: min(320px, 78vw);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.4dvh, 12px);
+  margin-bottom: clamp(4px, 2dvh, 22px);
+}
+
+.title-btn {
+  width: 100%;
+  min-block-size: clamp(38px, 6.2dvh, 48px);
+  padding: 8px 18px;
+  background: rgba(12, 18, 20, 0.84);
+  color: #e4ece6;
+  border: 2px solid rgba(154, 178, 172, 0.45);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: clamp(0.84rem, 1.3vw, 1.02rem);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 110ms ease, background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.title-btn:hover,
+.title-btn:focus-visible {
+  transform: translateY(-1px);
+  background: rgba(24, 34, 36, 0.94);
+  border-color: #f3b54a;
+  color: #fff6dc;
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(243, 181, 74, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.65);
+}
+
+.title-btn-primary {
+  background: linear-gradient(180deg, #c97d27 0%, #985513 100%);
+  border-color: #f6cf70;
+  color: #fff9eb;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.title-btn-primary:hover,
+.title-btn-primary:focus-visible {
+  background: linear-gradient(180deg, #df8f32 0%, #ae6319 100%);
+  border-color: #ffe399;
+  color: #ffffff;
+}
+
+.title-btn-exit {
+  border-color: rgba(188, 92, 86, 0.48);
+  color: #e8c7c4;
+}
+
+.title-btn-exit:hover,
+.title-btn-exit:focus-visible {
+  background: rgba(88, 24, 24, 0.9);
+  border-color: #ef6f68;
+  color: #ffeceb;
+}
+
+/* SaveSlotsModal slot picker & extras bar */
+.slot-pick-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+
+.slot-pick-row .diff-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.slot-pick-row small {
+  font-size: 0.64rem;
+  opacity: 0.82;
+}
+
+.slots-extras-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid rgba(110, 102, 82, 0.45);
+}
+
+/* 6 Weather Biome Atmospheric Layers on #kpp-window */
+.kpp-window[data-biome='fog'] .rain-overlay {
+  opacity: 0.55;
+  background-image:
+    radial-gradient(ellipse at 25% 60%, rgba(196, 218, 220, 0.34), transparent 58%),
+    radial-gradient(ellipse at 78% 45%, rgba(186, 210, 214, 0.3), transparent 55%),
+    linear-gradient(180deg, rgba(164, 192, 198, 0.16) 0%, rgba(182, 206, 210, 0.28) 100%);
+  background-size: 160% 100%;
+  animation: fogDrift 9s ease-in-out infinite alternate;
+}
+
+@keyframes fogDrift {
+  from { background-position: 0% 0%; }
+  to { background-position: 100% 0%; }
+}
+
+.kpp-window[data-biome='storm'] .rain-overlay {
+  opacity: 0.62;
+  background-image: repeating-linear-gradient(
+    -68deg,
+    transparent 0 10px,
+    rgba(196, 224, 242, 0.48) 10px 11px,
+    transparent 11px 24px
+  );
+  background-size: 96px 96px;
+  animation: titleRainFall 0.36s linear infinite;
+}
+
+.kpp-window[data-biome='snow'] {
+  box-shadow: inset 0 0 28px rgba(176, 224, 248, 0.32);
+}
+
+.kpp-window[data-biome='snow'] .rain-overlay {
+  opacity: 0.68;
+  background-image:
+    radial-gradient(2px 2px at 14px 18px, rgba(235, 248, 255, 0.85), transparent 65%),
+    radial-gradient(2px 2px at 48px 54px, rgba(220, 240, 255, 0.72), transparent 65%),
+    radial-gradient(1.5px 1.5px at 84px 26px, rgba(240, 250, 255, 0.8), transparent 65%),
+    radial-gradient(2px 2px at 112px 74px, rgba(215, 236, 252, 0.68), transparent 65%);
+  background-size: 128px 96px;
+  animation: snowFall 3.2s linear infinite;
+}
+
+@keyframes snowFall {
+  from { background-position: 0 0; }
+  to { background-position: 28px 96px; }
+}
+
+.kpp-window[data-biome='ash'] {
+  box-shadow: inset 0 0 34px rgba(214, 114, 42, 0.32);
+}
+
+.kpp-window[data-biome='ash'] .rain-overlay {
+  opacity: 0.72;
+  background-image:
+    radial-gradient(2px 2px at 22px 20px, rgba(255, 168, 84, 0.85), transparent 70%),
+    radial-gradient(1.8px 1.8px at 66px 48px, rgba(235, 122, 62, 0.7), transparent 70%),
+    radial-gradient(2px 2px at 96px 78px, rgba(214, 198, 182, 0.62), transparent 70%),
+    linear-gradient(180deg, rgba(84, 42, 18, 0.14), rgba(112, 54, 22, 0.24));
+  background-size: 120px 100px;
+  animation: ashDrift 4.4s linear infinite;
+}
+
+@keyframes ashDrift {
+  from { background-position: 0 0; }
+  to { background-position: -40px 100px; }
+}
+
+.kpp-window[data-biome='blackout'] .rain-overlay {
+  opacity: 0.82;
+  background-image:
+    radial-gradient(circle at 50% 45%, rgba(190, 32, 32, 0.26), rgba(4, 6, 8, 0.68) 72%);
+  animation: blackoutBeacon 1.6s ease-in-out infinite;
+}
+
+@keyframes blackoutBeacon {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.92; }
+}
+
+/* Morning Barracks Hub Screen */
+.screen-overlay.is-barracks-screen {
+  padding: clamp(10px, 2vw, 24px);
+  background:
+    linear-gradient(180deg, rgba(16, 22, 24, 0.66) 0%, rgba(20, 24, 22, 0.84) 100%),
+    var(--barracks-bg) center / cover no-repeat;
+}
+
+.barracks-stage {
+  width: min(980px, 96vw);
+  max-height: 94dvh;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.4dvh, 14px);
+  padding: clamp(12px, 1.8vw, 20px);
+  background: rgba(20, 24, 22, 0.88);
+  border: 2px solid #8a7b5c;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+  color: #ebe6d7;
+  overflow-y: auto;
+}
+
+.barracks-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(176, 158, 118, 0.35);
+}
+
+.barracks-top-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.barracks-badge {
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #f3b54a;
+}
+
+.barracks-title {
+  margin: 0;
+  font-size: clamp(1.05rem, 1.8vw, 1.45rem);
+  color: #f7f1e1;
+}
+
+.barracks-top-right {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.barracks-pill {
+  padding: 4px 10px;
+  background: rgba(12, 16, 15, 0.82);
+  border: 1px solid rgba(176, 158, 118, 0.42);
+  font-size: 0.76rem;
+  color: #d6d0be;
+}
+
+.barracks-pill strong {
+  color: #f6cf56;
+}
+
+.barracks-grid {
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: clamp(10px, 1.6vw, 16px);
+  align-items: stretch;
+}
+
+.barracks-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: clamp(10px, 1.4vw, 15px);
+  background: rgba(29, 34, 31, 0.9);
+  border: 1px solid rgba(154, 142, 112, 0.38);
+}
+
+.barracks-card-head {
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #d9a44c;
+}
+
+.barracks-summary {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.42;
+  color: #f5f0e2;
+  font-weight: 700;
+}
+
+.barracks-note {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: #c7c4b5;
+}
+
+.barracks-forecast {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: rgba(14, 22, 24, 0.82);
+  border-left: 3px solid #6cb8c4;
+  font-size: 0.74rem;
+  color: #c8dce0;
+}
+
+.barracks-forecast-label {
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  color: #82c4d0;
+  font-weight: 800;
+}
+
+.barracks-forecast strong {
+  color: #eff8fa;
+  font-size: 0.82rem;
+}
+
+.barracks-fund {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  background: rgba(18, 20, 18, 0.78);
+  border: 1px solid rgba(196, 152, 86, 0.36);
+}
+
+.barracks-fund-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: #dfd8c6;
+}
+
+.barracks-fund-head strong {
+  color: #7ee8a8;
+}
+
+.barracks-fund-track {
+  height: 8px;
+  background: #101412;
+  border: 1px solid #4c524a;
+  overflow: hidden;
+}
+
+.barracks-fund-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3f9c67 0%, #7ee8a8 100%);
+  transition: width 220ms ease;
+}
+
+.barracks-fund-btn {
+  align-self: flex-start;
+  min-block-size: 32px;
+  padding: 5px 12px;
+  font-size: 0.74rem;
+}
+
+.barracks-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.barracks-hub-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 12px;
+  background: rgba(16, 22, 20, 0.86);
+  border: 2px solid rgba(142, 152, 136, 0.42);
+  color: #eef2e8;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 110ms ease, background 110ms ease, transform 100ms ease;
+}
+
+.barracks-hub-btn:hover,
+.barracks-hub-btn:focus-visible {
+  border-color: #f3b54a;
+  background: rgba(32, 38, 30, 0.94);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.barracks-hub-btn.is-highlight {
+  border-color: rgba(243, 181, 74, 0.72);
+}
+
+.barracks-hub-title {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #fff6e0;
+}
+
+.barracks-hub-meta {
+  font-size: 0.7rem;
+  color: #b8c2b4;
+}
+
+.barracks-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Corkboard, Volkov Tapes & 6-NPC Roster Modal */
+.corkboard-card {
+  width: min(740px, 95dvw);
+}
+
+.cork-scroll {
+  max-height: 58dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+}
+
+.cork-board-canvas {
+  position: relative;
+  width: 100%;
+  height: clamp(190px, 34dvh, 270px);
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 224, 172, 0.08), transparent 45%),
+    repeating-radial-gradient(circle at 0 0, rgba(36, 22, 12, 0.16) 0 1px, transparent 1px 7px),
+    #6b4c30;
+  border: 4px solid #362314;
+  box-shadow: inset 0 0 26px rgba(18, 10, 4, 0.65);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.cork-threads-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cork-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 158px;
+  padding: 5px 8px 6px;
+  background: #f4ead2;
+  color: #201a12;
+  border: 1px solid #594630;
+  box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.cork-pin.is-locked {
+  background: #968773;
+  color: #3a3126;
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.cork-pin.is-selected {
+  outline: 2px solid #f3b54a;
+  background: #fff7e2;
+  z-index: 3;
+}
+
+.cork-pin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c73232;
+  border: 1px solid #4d1010;
+  display: inline-block;
+}
+
+.cork-pin.is-locked .cork-pin-dot {
+  background: #5c5347;
+}
+
+.cork-detail-box {
+  padding: 8px 10px;
+  background: #171d1b;
+  border: 2px solid var(--os-ink);
+  color: #e4ede6;
+}
+
+.cork-detail-title {
+  display: block;
+  font-size: 0.8rem;
+  color: #f3b54a;
+  margin-bottom: 3px;
+}
+
+.cork-detail-text {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.42;
+  color: #d6e2da;
+}
+
+.tape-deck-panel {
+  display: grid;
+  grid-template-columns: 0.95fr 1.05fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.tape-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tape-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  background: #1a211f;
+  color: #e4eee8;
+  border: 2px solid #3c4a46;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tape-item:hover:not(:disabled),
+.tape-item.is-active {
+  border-color: #f3b54a;
+  background: #272f29;
+}
+
+.tape-item.is-locked {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.tape-code {
+  padding: 1px 5px;
+  background: #362b1c;
+  color: #f3b54a;
+  font-weight: 900;
+  font-size: 0.64rem;
+}
+
+.tape-title {
+  font-weight: 700;
+}
+
+.tape-dur {
+  font-size: 0.64rem;
+  color: #9cb4ab;
+}
+
+.tape-transcript-box {
+  padding: 10px 12px;
+  background: #121817;
+  border: 2px solid var(--os-ink);
+  color: #dce8e0;
+  min-height: 140px;
+}
+
+.tape-transcript-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid #31403c;
+  font-size: 0.68rem;
+  font-weight: 900;
+  color: #f3b54a;
+}
+
+.tape-transcript-text {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.48;
+  color: #e4eee7;
+}
+
+.npc-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.npc-roster-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  background: #18201e;
+  border: 1px solid #3c4d48;
+  color: #e4eee7;
+}
+
+.npc-roster-portrait,
+.npc-portrait-svg {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border: 2px solid #0e1312;
+  background: #10191c;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.npc-roster-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.npc-roster-meta strong {
+  font-size: 0.74rem;
+  color: #f7eed6;
+}
+
+.npc-roster-meta span {
+  font-size: 0.64rem;
+  line-height: 1.25;
+  color: #a9bdb5;
+}
+
+/* Compact Mobile Landscape (844x390) for Title Screen, Barracks & Corkboard */
+@media (max-height: 500px) {
+  .title-screen {
+    padding: 14px 20px 14px;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .title-header {
+    margin-top: 0;
+  }
+
+  .title-logo-main {
+    font-size: clamp(1.35rem, 3.2vw, 2rem);
+  }
+
+  .title-logo-sub {
+    font-size: clamp(0.95rem, 2.2vw, 1.3rem);
+    padding: 2px 12px 3px 16px;
+  }
+
+  .title-menu-stack {
+    width: min(270px, 60vw);
+    gap: 6px;
+    margin-bottom: 0;
+  }
+
+  .title-btn {
+    min-block-size: 32px;
+    padding: 5px 12px;
+    font-size: 0.76rem;
+  }
+
+  .barracks-stage {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+
+  .barracks-card {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .barracks-summary,
+  .barracks-note {
+    font-size: 0.72rem;
+  }
+
+  .barracks-hub-btn {
+    padding: 6px 9px;
+  }
+
+  .cork-board-canvas {
+    height: 145px;
+  }
+
+  .cork-pin {
+    max-width: 126px;
+    padding: 3px 5px;
+    font-size: 0.58rem;
+  }
+
+  .tape-deck-panel {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .npc-roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .npc-roster-portrait {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "rain",
+    "label": "Ноябрьский дождь",
+    "osdTag": "ДОЖДЬ",
+    "audioMode": "rain",
+    "particleMode": "rain",
+    "roofOverlay": "wet",
+    "description": "Мокрый асфальт и косой ливень на стекле будки."
+  },
+  {
+    "id": "fog",
+    "label": "Белая стена тумана",
+    "osdTag": "ТУМАН",
+    "audioMode": "rain",
+    "particleMode": "fog",
+    "roofOverlay": "wet",
+    "description": "Густая пелена вплотную к сетке. Дальний лес едва виден."
+  },
+  {
+    "id": "storm",
+    "label": "Гроза на периметре",
+    "osdTag": "ГРОЗА",
+    "audioMode": "storm",
+    "particleMode": "storm",
+    "roofOverlay": "wet",
+    "description": "Шквальный ливень и вспышки молний, высвечивающие ели."
+  },
+  {
+    "id": "snow",
+    "label": "Первый снег и наледь",
+    "osdTag": "СНЕГ",
+    "audioMode": "blizzard",
+    "particleMode": "snow",
+    "roofOverlay": "snow",
+    "description": "Морозный ветер, изморозь по краям объектива и снег на крышах машин."
+  },
+  {
+    "id": "ash",
+    "label": "Пепельный смог",
+    "osdTag": "ПЕПЕЛ",
+    "audioMode": "ash",
+    "particleMode": "ash",
+    "roofOverlay": "ash",
+    "description": "Янтарная дымка со стороны промзоны, в воздухе кружат хлопья сажи."
+  },
+  {
+    "id": "blackout",
+    "label": "Карантинный блэкаут",
+    "osdTag": "БЛЭКАУТ",
+    "audioMode": "blackout",
+    "particleMode": "blackout",
+    "roofOverlay": "none",
+    "description": "Основное освещение погасло. Дорогу режет красный аварийный маяк."
+  }
+]

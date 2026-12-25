@@ -1,4 +1,4 @@
-import type { GameSettings } from '../engine/types';
+import type { GameSettings, WeatherBiome } from '../engine/types';
 
 export class SoundSynth {
   private ctx: AudioContext | null = null;
@@ -7,8 +7,10 @@ export class SoundSynth {
   private sfxGain: GainNode | null = null;
   private voiceGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private rainFilter: BiquadFilterNode | null = null;
   private staticGain: GainNode | null = null;
   private dreadGain: GainNode | null = null;
+  private currentBiome: WeatherBiome = 'rain';
   private muted = false;
   private suspended = false;
   private staticActive = false;
@@ -122,6 +124,46 @@ export class SoundSynth {
         0.06
       );
     }
+  }
+
+  setWeatherBiome(biome: WeatherBiome): void {
+    if (this.currentBiome === biome) return;
+    this.currentBiome = biome;
+    if (!this.ctx || !this.rainFilter || !this.rainGain) return;
+    const now = this.ctx.currentTime;
+    const profile: Record<WeatherBiome, { freq: number; gain: number; q: number }> = {
+      rain: { freq: 620, gain: 0.08, q: 0.8 },
+      fog: { freq: 380, gain: 0.05, q: 1.1 },
+      storm: { freq: 920, gain: 0.11, q: 0.7 },
+      snow: { freq: 460, gain: 0.075, q: 3.4 },
+      ash: { freq: 290, gain: 0.065, q: 2.2 },
+      blackout: { freq: 180, gain: 0.045, q: 4.0 }
+    };
+    const p = profile[biome];
+    this.rainFilter.frequency.setTargetAtTime(p.freq, now, 0.35);
+    this.rainFilter.Q.setTargetAtTime(p.q, now, 0.35);
+    if (!this.dreadActive) {
+      this.rainGain.gain.setTargetAtTime(p.gain, now, 0.35);
+    }
+  }
+
+  playTapeClick(): void {
+    if (!this.canPlay() || !this.sfxGain) return;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    [180, 420, 260].forEach((freq, idx) => {
+      const t = now + idx * 0.05;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + 0.05);
+    });
   }
 
   playTestTone(channel: 'sfx' | 'voice'): void {
@@ -742,12 +784,16 @@ export class SoundSynth {
     const rainFilter = ctx.createBiquadFilter();
     rainFilter.type = 'lowpass';
     rainFilter.frequency.value = 620;
+    this.rainFilter = rainFilter;
     this.rainGain = ctx.createGain();
     this.rainGain.gain.value = this.dreadActive ? 0.012 : 0.08;
     rainSource.connect(rainFilter);
     rainFilter.connect(this.rainGain);
     this.rainGain.connect(this.ambienceGain);
     rainSource.start();
+    const initialBiome = this.currentBiome;
+    this.currentBiome = 'rain';
+    this.setWeatherBiome(initialBiome);
 
     // Radio static channel
     const staticSource = ctx.createBufferSource();

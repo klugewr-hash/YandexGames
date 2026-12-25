@@ -1,4 +1,6 @@
 import anomaliesJson from '../config/anomalies.json';
+import biomesJson from '../config/biomes.json';
+import corkboardJson from '../config/corkboard.json';
 import dialogueJson from '../config/dialogue.json';
 import directivesJson from '../config/directives.json';
 import nightsJson from '../config/nights.json';
@@ -7,8 +9,10 @@ import upgradesJson from '../config/upgrades.json';
 import type {
   AnomalyConfig,
   AnomalyId,
+  BiomeConfig,
   CarEncounter,
   ConsumableConfig,
+  CorkboardConfig,
   DailyModifierId,
   DailyShiftMeta,
   DialogueConfig,
@@ -20,15 +24,22 @@ import type {
   UpgradeConfig,
   VehicleColorId,
   VehicleInfo,
-  VehicleType
+  VehicleType,
+  WeatherBiome
 } from './types';
 
 export const ANOMALIES: AnomalyConfig[] = anomaliesJson as AnomalyConfig[];
+export const BIOMES: BiomeConfig[] = biomesJson as BiomeConfig[];
+export const CORKBOARD: CorkboardConfig = corkboardJson as CorkboardConfig;
 export const NIGHTS: NightConfig[] = nightsJson as NightConfig[];
 export const DIALOGUE: DialogueConfig = dialogueJson as DialogueConfig;
 export const STORY: StoryConfig = storyJson as StoryConfig;
 export const UPGRADES: UpgradeConfig[] = upgradesJson as UpgradeConfig[];
 export const DIRECTIVES: DirectiveConfig[] = directivesJson as DirectiveConfig[];
+
+export function getBiomeConfig(id: WeatherBiome = 'rain'): BiomeConfig {
+  return BIOMES.find((b) => b.id === id) ?? BIOMES[0];
+}
 
 export const CONSUMABLES: ConsumableConfig[] = [
   {
@@ -54,6 +65,7 @@ export const CONSUMABLES: ConsumableConfig[] = [
 export const DRIVER_PERSONAS: DriverAppearance[] = [
   {
     personaId: 'trucker',
+    npcId: 'mikhalych',
     roleLabel: 'Дальнобойщик',
     skinHex: '#938e7f',
     coatHex: '#1d2429',
@@ -65,6 +77,7 @@ export const DRIVER_PERSONAS: DriverAppearance[] = [
   },
   {
     personaId: 'engineer',
+    npcId: 'lena',
     roleLabel: 'Инженер смены',
     skinHex: '#9c9688',
     coatHex: '#233238',
@@ -76,6 +89,7 @@ export const DRIVER_PERSONAS: DriverAppearance[] = [
   },
   {
     personaId: 'medic',
+    npcId: 'anna',
     roleLabel: 'Фельдшер сектора',
     skinHex: '#a39c8e',
     coatHex: '#334040',
@@ -87,6 +101,7 @@ export const DRIVER_PERSONAS: DriverAppearance[] = [
   },
   {
     personaId: 'courier',
+    npcId: 'volkov',
     roleLabel: 'Ночной курьер',
     skinHex: '#8d8b80',
     coatHex: '#262b22',
@@ -98,6 +113,7 @@ export const DRIVER_PERSONAS: DriverAppearance[] = [
   },
   {
     personaId: 'veteran',
+    npcId: 'krasnov',
     roleLabel: 'Мастер подстанции',
     skinHex: '#968f82',
     coatHex: '#2c2520',
@@ -109,6 +125,7 @@ export const DRIVER_PERSONAS: DriverAppearance[] = [
   },
   {
     personaId: 'inspector',
+    npcId: 'passenger',
     roleLabel: 'Техник линии',
     skinHex: '#8f9288',
     coatHex: '#1c262e',
@@ -125,13 +142,14 @@ export const ENDLESS_NIGHT_CONFIG: NightConfig = {
   title: 'Бесконечная смена',
   shiftDate: '19.11',
   expiredDate: '18.11',
+  weatherBiome: 'blackout',
   carCount: 999,
   anomalyCount: 0,
   firstCarSafe: true,
   rules: [
-    'Пропуск (19.11, печать «КПП-9», номер, авто) и включённый ближний свет',
-    'Прожектор и рентген: нормальный водитель, чистые багажник и днище',
-    'Стекло без чёрной сажи, спокойная рация, без повторов в журнале',
+    'Пропуск (19.11, УФ-сетка «С-9», номер, авто) и включённый ближний свет',
+    'Прожектор и рентген: живой водитель с пульсом, чистые багажник и днище',
+    'Стекло без чёрной сажи, тихая рация, без повторов в журнале',
     'CAM-2: на лесной обочине в тумане не должно быть чужих глаз'
   ],
   allowedAnomalies: ANOMALIES.map((a) => a.id),
@@ -175,6 +193,7 @@ export function buildDailyShift(dateKey: string = getTodayDateKey()): {
   const numeric = Number(dateKey) || 20261225;
   const seed = ((numeric * 2654435761) >>> 0) ^ 0x9e3779b9;
   const mod = DAILY_MODIFIERS[numeric % DAILY_MODIFIERS.length];
+  const dailyBiome = BIOMES[numeric % BIOMES.length]?.id ?? 'rain';
   const dd = dateKey.slice(6, 8) || '25';
   const mm = dateKey.slice(4, 6) || '12';
   const dayNum = Number(dd) || 25;
@@ -190,13 +209,14 @@ export function buildDailyShift(dateKey: string = getTodayDateKey()): {
     title: `Смена дня (${shiftDate})`,
     shiftDate,
     expiredDate,
+    weatherBiome: dailyBiome,
     carCount: 6,
     anomalyCount: 4,
     firstCarSafe: true,
     firstCarTutorialHint: `Смена дня · ${mod.title}: ${mod.desc}`,
     rules: [
-      `Пропуск (${shiftDate}, печать «КПП-9», номер, авто) и ближний свет`,
-      'Прожектор и рентген: нормальный водитель, чистые багажник и днище',
+      `Пропуск (${shiftDate}, УФ-сетка «С-9», номер, авто) и ближний свет`,
+      'Прожектор и рентген: живой водитель, чистые багажник и днище',
       'Стекло без чёрной сажи, тихая рация, без повторов в журнале',
       'CAM-2: на лесной обочине за сеткой не должно быть глаз'
     ],
@@ -246,11 +266,15 @@ interface VehicleColorDef {
   accentHex: string;
 }
 
-const VEHICLE_TYPES: VehicleTypeDef[] = [
+export const VEHICLE_TYPES: VehicleTypeDef[] = [
   { type: 'sedan', label: 'Седан' },
   { type: 'suv', label: 'Внедорожник' },
   { type: 'van', label: 'Фургон' },
-  { type: 'pickup', label: 'Пикап' }
+  { type: 'pickup', label: 'Пикап' },
+  { type: 'ambulance', label: 'Скорая УАЗ' },
+  { type: 'truck', label: 'Грузовик «Урал»' },
+  { type: 'volga', label: '«Волга» ГАЗ-31' },
+  { type: 'utility', label: 'Аварийная «Энерго»' }
 ];
 
 const VEHICLE_COLORS: VehicleColorDef[] = [

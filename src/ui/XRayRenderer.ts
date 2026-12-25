@@ -2,6 +2,70 @@ import type { CarEncounter, XRayPhase } from '../engine/types';
 
 function renderXRayChassis(car: CarEncounter): string {
   const type = car.vehicle.type;
+  if (type === 'ambulance') {
+    return `
+      <!-- Ambulance UAZ Bukhanka side wireframe with stretcher & med cabinet -->
+      <rect x="44" y="46" width="218" height="84" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="196" y="52" width="58" height="32" fill="#041918" stroke="#28b896" stroke-width="1" />
+      <!-- Roof beacon -->
+      <rect x="150" y="38" width="22" height="8" fill="#0a2d28" stroke="#52f2cd" stroke-width="1.5" />
+      <!-- Medical stretcher + IV rack inside rear compartment -->
+      <rect x="54" y="96" width="106" height="10" fill="none" stroke="#39e0b8" stroke-width="1.5" />
+      <line x1="62" y1="106" x2="62" y2="124" stroke="#28b896" stroke-width="1.5" />
+      <line x1="150" y1="106" x2="150" y2="124" stroke="#28b896" stroke-width="1.5" />
+      <rect x="54" y="54" width="38" height="28" fill="none" stroke="#269e82" stroke-width="1.2" />
+      <line x1="73" y1="60" x2="73" y2="76" stroke="#4ff5cc" stroke-width="2" />
+      <line x1="65" y1="68" x2="81" y2="68" stroke="#4ff5cc" stroke-width="2" />
+      <!-- Engine block -->
+      <rect x="230" y="96" width="26" height="24" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+    `;
+  }
+  if (type === 'truck') {
+    return `
+      <!-- Ural military/cargo canvas truck side wireframe -->
+      <rect x="38" y="42" width="136" height="82" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <line x1="72" y1="42" x2="72" y2="124" stroke="#1b7a66" stroke-width="1" stroke-dasharray="3 2" />
+      <line x1="112" y1="42" x2="112" y2="124" stroke="#1b7a66" stroke-width="1" stroke-dasharray="3 2" />
+      <line x1="148" y1="42" x2="148" y2="124" stroke="#1b7a66" stroke-width="1" stroke-dasharray="3 2" />
+      <!-- Heavy cargo crates -->
+      <rect x="48" y="88" width="44" height="30" fill="none" stroke="#2eb897" stroke-width="1.5" />
+      <line x1="48" y1="88" x2="92" y2="118" stroke="#1e7d67" stroke-width="1" />
+      <rect x="98" y="92" width="38" height="26" fill="none" stroke="#2eb897" stroke-width="1.5" />
+      <!-- Forward cab + long nose hood -->
+      <rect x="176" y="52" width="54" height="76" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="182" y="58" width="42" height="26" fill="#041918" stroke="#28b896" stroke-width="1" />
+      <rect x="230" y="78" width="42" height="50" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="236" y="92" width="30" height="28" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+    `;
+  }
+  if (type === 'volga') {
+    return `
+      <!-- Executive black Volga GAZ-31 long sedan wireframe -->
+      <rect x="38" y="90" width="240" height="40" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="96" y="56" width="126" height="34" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <rect x="104" y="62" width="110" height="24" fill="#041918" stroke="#28b896" stroke-width="1" />
+      <!-- Wide executive trunk -->
+      <rect x="46" y="96" width="46" height="24" fill="none" stroke="#2eb897" stroke-width="1.5" />
+      <!-- Engine block -->
+      <rect x="230" y="96" width="40" height="24" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+      <rect x="236" y="100" width="28" height="4" fill="#4ff5cc" opacity="0.5" />
+      <rect x="236" y="109" width="28" height="4" fill="#4ff5cc" opacity="0.5" />
+    `;
+  }
+  if (type === 'utility') {
+    return `
+      <!-- Energo power-grid repair truck with cable reels & roof ladder -->
+      <rect x="44" y="52" width="218" height="78" fill="#062320" stroke="#39e0b8" stroke-width="2" />
+      <!-- Roof ladder -->
+      <rect x="64" y="44" width="144" height="6" fill="none" stroke="#4ff5cc" stroke-width="1.5" />
+      <rect x="188" y="58" width="66" height="30" fill="#041918" stroke="#28b896" stroke-width="1" />
+      <!-- Cable reels & transformer box -->
+      <circle cx="80" cy="102" r="14" fill="none" stroke="#39e0b8" stroke-width="1.5" />
+      <circle cx="80" cy="102" r="5" fill="none" stroke="#269e82" stroke-width="1.2" />
+      <rect x="106" y="88" width="42" height="32" fill="none" stroke="#2eb897" stroke-width="1.5" />
+      <rect x="228" y="96" width="26" height="24" fill="#0d3d35" stroke="#4ff5cc" stroke-width="1" />
+    `;
+  }
   if (type === 'van') {
     return `
       <!-- Van side wireframe -->

@@ -15,6 +15,8 @@ export function createDefaultWorldFlags(): WorldFlags {
     fixableDenied: 0,
     interrogationsCount: 0,
     uvChecksCount: 0,
+    motherFundPaid: 0,
+    motherFundGoal: 1200,
     npcDecisions: {},
     discoveredClues: [],
     collectedTapes: []
@@ -51,6 +53,8 @@ export function sanitizeWorldFlags(raw: Partial<WorldFlags> | null | undefined):
     fixableDenied: clampNum(raw.fixableDenied, 0, 1000, 0),
     interrogationsCount: clampNum(raw.interrogationsCount, 0, 10000, 0),
     uvChecksCount: clampNum(raw.uvChecksCount, 0, 10000, 0),
+    motherFundPaid: clampNum(raw.motherFundPaid, 0, 10000, 0),
+    motherFundGoal: clampNum(raw.motherFundGoal, 400, 10000, 1200),
     npcDecisions,
     discoveredClues,
     collectedTapes
@@ -66,6 +70,7 @@ export interface WorldFlagsDelta {
   fixableDenied?: number;
   interrogationsCount?: number;
   uvChecksCount?: number;
+  motherFundPaid?: number;
   npcDecision?: [string, string];
   clueId?: string;
   tapeId?: string;
@@ -101,6 +106,12 @@ export function applyWorldFlagsDelta(current: WorldFlags, delta: WorldFlagsDelta
       0,
       10000,
       current.uvChecksCount
+    ),
+    motherFundPaid: clampNum(
+      current.motherFundPaid + (delta.motherFundPaid ?? 0),
+      0,
+      10000,
+      current.motherFundPaid
     ),
     npcDecisions: { ...current.npcDecisions },
     discoveredClues: [...current.discoveredClues],

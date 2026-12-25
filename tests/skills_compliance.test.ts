@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import anomaliesJson from '../src/config/anomalies.json';
 import balanceJson from '../src/config/balance.json';
+import biomesJson from '../src/config/biomes.json';
+import corkboardJson from '../src/config/corkboard.json';
 import dialogueJson from '../src/config/dialogue.json';
 import directivesJson from '../src/config/directives.json';
 import nightsJson from '../src/config/nights.json';
@@ -42,7 +44,9 @@ describe('Skills Compliance: zhivoy prose & anti-cliche checks', () => {
       ['anomalies.json', anomaliesJson],
       ['nights.json', nightsJson],
       ['upgrades.json', upgradesJson],
-      ['directives.json', directivesJson]
+      ['directives.json', directivesJson],
+      ['biomes.json', biomesJson],
+      ['corkboard.json', corkboardJson]
     ];
 
     const forbiddenProsePatterns: Array<{ label: string; regex: RegExp }> = [

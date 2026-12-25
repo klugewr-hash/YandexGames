@@ -195,6 +195,33 @@ async function bootstrap(): Promise<void> {
         sdk.gameplayStart();
       }
     },
+    onEnterBarracks() {
+      sound.unlock();
+      sound.playPaper();
+      state.enterBarracks();
+      sdk.gameplayStop();
+    },
+    onToggleCorkboard(open) {
+      sound.unlock();
+      sound.playPaper();
+      state.setCorkboardOpen(open);
+    },
+    onPlayTape(tapeId, transcript) {
+      sound.unlock();
+      sound.playTapeClick();
+      state.collectTape(tapeId);
+      if (state.getSnapshot().settings.radioVoiceEnabled) {
+        sound.playRadioVoice(transcript, 'courier');
+      }
+    },
+    onPayMotherFund() {
+      sound.unlock();
+      if (state.payMotherFund(100)) {
+        sound.playCashChime();
+      } else {
+        sound.playError();
+      }
+    },
     onToggleSlots(open) {
       sound.unlock();
       sound.playPaper();
@@ -474,6 +501,7 @@ async function bootstrap(): Promise<void> {
   state.subscribe((snapshot) => {
     sound.setMuted(snapshot.save.muted);
     sound.applySettings(snapshot.settings);
+    sound.setWeatherBiome(snapshot.weatherBiome);
     view.render(snapshot);
     const shouldPlayStatic =
       snapshot.screen === 'playing' &&
@@ -486,6 +514,7 @@ async function bootstrap(): Promise<void> {
 
     if (
       snapshot.screen === 'menu' ||
+      snapshot.screen === 'barracks' ||
       snapshot.screen === 'exited' ||
       snapshot.screen === 'briefing' ||
       snapshot.screen === 'game_over' ||
@@ -569,7 +598,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('keydown', (event) => {
     if (view.isListeningForKeybind()) return;
     const snap = state.getSnapshot();
-    if (snap.slotsOpen || snap.settingsOpen || snap.exitConfirmOpen) return;
+    if (snap.slotsOpen || snap.settingsOpen || snap.exitConfirmOpen || snap.corkboardOpen) return;
 
     if (
       event.code === 'Escape' &&

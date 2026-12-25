@@ -1,7 +1,5 @@
-import {
-  SAVE_SLOT_IDS,
-  formatPlayTime
-} from '../engine/SaveManager';
+import { ANOMALIES, buildDailyShift, getTodayDateKey } from '../engine/NightGenerator';
+import { SAVE_SLOT_IDS, formatPlayTime } from '../engine/SaveManager';
 import type {
   CustomDifficultyConfig,
   DifficultyMode,
@@ -29,8 +27,8 @@ export const DIFFICULTY_LABELS: Record<DifficultyMode, string> = {
 const DIFFICULTY_DESC: Record<DifficultyMode, string> = {
   story: '3 лампы допуска, мягкий таймер (+45%), медленный нагрев прожектора, редкие сбои щитка (+45 ₽/авто).',
   standard: '2 лампы допуска, базовый баланс смен, щитка и прожектора (+50 ₽/авто).',
-  paranoia: '2 лампы, жёсткий таймер, обманчивые ответы водителей, частые сбои и путь к секретной концовке (+75 ₽/авто).',
-  custom: 'Тонкая настройка числа ламп, таймера, нагрева, сбоев щитка и режима «Железная смена».'
+  paranoia: '2 лампы, жёсткий таймер, спокойное враньё аномалий, частые сбои и путь к секретному каналу (+75 ₽/авто).',
+  custom: 'Ручная настройка ламп, таймера, нагрева, сбоев щитка и режима «Железная смена».'
 };
 
 export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
@@ -46,15 +44,33 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
         <div class="modal-body">
           <div class="paper-head">
             <span>КПП-9</span>
-            <span>Назначение на смену · Слот ${slotNum}</span>
+            <span>Новая смена · Слот ${slotNum}</span>
           </div>
           <div class="modal-head">
-            <h1 id="slots-dialog-title">Новая игра — Слот ${slotNum}</h1>
-            <button type="button" class="retro-btn" data-action="slots-cancel-new">Назад</button>
+            <h1 id="slots-dialog-title">Новая игра</h1>
+            <button type="button" class="retro-btn" data-action="close-slots">Закрыть</button>
           </div>
+
+          <div class="diff-preset-grid slot-pick-row" role="group" aria-label="Выбор слота для новой игры">
+            ${SAVE_SLOT_IDS.map((sid, idx) => {
+              const occupied = profile.slots[sid].occupied;
+              return `
+                <button
+                  type="button"
+                  class="diff-preset-btn ${newGameSlot === sid ? 'is-selected' : ''}"
+                  data-action="slots-pick-new-slot"
+                  data-slot="${sid}"
+                >
+                  <strong>Слот ${idx + 1}</strong>
+                  <small>${occupied ? `Ночь ${profile.slots[sid].save.unlockedNight}` : 'Свободен'}</small>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
           ${
             isOverwrite
-              ? `<p class="slots-warn">В слоте ${slotNum} уже есть сохранение — при старте новой смены оно будет перезаписано.</p>`
+              ? `<p class="slots-warn">В слоте ${slotNum} есть сохранение — старт новой смены перезапишет его.</p>`
               : `<p class="modal-subtitle">Выбери уровень сложности для новой вахты.</p>`
           }
 
@@ -114,14 +130,28 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
 
           <div class="overlay-actions slots-footer-actions">
             <button type="button" class="btn-primary btn-large" data-action="slots-confirm-new" data-slot="${newGameSlot}" autofocus>
-              Начать смену (Ночь 1)
+              Заступить на смену (Ночь 1)
             </button>
-            <button type="button" class="btn-ghost" data-action="slots-cancel-new">Отмена</button>
+            <button type="button" class="btn-ghost" data-action="slots-cancel-new">К слотам</button>
           </div>
         </div>
       </div>
     `;
   }
+
+  const activeSlot = profile.slots[profile.activeSlotId];
+  const todayKey = getTodayDateKey();
+  const todayShift = buildDailyShift(todayKey);
+  const dailyDone =
+    activeSlot.save.dailyCompletedDate === todayKey ||
+    profile.meta.dailyCompletedDate === todayKey;
+  const endlessUnlocked =
+    activeSlot.save.completedNights.includes(5) ||
+    profile.meta.unlockedEndings.length > 0;
+  const discoveredCount = Math.max(
+    activeSlot.save.discoveredAnomalies.length,
+    profile.meta.discoveredAnomalies.length
+  );
 
   const slotCards = SAVE_SLOT_IDS.map((slotId) => {
     const slot = profile.slots[slotId];
@@ -153,11 +183,11 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
           <div class="slot-meta">
             <span>Ночь ${slot.save.unlockedNight}/5</span>
             <span>Баланс: ${slot.save.credits} ₽</span>
-            <span>${acc !== null ? `Точность: ${acc}%` : 'Без завершённых авто'}</span>
+            <span>${acc !== null ? `Точность: ${acc}%` : 'Смена начата'}</span>
           </div>
           ${cpText ? `<p class="slot-cp">${cpText}</p>` : ''}
         `
-            : `<p class="slot-empty-desc">Свободная ячейка. Можно начать новую вахту с отдельной сложностью.</p>`
+            : `<p class="slot-empty-desc">Свободная ячейка. Начни новую смену или загрузи резервный файл.</p>`
         }
 
         <div class="slot-actions">
@@ -165,10 +195,10 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
             slot.occupied
               ? `
             <button type="button" class="btn-primary slot-btn" data-action="slots-load" data-slot="${slotId}">
-              ${isActive ? (slot.checkpoint ? 'Продолжить смену' : 'Выбран') : 'Загрузить'}
+              ${slot.checkpoint ? 'Продолжить смену' : `Играть: Ночь ${slot.save.unlockedNight}`}
             </button>
             <button type="button" class="btn-secondary slot-btn" data-action="slots-open-new" data-slot="${slotId}">
-              Новая игра
+              Заново
             </button>
             ${
               isConfirmingDel
@@ -206,11 +236,11 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
           <span>Журнал смен · 3 слота</span>
         </div>
         <div class="modal-head">
-          <h1 id="slots-dialog-title">Сохранения и новая игра</h1>
+          <h1 id="slots-dialog-title">Загрузить игру</h1>
           <button type="button" class="retro-btn" data-action="close-slots" autofocus>Закрыть</button>
         </div>
         <p class="modal-subtitle">
-          Прогресс сохраняется автоматически после каждой машины, завершения ночи и при выходе в меню.
+          Выбери слот для продолжения смены или открой дополнительные режимы поста.
         </p>
 
         <div class="slots-list" tabindex="0" role="region" aria-label="Слоты сохранений">
@@ -219,12 +249,28 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
 
         ${ioStatus ? `<p class="slots-io-status">${ioStatus}</p>` : ''}
 
-        <div class="slots-io-bar">
-          <button type="button" class="btn-secondary slot-btn" data-action="slots-export">
-            Экспорт файла (.json)
+        <div class="slots-extras-bar">
+          <button type="button" class="btn-secondary slot-btn" data-action="start-daily">
+            Смена дня · ${todayShift.meta.dateLabel}${dailyDone ? ' (сдана)' : ''}
           </button>
-          <button type="button" class="btn-secondary slot-btn" data-action="slots-import">
-            Импорт файла (.json)
+          ${
+            endlessUnlocked
+              ? `<button type="button" class="btn-secondary slot-btn" data-action="start-endless">
+                  Бесконечная (${Math.max(activeSlot.save.endlessBestStreak, profile.meta.endlessBestStreak)})
+                </button>`
+              : ''
+          }
+          <button type="button" class="btn-secondary slot-btn" data-action="open-dossier">
+            Альманах (${discoveredCount}/${ANOMALIES.length})
+          </button>
+          <button type="button" class="btn-secondary slot-btn" data-action="open-shop">
+            Снабжение (${activeSlot.save.credits} ₽)
+          </button>
+          <button type="button" class="btn-ghost slot-btn" data-action="slots-export">
+            Экспорт (.json)
+          </button>
+          <button type="button" class="btn-ghost slot-btn" data-action="slots-import">
+            Импорт (.json)
           </button>
         </div>
       </div>

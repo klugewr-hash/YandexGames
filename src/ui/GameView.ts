@@ -1,8 +1,14 @@
+import barracksBgUrl from '../assets/biomes/barracks_morning.webp?inline';
+import biomeAshUrl from '../assets/biomes/biome_ash.webp?inline';
+import biomeBlackoutUrl from '../assets/biomes/biome_blackout.webp?inline';
+import biomeFogUrl from '../assets/biomes/biome_fog.webp?inline';
+import biomeSnowUrl from '../assets/biomes/biome_snow.webp?inline';
+import biomeStormUrl from '../assets/biomes/biome_storm.webp?inline';
 import forestBgUrl from '../assets/kpp9_pixel_forest_bg.webp?inline';
 import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
 import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
-import { ANOMALIES } from '../engine/NightGenerator';
-import { createDefaultCustomDifficulty } from '../engine/SaveManager';
+import { ANOMALIES, CORKBOARD, getBiomeConfig } from '../engine/NightGenerator';
+import { SAVE_SLOT_IDS, createDefaultCustomDifficulty } from '../engine/SaveManager';
 import type { GameSnapshot } from '../engine/GameState';
 import type {
   CameraId,
@@ -17,8 +23,11 @@ import type {
   TextSizeMode,
   TypingSpeedMode,
   UpgradeId,
+  WeatherBiome,
   WorkspaceView
 } from '../engine/types';
+import { renderBarracksMarkup } from './BarracksView';
+import { renderCorkboardMarkup, type CorkboardTab } from './CorkboardModal';
 import { renderGuardDeskMarkup, renderXRayWorkspaceMarkup } from './DeskRenderer';
 import { renderInterrogationMarkup } from './DialoguePanel';
 import { renderDossierMarkup } from './DossierModal';
@@ -33,6 +42,15 @@ import { renderSaveSlotsMarkup } from './SaveSlotsModal';
 import { renderCheckpointScene } from './SceneRenderer';
 import { renderSettingsMarkup, type SettingsTab } from './SettingsModal';
 import { renderShopMarkup } from './ShopModal';
+
+const BIOME_BG_MAP: Record<WeatherBiome, string> = {
+  rain: windowBgUrl,
+  fog: biomeFogUrl,
+  storm: biomeStormUrl,
+  snow: biomeSnowUrl,
+  ash: biomeAshUrl,
+  blackout: biomeBlackoutUrl
+};
 
 export interface GameViewCallbacks {
   onStartNight(nightNumber: number): void;
@@ -54,6 +72,10 @@ export interface GameViewCallbacks {
   onToggleJournal(open: boolean): void;
   onToggleDossier(open: boolean): void;
   onToggleShop(open: boolean): void;
+  onEnterBarracks(): void;
+  onToggleCorkboard(open: boolean): void;
+  onPlayTape(tapeId: string, transcript: string): void;
+  onPayMotherFund(): void;
   onToggleSlots(open: boolean): void;
   onSelectSlot(slotId: SaveSlotId): void;
   onStartNewInSlot(
@@ -111,6 +133,7 @@ export class GameView {
   private pauseDialog!: HTMLDialogElement;
   private dossierDialog!: HTMLDialogElement;
   private shopDialog!: HTMLDialogElement;
+  private corkboardDialog!: HTMLDialogElement;
   private slotsDialog!: HTMLDialogElement;
   private settingsDialog!: HTMLDialogElement;
   private exitDialog!: HTMLDialogElement;
@@ -121,11 +144,15 @@ export class GameView {
   private lastSubtitleKey: string | null = null;
   private lastSettingsKey: string | null = null;
   private lastSlotsKey: string | null = null;
+  private lastCorkboardKey: string | null = null;
   private lastInterrogateKey: string | null = null;
   private subtitleTimer: number | null = null;
   private rulesCollapsed = false;
   private settingsTab: SettingsTab = 'audio';
   private listeningKeybind: KeybindAction | null = null;
+  private corkboardTab: CorkboardTab = 'board';
+  private selectedClueId: string | null = null;
+  private activeTapeId: string | null = null;
   private newGameSlot: SaveSlotId | null = null;
   private draftDifficulty: DifficultyMode = 'standard';
   private draftCustom: CustomDifficultyConfig = createDefaultCustomDifficulty();
@@ -379,11 +406,11 @@ export class GameView {
           ></section>
         </div>
 
-        <!-- Full-screen Retro Desk Overlay (Menu / Briefing / Night Complete / Game Over / Victory) -->
+        <!-- Full-screen Retro Desk Overlay (Menu / Briefing / Barracks / Night Complete / Game Over / Victory) -->
         <div
           class="screen-overlay"
           id="screen-overlay"
-          style="--menu-bg: url('${menuBgUrl}')"
+          style="--menu-bg: url('${menuBgUrl}'); --barracks-bg: url('${barracksBgUrl}')"
           hidden
         ></div>
 
@@ -394,6 +421,7 @@ export class GameView {
         <dialog id="pause-dialog" class="kpp-dialog" closedby="any" aria-labelledby="pause-dialog-title"></dialog>
         <dialog id="dossier-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="dossier-dialog-title"></dialog>
         <dialog id="shop-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="shop-dialog-title"></dialog>
+        <dialog id="corkboard-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="corkboard-dialog-title"></dialog>
         <dialog id="slots-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="slots-dialog-title"></dialog>
         <dialog id="settings-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="settings-dialog-title"></dialog>
         <dialog id="exit-dialog" class="kpp-dialog" closedby="any" aria-labelledby="exit-dialog-title"></dialog>
@@ -407,6 +435,7 @@ export class GameView {
     this.pauseDialog = this.root.querySelector('#pause-dialog') as HTMLDialogElement;
     this.dossierDialog = this.root.querySelector('#dossier-dialog') as HTMLDialogElement;
     this.shopDialog = this.root.querySelector('#shop-dialog') as HTMLDialogElement;
+    this.corkboardDialog = this.root.querySelector('#corkboard-dialog') as HTMLDialogElement;
     this.slotsDialog = this.root.querySelector('#slots-dialog') as HTMLDialogElement;
     this.settingsDialog = this.root.querySelector('#settings-dialog') as HTMLDialogElement;
     this.exitDialog = this.root.querySelector('#exit-dialog') as HTMLDialogElement;
@@ -418,6 +447,7 @@ export class GameView {
     attachLightDismissFallback(this.pauseDialog);
     attachLightDismissFallback(this.dossierDialog);
     attachLightDismissFallback(this.shopDialog);
+    attachLightDismissFallback(this.corkboardDialog);
     attachLightDismissFallback(this.slotsDialog);
     attachLightDismissFallback(this.settingsDialog);
     attachLightDismissFallback(this.exitDialog);
@@ -603,6 +633,46 @@ export class GameView {
       }
     });
 
+    this.corkboardDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      if (action === 'close-corkboard') {
+        this.callbacks.onToggleCorkboard(false);
+      } else if (action === 'cork-tab') {
+        const tab = btn.dataset.tab as CorkboardTab | undefined;
+        if (tab === 'board' || tab === 'tapes' || tab === 'roster') {
+          this.corkboardTab = tab;
+          this.lastCorkboardKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
+      } else if (action === 'cork-select-clue') {
+        const clueId = btn.dataset.clueId;
+        if (clueId) {
+          this.selectedClueId = clueId;
+          this.lastCorkboardKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
+      } else if (action === 'cork-play-tape') {
+        const tapeId = btn.dataset.tapeId;
+        if (tapeId) {
+          const tape = CORKBOARD.tapes.find((t) => t.id === tapeId);
+          if (tape) {
+            this.activeTapeId = tape.id;
+            this.lastCorkboardKey = null;
+            this.callbacks.onPlayTape(tape.id, tape.transcript);
+            if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+          }
+        }
+      }
+    });
+    this.corkboardDialog.addEventListener('close', () => {
+      if (this.currentSnapshot?.corkboardOpen) {
+        this.callbacks.onToggleCorkboard(false);
+      }
+    });
+
     this.pauseDialog.addEventListener('click', (event) => {
       const target = event.target as HTMLElement | null;
       const action = target?.closest<HTMLElement>('[data-action]')?.dataset.action;
@@ -649,7 +719,13 @@ export class GameView {
         this.callbacks.onToggleSlots(false);
         if (targetSlot?.checkpoint) {
           this.callbacks.onResumeCheckpoint();
+        } else if (targetSlot) {
+          this.callbacks.onStartNight(targetSlot.save.unlockedNight);
         }
+      } else if (action === 'slots-pick-new-slot' && slotId) {
+        this.newGameSlot = slotId;
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
       } else if (action === 'slots-open-new' && slotId) {
         this.newGameSlot = slotId;
         this.confirmDeleteSlot = null;
@@ -715,6 +791,20 @@ export class GameView {
       } else if (action === 'slots-import') {
         this.importInput.value = '';
         this.importInput.click();
+      } else if (action === 'start-daily') {
+        this.newGameSlot = null;
+        this.callbacks.onToggleSlots(false);
+        this.callbacks.onStartDaily();
+      } else if (action === 'start-endless') {
+        this.newGameSlot = null;
+        this.callbacks.onToggleSlots(false);
+        this.callbacks.onStartEndless();
+      } else if (action === 'open-dossier') {
+        this.newGameSlot = null;
+        this.callbacks.onToggleDossier(true);
+      } else if (action === 'open-shop') {
+        this.newGameSlot = null;
+        this.callbacks.onToggleShop(true);
       }
     });
 
@@ -921,7 +1011,26 @@ export class GameView {
       const btn = target?.closest<HTMLElement>('[data-action]');
       if (!btn) return;
       const action = btn.dataset.action;
-      if (action === 'start-night') {
+      if (action === 'menu-new-game') {
+        const snap = this.currentSnapshot;
+        const firstEmpty = snap
+          ? SAVE_SLOT_IDS.find((id) => !snap.profile.slots[id].occupied)
+          : undefined;
+        this.newGameSlot = firstEmpty ?? snap?.activeSlotId ?? 'slot_1';
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = null;
+        this.draftDifficulty = 'standard';
+        this.draftCustom = createDefaultCustomDifficulty();
+        this.draftIronman = false;
+        this.lastSlotsKey = null;
+        this.callbacks.onToggleSlots(true);
+      } else if (action === 'menu-load-game' || action === 'open-slots') {
+        this.newGameSlot = null;
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = null;
+        this.lastSlotsKey = null;
+        this.callbacks.onToggleSlots(true);
+      } else if (action === 'start-night') {
         const night = Number(btn.dataset.night ?? '1');
         this.callbacks.onStartNight(night);
       } else if (action === 'resume-checkpoint') {
@@ -930,11 +1039,14 @@ export class GameView {
         this.callbacks.onStartDaily();
       } else if (action === 'start-endless') {
         this.callbacks.onStartEndless();
-      } else if (action === 'open-slots') {
-        this.newGameSlot = null;
-        this.confirmDeleteSlot = null;
-        this.slotsIoStatus = null;
-        this.callbacks.onToggleSlots(true);
+      } else if (action === 'enter-barracks') {
+        this.callbacks.onEnterBarracks();
+      } else if (action === 'open-corkboard') {
+        this.corkboardTab = 'board';
+        this.lastCorkboardKey = null;
+        this.callbacks.onToggleCorkboard(true);
+      } else if (action === 'pay-mother-fund') {
+        this.callbacks.onPayMotherFund();
       } else if (action === 'open-settings-modal') {
         this.settingsTab = 'audio';
         this.listeningKeybind = null;
@@ -1205,6 +1317,8 @@ export class GameView {
 
     camWindowTitle.textContent = CAMERA_TITLES[snapshot.activeCamera];
     kppWindow.dataset.camera = snapshot.activeCamera;
+    kppWindow.dataset.biome = snapshot.weatherBiome;
+    kppWindow.style.setProperty('--window-bg', `url('${BIOME_BG_MAP[snapshot.weatherBiome]}')`);
     kppWindow.dataset.tension = snapshot.tensionLevel;
     kppWindow.classList.toggle('is-dread', snapshot.dreadActive);
     kppWindow.classList.toggle('is-fuse-out', snapshot.fuseTripped);
@@ -1239,6 +1353,7 @@ export class GameView {
       snapshot.currentCar?.headlightsOn ? '1' : '0',
       upcomingKey,
       snapshot.activeCamera,
+      snapshot.weatherBiome,
       snapshot.shiftPhase,
       snapshot.remainingQueueCount,
       snapshot.spotlightOn ? '1' : '0',
@@ -1265,7 +1380,8 @@ export class GameView {
         highlightZone: snapshot.activeHint?.zone ?? null,
         forestClose,
         criticalTension,
-        hallucination: snapshot.activeHallucination
+        hallucination: snapshot.activeHallucination,
+        weatherBiome: snapshot.weatherBiome
       });
     }
 
@@ -1276,6 +1392,7 @@ export class GameView {
           ? 'ПОДЪЕЗД...'
           : 'ОЖИДАНИЕ';
 
+    const biomeTag = getBiomeConfig(snapshot.weatherBiome).osdTag;
     const osdStatus = snapshot.fuseTripped
       ? 'СБОЙ ЩИТКА'
       : snapshot.spotlightOverheated
@@ -1287,8 +1404,8 @@ export class GameView {
             : snapshot.activeDirective
               ? `ОРИЕНТИРОВКА · СЕТЬ ${snapshot.gridLoad}%`
               : snapshot.gridLoad > 0
-                ? `СЕТЬ ${snapshot.gridLoad}%`
-                : 'НОЧНОЙ РЕЖИМ';
+                ? `${biomeTag} · СЕТЬ ${snapshot.gridLoad}%`
+                : biomeTag;
 
     camOsdRight.textContent = `${snapshot.nightConfig.shiftDate} · ${osdStatus}`;
     camOsdRight.classList.toggle('is-ir', snapshot.spotlightOn);
@@ -1470,8 +1587,16 @@ export class GameView {
   }
 
   private renderOverlay(snapshot: GameSnapshot, overlay: HTMLElement): void {
+    overlay.classList.toggle('is-title-screen', snapshot.screen === 'menu');
+    overlay.classList.toggle('is-barracks-screen', snapshot.screen === 'barracks');
+
     if (snapshot.screen === 'menu') {
       overlay.innerHTML = renderMainMenuMarkup(snapshot);
+      return;
+    }
+
+    if (snapshot.screen === 'barracks') {
+      overlay.innerHTML = renderBarracksMarkup(snapshot);
       return;
     }
 
@@ -1603,8 +1728,11 @@ export class GameView {
                   ? `<button type="button" class="btn-primary btn-large" data-action="restart-night">
                       Повторить смену дня
                     </button>`
-                  : `<button type="button" class="btn-primary btn-large" data-action="next-night">
-                      Следующая ночь (${snapshot.nightNumber + 1}/5)
+                  : `<button type="button" class="btn-primary btn-large" data-action="enter-barracks" autofocus>
+                      Утро в казарме
+                    </button>
+                    <button type="button" class="btn-secondary" data-action="next-night">
+                      Сразу в Ночь ${snapshot.nightNumber + 1}/5
                     </button>`
               }
               <button type="button" class="btn-secondary" data-action="open-shop">
@@ -1734,7 +1862,7 @@ export class GameView {
       this.journalDialog.close();
     }
 
-    if (snapshot.dossierOpen && snapshot.screen === 'menu') {
+    if (snapshot.dossierOpen && (snapshot.screen === 'menu' || snapshot.screen === 'barracks')) {
       this.dossierDialog.innerHTML = renderDossierMarkup(
         snapshot.save.discoveredAnomalies,
         snapshot.save.anomalyCatchCounts
@@ -1757,6 +1885,40 @@ export class GameView {
       }
     } else if (this.shopDialog.open) {
       this.shopDialog.close();
+    }
+
+    if (snapshot.corkboardOpen && (snapshot.screen === 'barracks' || snapshot.screen === 'menu')) {
+      const completedNight =
+        snapshot.screen === 'barracks'
+          ? snapshot.nightNumber
+          : Math.max(0, ...snapshot.save.completedNights);
+      const corkKey = [
+        completedNight,
+        this.corkboardTab,
+        this.selectedClueId ?? '-',
+        this.activeTapeId ?? '-',
+        snapshot.worldFlags.discoveredClues.join(','),
+        snapshot.worldFlags.collectedTapes.join(',')
+      ].join('|');
+
+      if (!this.corkboardDialog.open || this.lastCorkboardKey !== corkKey) {
+        this.lastCorkboardKey = corkKey;
+        this.corkboardDialog.innerHTML = renderCorkboardMarkup({
+          completedNight,
+          worldFlags: snapshot.worldFlags,
+          activeTab: this.corkboardTab,
+          selectedClueId: this.selectedClueId,
+          activeTapeId: this.activeTapeId
+        });
+      }
+      if (!this.corkboardDialog.open) {
+        this.corkboardDialog.showModal();
+      }
+    } else {
+      this.lastCorkboardKey = null;
+      if (this.corkboardDialog.open) {
+        this.corkboardDialog.close();
+      }
     }
 
     if (snapshot.slotsOpen && snapshot.screen === 'menu') {
