@@ -88,6 +88,9 @@ export function detectAnomalies(
   if (car.xrayHeartRateBpm <= 0) {
     detected.push('heartbeat_zero');
   }
+  if (car.pass.photoNpcId && car.driver.npcId && car.pass.photoNpcId !== car.driver.npcId) {
+    detected.push('photo_mismatch');
+  }
 
   return detected;
 }
@@ -129,6 +132,21 @@ export function evaluateDecision(
   anomalyMap: Map<AnomalyId, AnomalyConfig> = createAnomalyMap(ANOMALIES),
   activeDirective?: ActiveDirective | null
 ): DecisionResult {
+  if (car.storyDilemma) {
+    const outcome =
+      decision === 'allow' ? car.storyDilemma.allowOutcome : car.storyDilemma.denyOutcome;
+    return {
+      correct: true,
+      expectedDecision: decision,
+      anomalyId: null,
+      detectedAnomalies: [],
+      directiveTriggered: false,
+      storyOutcome: outcome,
+      reason: outcome.reason,
+      carPassed: decision === 'allow'
+    };
+  }
+
   const detected = detectAnomalies(car, night, passedLog, activeDirective);
   const primaryAnomalyId = detected[0] ?? null;
   const directiveBlocked = isBlockedByDirective(car, activeDirective);

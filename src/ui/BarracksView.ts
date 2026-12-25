@@ -6,10 +6,11 @@ import {
   getBiomeConfig,
   getNightConfig
 } from '../engine/NightGenerator';
+import { buildMorningReport } from '../engine/StoryDirector';
 
 export function renderBarracksMarkup(snapshot: GameSnapshot): string {
   const completedNight = snapshot.nightNumber;
-  const nextNight = Math.min(NIGHTS.length, completedNight + 1);
+  const nextNight = Math.max(1, Math.min(NIGHTS.length, completedNight + 1));
   const nextCfg = getNightConfig(nextNight);
   const nextBiome = getBiomeConfig(nextCfg.weatherBiome ?? 'rain');
   const flags = snapshot.worldFlags;
@@ -26,17 +27,12 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
       ? Math.round((snapshot.nightStats.correct / snapshot.nightStats.checked) * 100)
       : 100;
 
-  const morningHeadline =
-    snapshot.breachCount > 0
-      ? 'Ночью периметр дал течь — на рассвете у сетки нашли свежие следы.'
-      : snapshot.nightStats.mistakes === 0
-        ? 'Смена прошла без проколов. В коридоре тихо, чайник ещё тёплый.'
-        : 'До утра дотянули, но в сменном отчёте осталась пометка о сбое.';
-
-  const helpedLine =
-    flags.fixableHelped > 0
-      ? `Ты не развернул зря живых водителей (${flags.fixableHelped}): мужики с трассы оставили на тумбочке пачку чая.`
-      : 'Водители на трассе молчат — никто не задерживается у будки лишнюю секунду.';
+  const report = buildMorningReport(
+    completedNight,
+    flags,
+    snapshot.nightStats,
+    snapshot.breachCount
+  );
 
   const fundPct = Math.min(
     100,
@@ -45,11 +41,15 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
   const fundDone = flags.motherFundPaid >= flags.motherFundGoal;
   const canPay = !fundDone && snapshot.save.credits >= 100;
 
+  const lettersHtml = report.personalLetters
+    .map((line) => `<li class="barracks-letter-item">${line}</li>`)
+    .join('');
+
   return `
     <div class="barracks-stage" role="region" aria-label="Утро в казарме КПП-9">
       <div class="barracks-topbar">
         <div class="barracks-top-left">
-          <span class="barracks-badge">УТРО ПОСЛЕ НОЧИ ${completedNight}</span>
+          <span class="barracks-badge">${report.dateLabel.toUpperCase()}</span>
           <h1 class="barracks-title">Казарма поста КПП-9</h1>
         </div>
         <div class="barracks-top-right">
@@ -60,9 +60,13 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
 
       <div class="barracks-grid">
         <section class="barracks-card">
-          <div class="barracks-card-head">УТРЕННЯЯ СВОДКА</div>
-          <p class="barracks-summary">${morningHeadline}</p>
-          <p class="barracks-note">${helpedLine}</p>
+          <div class="barracks-card-head">УТРЕННЯЯ СВОДКА И ПОЧТА</div>
+          <p class="barracks-summary">${report.headline}</p>
+          <p class="barracks-note">${report.dispatchNote}</p>
+
+          <ul class="barracks-letters" aria-label="Письма и новости сектора">
+            ${lettersHtml}
+          </ul>
 
           <div class="barracks-forecast">
             <span class="barracks-forecast-label">ПРОГНОЗ НА НОЧЬ ${nextNight}:</span>

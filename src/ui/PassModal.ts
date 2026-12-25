@@ -1,4 +1,5 @@
 import type { PassDocument } from '../engine/types';
+import { renderNpcPortraitSvg } from './NpcPortraitRenderer';
 
 export interface PassScannerHints {
   enabled: boolean;
@@ -85,14 +86,26 @@ export function renderPassDocumentMarkup(
       ? `<div class="uv-soot-trace" aria-hidden="true">УФ: СЛЕД ЧЁРНОЙ САЖИ НА УГЛУ БЛАНКА</div>`
       : '';
 
+  const photoHtml = pass.photoNpcId
+    ? `
+      <div class="pass-photo-frame" aria-label="Фотография в пропуске">
+        ${renderNpcPortraitSvg(pass.photoNpcId, 'calm', { className: 'pass-photo-svg' })}
+        <span class="pass-photo-caption">ФОТО 3×4</span>
+      </div>
+    `
+    : '';
+
   return `
     <div class="paper-card pass-window">
       <div class="pass-sheet ${uvOn ? 'is-uv-mode' : ''}">
         ${sootOverlay}
         <div class="pass-sheet-header">
-          <div>
-            <p class="pass-kicker">ПОСТ КПП-9 · ДОКУМЕНТ НА ВЪЕЗД${uvOn ? ' · УФ-СПЕКТР 365 нм' : ''}</p>
-            <h1 id="pass-dialog-title" class="pass-title">Пропуск${scanner?.enabled ? ' · автосверка' : ''}</h1>
+          <div class="pass-header-main">
+            ${photoHtml}
+            <div>
+              <p class="pass-kicker">ПОСТ КПП-9 · ДОКУМЕНТ НА ВЪЕЗД${uvOn ? ' · УФ-СПЕКТР 365 нм' : ''}</p>
+              <h1 id="pass-dialog-title" class="pass-title">Пропуск${scanner?.enabled ? ' · автосверка' : ''}</h1>
+            </div>
           </div>
           <span class="pass-code">${pass.driverCode}</span>
         </div>

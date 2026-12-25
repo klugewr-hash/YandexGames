@@ -128,9 +128,11 @@
       "empty_driver_seat",
       "trunk_entity",
       "blinkless_stare",
-      "heartbeat_zero"
+      "heartbeat_zero",
+      "photo_mismatch"
     ],
     "featuredAnomalies": [
+      "photo_mismatch",
       "blinkless_stare",
       "heartbeat_zero",
       "trunk_entity",
@@ -146,9 +148,9 @@
     "carCount": 6,
     "anomalyCount": 4,
     "firstCarSafe": true,
-    "firstCarTutorialHint": "Последняя ночь. Проверяй УФ, допрос, прожектор, рентген и ориентировки.",
+    "firstCarTutorialHint": "Последняя ночь. Проверяй УФ, фото, допрос, прожектор, рентген и ориентировки.",
     "rules": [
-      "Пропуск (18.11, УФ-сетка «С-9», номер, авто, сектор) и ближний свет",
+      "Пропуск (18.11, фото, УФ «С-9», номер, авто, сектор) и ближний свет",
       "Прожектор CAM-3: один живой моргающий водитель без искажений",
       "Рентген: живой пульс, нормальный скелет, честный груз, чистые багажник и днище",
       "Допрос [Q] и камеры: живая речь без цикла, нет сажи, дублей и глаз в CAM-2"
@@ -174,11 +176,13 @@
       "blinkless_stare",
       "heartbeat_zero",
       "distorted_driver",
-      "undercarriage_device"
+      "undercarriage_device",
+      "photo_mismatch"
     ],
     "featuredAnomalies": [
       "undercarriage_device",
       "distorted_driver",
+      "photo_mismatch",
       "blinkless_stare",
       "heartbeat_zero"
     ]

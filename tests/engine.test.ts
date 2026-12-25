@@ -54,14 +54,15 @@ const EXPECTED_ANOMALY_IDS: AnomalyId[] = [
   'interrogation_lie_route',
   'interrogation_lie_cargo',
   'blinkless_stare',
-  'heartbeat_zero'
+  'heartbeat_zero',
+  'photo_mismatch'
 ];
 
 describe('1. Config integrity (anomalies.json & nights.json)', () => {
-  it('defines all 21 unique anomalies with complete metadata', () => {
-    expect(ANOMALIES).toHaveLength(21);
+  it('defines all 22 unique anomalies with complete metadata', () => {
+    expect(ANOMALIES).toHaveLength(22);
     const ids = ANOMALIES.map((a) => a.id);
-    expect(new Set(ids).size).toBe(21);
+    expect(new Set(ids).size).toBe(22);
     expect(ids).toEqual(expect.arrayContaining(EXPECTED_ANOMALY_IDS));
 
     for (const anomaly of ANOMALIES) {
@@ -96,8 +97,8 @@ describe('1. Config integrity (anomalies.json & nights.json)', () => {
       }
     });
 
-    // Night 5 must allow all 21 anomalies
-    expect(NIGHTS[4].allowedAnomalies).toHaveLength(21);
+    // Night 5 must allow all 22 anomalies
+    expect(NIGHTS[4].allowedAnomalies).toHaveLength(22);
     expect(NIGHTS[0].firstCarSafe).toBe(true);
   });
 });
@@ -460,7 +461,7 @@ describe('4. GameState lifecycle: 2 lives, free restart, rewarded continue, and 
     game2.startNight(5, 5050);
     while (game2.getSnapshot().screen === 'playing') {
       const car = game2.getSnapshot().currentCar!;
-      const decision = car.anomalyId ? 'deny' : 'allow';
+      const decision = car.anomalyId || car.fixableIssue ? 'deny' : 'allow';
       const res = game2.submitDecision(decision);
       expect(res?.correct).toBe(true);
       game2.advanceAfterFeedback();
@@ -494,7 +495,7 @@ describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and 
 
     // Submitting a decision resets camera back to cam1 for barrier/gate animation
     const car = game.getSnapshot().currentCar!;
-    game.submitDecision(car.anomalyId ? 'deny' : 'allow');
+    game.submitDecision(car.anomalyId || car.fixableIssue ? 'deny' : 'allow');
     expect(game.getSnapshot().activeCamera).toBe('cam1');
   });
 
@@ -506,8 +507,8 @@ describe('5. Sprint 1: 3 cameras, intercom, pre-shift briefings, 3 endings, and 
     let madeMistake = false;
     while (game.getSnapshot().screen === 'playing') {
       const car = game.getSnapshot().currentCar!;
-      const right = car.anomalyId ? 'deny' : 'allow';
-      if (!madeMistake) {
+      const right = car.anomalyId || car.fixableIssue ? 'deny' : 'allow';
+      if (!madeMistake && !car.storyDilemma) {
         madeMistake = true;
         game.submitDecision(right === 'allow' ? 'deny' : 'allow');
       } else {

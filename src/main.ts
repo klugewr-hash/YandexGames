@@ -232,13 +232,14 @@ async function bootstrap(): Promise<void> {
       sound.playClick();
       state.selectSaveSlot(slotId);
     },
-    onStartNewInSlot(slotId, difficulty, custom, ironman) {
+    onStartNewInSlot(slotId, difficulty, custom, ironman, includePrologue) {
       sound.unlock();
       sound.playClick();
       clearAutoAdvance();
       state.startNewGameInSlot(slotId, difficulty, custom, ironman, {
         showBriefing: true,
-        manualStart: true
+        manualStart: true,
+        includePrologue
       });
     },
     onDeleteSlot(slotId) {

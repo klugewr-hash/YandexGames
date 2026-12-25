@@ -1,4 +1,5 @@
 import { CORKBOARD } from '../engine/NightGenerator';
+import { getCharacterCurrentStatus } from '../engine/StoryDirector';
 import type { WorldFlags } from '../engine/types';
 import { NPC_LIST, renderNpcPortraitSvg } from './NpcPortraitRenderer';
 
@@ -43,6 +44,7 @@ export function renderCorkboardMarkup(state: CorkboardRenderState): string {
       .map((clue) => {
         const unlocked = unlockedIds.has(clue.id);
         const isSelected = selectedClue?.id === clue.id;
+        const lockLabel = clue.unlockNight >= 99 ? 'Сюжетная улика' : `Улика · Ночь ${clue.unlockNight}`;
         return `
           <button
             type="button"
@@ -53,7 +55,7 @@ export function renderCorkboardMarkup(state: CorkboardRenderState): string {
             ${unlocked ? '' : 'disabled'}
           >
             <span class="cork-pin-dot" aria-hidden="true"></span>
-            <span class="cork-pin-title">${unlocked ? clue.title : `Улика · Ночь ${clue.unlockNight}`}</span>
+            <span class="cork-pin-title">${unlocked ? clue.title : lockLabel}</span>
           </button>
         `;
       })
@@ -130,6 +132,7 @@ export function renderCorkboardMarkup(state: CorkboardRenderState): string {
             <div class="npc-roster-meta">
               <strong>${npc.name}</strong>
               <span>${npc.role}</span>
+              <p class="npc-roster-status">${getCharacterCurrentStatus(npc.id, worldFlags)}</p>
             </div>
           </article>
         `

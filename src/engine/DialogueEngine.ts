@@ -23,7 +23,17 @@ export function getOscilloscopeReadout(profile: OscilloscopeProfile): string {
 }
 
 export function buildInterrogationQuestions(car: CarEncounter): InterrogationQuestion[] {
-  const questions: InterrogationQuestion[] = [
+  const questions: InterrogationQuestion[] = [];
+
+  if (car.storyDilemma) {
+    questions.push({
+      id: 'dilemma',
+      label: car.storyDilemma.questionLabel,
+      asked: false
+    });
+  }
+
+  questions.push(
     {
       id: 'route',
       label: 'Куда едете? Назовите сектор.',
@@ -37,26 +47,34 @@ export function buildInterrogationQuestions(car: CarEncounter): InterrogationQue
           : 'Что везёте в багажнике / кузове?',
       asked: false
     }
-  ];
+  );
 
-  if (!car.headlightsOn) {
-    questions.push({
-      id: 'headlights',
-      label: 'Почему без ближнего света?',
-      asked: false
-    });
-  } else if (car.extraPassenger || car.handprintOnGlass) {
-    questions.push({
-      id: 'cabin',
-      label: 'Кто в салоне? Что это на стекле?',
-      asked: false
-    });
-  } else {
-    questions.push({
-      id: 'check',
-      label: 'Проверка связи: дата и номер.',
-      asked: false
-    });
+  if (!car.storyDilemma) {
+    if (!car.headlightsOn) {
+      questions.push({
+        id: 'headlights',
+        label: 'Почему без ближнего света?',
+        asked: false
+      });
+    } else if (car.extraPassenger || car.handprintOnGlass) {
+      questions.push({
+        id: 'cabin',
+        label: 'Кто в салоне? Что это на стекле?',
+        asked: false
+      });
+    } else if (car.storyQuestionLabel) {
+      questions.push({
+        id: 'dilemma',
+        label: car.storyQuestionLabel,
+        asked: false
+      });
+    } else {
+      questions.push({
+        id: 'check',
+        label: 'Проверка связи: дата и номер.',
+        asked: false
+      });
+    }
   }
 
   return questions;
@@ -87,6 +105,7 @@ export interface AskQuestionOutcome {
   mutatedCar: CarEncounter;
   resolvedFixable: boolean;
   headlightsTurnedOn: boolean;
+  unlockedClueId?: string;
 }
 
 function formatCleanRouteReply(persona: DriverPersonaId, route: string): string {
@@ -197,8 +216,22 @@ export function evaluateInterrogationQuestion(
   }
 
   const persona = updatedCar.driver.personaId;
+  let unlockedClueId: string | undefined;
 
-  if (topic === 'route') {
+  if (topic === 'dilemma') {
+    if (updatedCar.storyDilemma) {
+      answer = updatedCar.storyDilemma.questionAnswer;
+      suspiciousTag = updatedCar.storyDilemma.suspiciousTag ?? 'СЮЖЕТНЫЙ ВЫБОР';
+    } else if (updatedCar.storyQuestionAnswer) {
+      answer = updatedCar.storyQuestionAnswer;
+      if (updatedCar.storyClueOnTalk) {
+        unlockedClueId = updatedCar.storyClueOnTalk;
+        suspiciousTag = 'НОВАЯ УЛИКА ДЛЯ ДОСКИ';
+      }
+    } else {
+      answer = formatCleanCheckReply(persona, updatedCar.pass.shiftDate, updatedCar.plate);
+    }
+  } else if (topic === 'route') {
     if (updatedCar.anomalyId === 'interrogation_lie_route') {
       answer = `В «${updatedCar.spokenRoute}», срочный вызов. Открывай, не держи.`;
       suspiciousTag = 'СВЕРЬ С ПРОПУСКОМ';
@@ -266,6 +299,7 @@ export function evaluateInterrogationQuestion(
     },
     mutatedCar: updatedCar,
     resolvedFixable,
-    headlightsTurnedOn
+    headlightsTurnedOn,
+    unlockedClueId
   };
 }

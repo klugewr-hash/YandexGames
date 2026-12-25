@@ -13,6 +13,7 @@ export interface SaveSlotsRenderState {
   draftDifficulty: DifficultyMode;
   draftCustom: CustomDifficultyConfig;
   draftIronman: boolean;
+  draftIncludePrologue: boolean;
   confirmDeleteSlot: SaveSlotId | null;
   ioStatus: string | null;
 }
@@ -32,7 +33,16 @@ const DIFFICULTY_DESC: Record<DifficultyMode, string> = {
 };
 
 export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
-  const { profile, newGameSlot, draftDifficulty, draftCustom, draftIronman, confirmDeleteSlot, ioStatus } = state;
+  const {
+    profile,
+    newGameSlot,
+    draftDifficulty,
+    draftCustom,
+    draftIronman,
+    draftIncludePrologue,
+    confirmDeleteSlot,
+    ioStatus
+  } = state;
 
   if (newGameSlot) {
     const slotNum = newGameSlot === 'slot_1' ? 1 : newGameSlot === 'slot_2' ? 2 : 3;
@@ -124,13 +134,18 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
           }
 
           <label class="setting-check ironman-check">
+            <input type="checkbox" ${draftIncludePrologue ? 'checked' : ''} data-action="slots-toggle-prologue" />
+            <span><strong>Пролог «Приёмка смены» (13.11)</strong> — короткое знакомство с постом и Михалычем</span>
+          </label>
+
+          <label class="setting-check ironman-check">
             <input type="checkbox" ${draftIronman ? 'checked' : ''} data-action="slots-toggle-ironman" />
-            <span><strong>Железная смена</strong> — без продолжения за рекламу, жёсткая фиксация ошибок</span>
+            <span><strong>Железная смена</strong> — без продолжения, жёсткая фиксация ошибок</span>
           </label>
 
           <div class="overlay-actions slots-footer-actions">
             <button type="button" class="btn-primary btn-large" data-action="slots-confirm-new" data-slot="${newGameSlot}" autofocus>
-              Заступить на смену (Ночь 1)
+              ${draftIncludePrologue ? 'Начать с Пролога (13.11)' : 'Заступить на смену (Ночь 1)'}
             </button>
             <button type="button" class="btn-ghost" data-action="slots-cancel-new">К слотам</button>
           </div>

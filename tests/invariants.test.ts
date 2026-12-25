@@ -579,7 +579,7 @@ describe('E. Stage 1 mechanics: X-Ray grid load, consumables, directives, breach
     const shiftB = buildDailyShift('20261225');
     expect(shiftA).toEqual(shiftB);
     expect(shiftA.meta.dateLabel).toBe('25.12');
-    expect(shiftA.nightConfig.allowedAnomalies).toHaveLength(21);
+    expect(shiftA.nightConfig.allowedAnomalies).toHaveLength(22);
 
     const backend = createMemoryStorage();
     const storage = new GameStorage(backend);

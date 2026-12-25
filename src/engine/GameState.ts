@@ -33,6 +33,11 @@ import {
 } from './SaveManager';
 import { GameStorage, createDefaultSaveData } from './Storage';
 import {
+  PROLOGUE_NIGHT_CONFIG,
+  buildPrologueEncounters,
+  injectStoryEncounters
+} from './StoryDirector';
+import {
   applyWorldFlagsDelta,
   createDefaultWorldFlags,
   type WorldFlagsDelta
@@ -500,6 +505,7 @@ export class GameState {
 
   private isPatienceEnabled(): boolean {
     if (this.screen !== 'playing' || this.shiftPhase !== 'inspecting') return false;
+    if (this.mode === 'prologue') return false;
     if (this.mode === 'story' && this.nightNumber === 1 && this.currentCarIndex === 0) {
       return false;
     }
@@ -813,7 +819,7 @@ export class GameState {
     difficulty: DifficultyMode,
     custom?: Partial<CustomDifficultyConfig>,
     ironman = false,
-    options?: { showBriefing?: boolean; manualStart?: boolean }
+    options?: { showBriefing?: boolean; manualStart?: boolean; includePrologue?: boolean }
   ): void {
     const cleanCustom = sanitizeCustomDifficulty(custom);
     const freshSave: SaveData = {
@@ -849,7 +855,11 @@ export class GameState {
     this.ironman = isIronman;
     this.slotsOpen = false;
     this.persistProfileOnly();
-    this.startNight(1, undefined, options);
+    if (options?.includePrologue) {
+      this.startPrologue(options);
+    } else {
+      this.startNight(1, undefined, options);
+    }
   }
 
   deleteSaveSlot(slotId: SaveSlotId): void {
@@ -924,7 +934,11 @@ export class GameState {
     this.currentShiftSeed = cp.seed;
     this.endlessSeed = cp.seed;
 
-    if (cp.mode === 'daily') {
+    if (cp.mode === 'prologue') {
+      this.dailyMeta = null;
+      this.nightConfig = PROLOGUE_NIGHT_CONFIG;
+      this.cars = buildPrologueEncounters();
+    } else if (cp.mode === 'daily') {
       const daily = buildDailyShift(cp.dailyDateKey);
       this.dailyMeta = daily.meta;
       this.nightConfig = daily.nightConfig;
@@ -939,7 +953,8 @@ export class GameState {
     } else {
       this.dailyMeta = null;
       this.nightConfig = getNightConfig(cp.nightNumber, this.nights);
-      this.cars = generateNightEncounters(this.nightConfig, cp.seed, this.anomalies, deceptive);
+      const generated = generateNightEncounters(this.nightConfig, cp.seed, this.anomalies, deceptive);
+      this.cars = injectStoryEncounters(cp.nightNumber, generated, this.nightConfig);
     }
 
     this.currentCarIndex = Math.min(cp.currentCarIndex, Math.max(0, this.cars.length - 1));
@@ -1003,7 +1018,7 @@ export class GameState {
   enterBarracks(): boolean {
     if (
       this.screen !== 'night_complete' ||
-      this.mode !== 'story' ||
+      (this.mode !== 'story' && this.mode !== 'prologue') ||
       this.nightNumber >= this.nights.length
     ) {
       return false;
@@ -1266,6 +1281,71 @@ export class GameState {
     this.emit();
   }
 
+  startPrologue(options?: { showBriefing?: boolean; manualStart?: boolean }): void {
+    this.mode = 'prologue';
+    this.dailyMeta = null;
+    this.nightNumber = 0;
+    this.currentShiftSeed = 1311;
+    this.nightConfig = PROLOGUE_NIGHT_CONFIG;
+    this.clearActiveCheckpoint();
+    this.cars = buildPrologueEncounters();
+    this.currentCarIndex = 0;
+    this.endlessStreak = 0;
+    this.lives = this.getMaxLives();
+    this.passOpen = false;
+    this.journalOpen = false;
+    this.dossierOpen = false;
+    this.shopOpen = false;
+    this.corkboardOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.exitConfirmOpen = false;
+    this.pauseReasons.delete('user');
+    this.pauseReasons.delete('shop');
+    this.pauseReasons.delete('settings');
+    this.passedLog = [];
+    this.feedback = null;
+    this.activeEnding = null;
+    this.nightStats = {
+      checked: 0,
+      correct: 0,
+      mistakes: 0,
+      earnedCredits: 0,
+      perfectBonus: 0
+    };
+    this.animatedTransitions = Boolean(options?.manualStart);
+    this.workspaceView = options?.manualStart ? 'desk' : 'monitor';
+    this.shiftPhase = options?.manualStart ? 'idle_empty' : 'inspecting';
+    this.arrivalTimer = 0;
+    this.fuseTripped = false;
+    this.gridLoad = 0;
+    this.fuseCooldown = 999;
+    this.dispatchCall = null;
+    this.dispatchCooldown = 999;
+    this.pendingShiftDirective = null;
+    this.activeDirective = null;
+    this.breachCount = 0;
+    this.breachedAnomalies = [];
+    this.coolantActive = false;
+    this.hallucinationCooldown = 999;
+    this.hallucinationCounter = 0;
+    this.lightningCooldown = 999;
+    this.resetCarMeters();
+    this.activeHint = PROLOGUE_NIGHT_CONFIG.firstCarTutorialHint
+      ? { text: PROLOGUE_NIGHT_CONFIG.firstCarTutorialHint, zone: null }
+      : null;
+
+    const note = STORY.briefings.prologue ?? null;
+    if (options?.showBriefing && note) {
+      this.briefing = note;
+      this.screen = 'briefing';
+    } else {
+      this.briefing = null;
+      this.screen = 'playing';
+    }
+    this.emit();
+  }
+
   startNight(
     nightNumber: number,
     seed?: number,
@@ -1280,7 +1360,8 @@ export class GameState {
     this.currentShiftSeed = actualSeed;
     this.nightConfig = config;
     this.clearActiveCheckpoint();
-    this.cars = generateNightEncounters(config, actualSeed, this.anomalies, deceptive);
+    const generated = generateNightEncounters(config, actualSeed, this.anomalies, deceptive);
+    this.cars = injectStoryEncounters(config.nightNumber, generated, config);
     this.currentCarIndex = 0;
     this.endlessStreak = 0;
     this.lives = this.getMaxLives();
@@ -1511,7 +1592,9 @@ export class GameState {
 
   restartNight(seed?: number): void {
     const manual = this.animatedTransitions;
-    if (this.mode === 'endless') {
+    if (this.mode === 'prologue') {
+      this.startPrologue({ showBriefing: false, manualStart: manual });
+    } else if (this.mode === 'endless') {
       this.startEndlessShift(seed, { showBriefing: false, manualStart: manual });
     } else if (this.mode === 'daily') {
       this.startDailyShift(this.dailyMeta?.dateKey, { showBriefing: false, manualStart: manual });
@@ -1700,7 +1783,19 @@ export class GameState {
         this.patienceElapsed - BALANCE.patience.fixableResolveReliefSec
       );
     }
-    this.mutateWorldFlags({ interrogationsCount: 1 });
+    const npcFlag: [string, string] | undefined =
+      car.driver.npcId === 'mikhalych' && (this.nightNumber === 0 || this.nightNumber === 1)
+        ? ['mikhalych', 'mikhalych_met']
+        : car.driver.npcId === 'krasnov' && this.nightNumber === 2
+          ? ['krasnov', 'met_n2']
+          : car.driver.npcId === 'lena' && this.nightNumber === 4
+            ? ['lena', 'met_n4']
+            : undefined;
+    this.mutateWorldFlags({
+      interrogationsCount: 1,
+      clueId: outcome.unlockedClueId,
+      npcDecision: npcFlag
+    });
     this.emit();
     return outcome;
   }
@@ -2002,7 +2097,42 @@ export class GameState {
 
     const willFailNight = !result.correct && this.lives - 1 <= 0;
 
-    if (result.correct) {
+    if (result.storyOutcome) {
+      const outcome = result.storyOutcome;
+      this.nightStats.checked += 1;
+      this.nightStats.correct += 1;
+      const nextCredits = Math.max(0, this.save.credits + outcome.creditsDelta);
+      const actualDelta = nextCredits - this.save.credits;
+      this.nightStats.earnedCredits += actualDelta;
+      this.shiftPhase = decision === 'allow' ? 'departing_allow' : 'departing_deny';
+
+      if (result.carPassed) {
+        this.recordPassedCar(car);
+      }
+
+      this.mutateWorldFlags({
+        loyalty: outcome.loyaltyDelta,
+        humanity: outcome.humanityDelta,
+        lucidity: outcome.lucidityDelta,
+        npcDecision: [outcome.npcDecisionKey, outcome.npcDecisionValue],
+        clueId: outcome.unlockClueId
+      });
+
+      this.persistSave({
+        ...this.save,
+        credits: nextCredits
+      });
+
+      this.feedback = {
+        correct: true,
+        decision,
+        actionAnimation: decision === 'allow' ? 'barrier_up' : 'gate_close',
+        headline: outcome.headline,
+        reason: outcome.reason,
+        carIndex: this.currentCarIndex,
+        creditsDelta: actualDelta
+      };
+    } else if (result.correct) {
       const xrayBounty =
         this.activeDirective?.effect === 'xray_bounty' &&
         result.anomalyId &&
@@ -2305,6 +2435,28 @@ export class GameState {
 
     const perfectBonus = this.nightStats.mistakes === 0 ? PERFECT_NIGHT_BONUS : 0;
     this.clearActiveCheckpoint();
+
+    if (this.mode === 'prologue') {
+      const stipend = 60;
+      this.nightStats.perfectBonus = stipend;
+      this.persistSave({
+        ...this.save,
+        credits: this.save.credits + stipend,
+        unlockedNight: Math.max(1, this.save.unlockedNight)
+      });
+      this.mutateWorldFlags({
+        clueId: 'clue_volkov_note',
+        tapeId: 'tape_01',
+        npcDecision: ['mikhalych', 'mikhalych_met']
+      });
+      this.activeEnding = null;
+      this.feedback = null;
+      this.activeHint = null;
+      this.activeHallucination = null;
+      this.screen = 'night_complete';
+      this.emit();
+      return;
+    }
 
     if (this.mode === 'daily') {
       const dailyBonus = DAILY_COMPLETION_BONUS;

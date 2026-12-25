@@ -82,7 +82,8 @@ export interface GameViewCallbacks {
     slotId: SaveSlotId,
     difficulty: DifficultyMode,
     custom: CustomDifficultyConfig,
-    ironman: boolean
+    ironman: boolean,
+    includePrologue: boolean
   ): void;
   onDeleteSlot(slotId: SaveSlotId): void;
   onExportSave(): string;
@@ -157,6 +158,7 @@ export class GameView {
   private draftDifficulty: DifficultyMode = 'standard';
   private draftCustom: CustomDifficultyConfig = createDefaultCustomDifficulty();
   private draftIronman = false;
+  private draftIncludePrologue = true;
   private confirmDeleteSlot: SaveSlotId | null = null;
   private slotsIoStatus: string | null = null;
   private currentSnapshot: GameSnapshot | null = null;
@@ -754,7 +756,8 @@ export class GameView {
           slotId,
           this.draftDifficulty,
           { ...this.draftCustom, ironman: this.draftIronman },
-          this.draftIronman
+          this.draftIronman,
+          this.draftIncludePrologue
         );
       } else if (action === 'slots-delete-ask' && slotId) {
         this.confirmDeleteSlot = slotId;
@@ -832,6 +835,10 @@ export class GameView {
         this.draftCustom.deceptiveDialogue = input.checked;
       } else if (input.dataset.action === 'slots-toggle-ironman') {
         this.draftIronman = input.checked;
+      } else if (input.dataset.action === 'slots-toggle-prologue') {
+        this.draftIncludePrologue = input.checked;
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
       }
     });
 
@@ -1214,7 +1221,13 @@ export class GameView {
     const denyBtn = this.root.querySelector('#btn-deny') as HTMLButtonElement;
     const hintBtn = this.root.querySelector('#btn-hint') as HTMLButtonElement;
 
-    if (snapshot.mode === 'endless') {
+    if (snapshot.mode === 'prologue') {
+      hudNight.textContent = 'ПРОЛОГ';
+      hudCar.textContent =
+        snapshot.shiftPhase === 'idle_empty'
+          ? `ОЧЕРЕДЬ: ${snapshot.cars.length}`
+          : `АВТО ${Math.min(snapshot.currentCarIndex + 1, snapshot.cars.length)}/${snapshot.cars.length}`;
+    } else if (snapshot.mode === 'endless') {
       hudNight.textContent = 'СМЕНА ∞';
       hudCar.textContent = `СЕРИЯ: ${snapshot.endlessStreak}`;
     } else if (snapshot.mode === 'daily') {
@@ -1294,11 +1307,13 @@ export class GameView {
     this.lastDeskKey = null;
 
     rulesTitle.textContent =
-      snapshot.mode === 'endless'
-        ? 'Бесконечная смена'
-        : snapshot.mode === 'daily'
-          ? `Смена дня · ${snapshot.dailyMeta?.dateLabel ?? ''}`
-          : `Ночь ${snapshot.nightNumber}`;
+      snapshot.mode === 'prologue'
+        ? 'Пролог · Приёмка'
+        : snapshot.mode === 'endless'
+          ? 'Бесконечная смена'
+          : snapshot.mode === 'daily'
+            ? `Смена дня · ${snapshot.dailyMeta?.dateLabel ?? ''}`
+            : `Ночь ${snapshot.nightNumber}`;
     rulesList.innerHTML = snapshot.nightConfig.rules
       .map((rule) => `<li>${rule}</li>`)
       .join('');
@@ -1685,28 +1700,31 @@ export class GameView {
 
     if (snapshot.screen === 'night_complete') {
       const isDaily = snapshot.mode === 'daily';
+      const isPrologue = snapshot.mode === 'prologue';
       const accuracy =
         snapshot.nightStats.checked > 0
           ? Math.round((snapshot.nightStats.correct / snapshot.nightStats.checked) * 100)
           : 100;
       const shiftTotalEarned =
         Math.max(0, snapshot.nightStats.earnedCredits) + snapshot.nightStats.perfectBonus;
-      const bonusLine = isDaily
-        ? snapshot.nightStats.mistakes === 0
-          ? `<p class="menu-stats">Смена дня без ошибок: бонус <strong>+${snapshot.nightStats.perfectBonus} ₽</strong> (${snapshot.dailyMeta?.modifierTitle ?? ''}).</p>`
-          : `<p class="menu-stats">Награда за смену дня: <strong>+${snapshot.nightStats.perfectBonus} ₽</strong> (${snapshot.dailyMeta?.modifierTitle ?? ''}).</p>`
-        : snapshot.nightStats.perfectBonus > 0
-          ? `<p class="menu-stats">Смена без единой ошибки: доплата <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>.</p>`
-          : '';
+      const bonusLine = isPrologue
+        ? `<p class="menu-stats">Приёмка завершена: выдано <strong>+${snapshot.nightStats.perfectBonus} ₽</strong> аванса, открыты записка и кассета Волкова №1.</p>`
+        : isDaily
+          ? snapshot.nightStats.mistakes === 0
+            ? `<p class="menu-stats">Смена дня без ошибок: бонус <strong>+${snapshot.nightStats.perfectBonus} ₽</strong> (${snapshot.dailyMeta?.modifierTitle ?? ''}).</p>`
+            : `<p class="menu-stats">Награда за смену дня: <strong>+${snapshot.nightStats.perfectBonus} ₽</strong> (${snapshot.dailyMeta?.modifierTitle ?? ''}).</p>`
+          : snapshot.nightStats.perfectBonus > 0
+            ? `<p class="menu-stats">Смена без единой ошибки: доплата <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>.</p>`
+            : '';
       overlay.innerHTML = `
         <div class="paper-card overlay-card complete-card">
           <div class="overlay-body">
             <div class="paper-head">
               <span>КПП-9</span>
-              <span>${isDaily ? `Смена дня · ${snapshot.dailyMeta?.dateLabel ?? ''}` : 'Отчёт за смену'}</span>
+              <span>${isPrologue ? 'Приёмка поста · 13.11' : isDaily ? `Смена дня · ${snapshot.dailyMeta?.dateLabel ?? ''}` : 'Отчёт за смену'}</span>
             </div>
             <div class="paper-stamp is-ok">Смена сдана · +${shiftTotalEarned} ₽</div>
-            <h1 class="overlay-title">${isDaily ? 'Смена дня пройдена' : `Ночь ${snapshot.nightNumber} пройдена`}</h1>
+            <h1 class="overlay-title">${isPrologue ? 'Пролог пройден' : isDaily ? 'Смена дня пройдена' : `Ночь ${snapshot.nightNumber} пройдена`}</h1>
             <div class="stats-grid">
               <div class="stat-box">
                 <span class="stat-label">Точность</span>
@@ -1732,7 +1750,7 @@ export class GameView {
                       Утро в казарме
                     </button>
                     <button type="button" class="btn-secondary" data-action="next-night">
-                      Сразу в Ночь ${snapshot.nightNumber + 1}/5
+                      Сразу в Ночь ${Math.max(1, snapshot.nightNumber + 1)}/5
                     </button>`
               }
               <button type="button" class="btn-secondary" data-action="open-shop">
@@ -1944,6 +1962,7 @@ export class GameView {
         slotMetaKey,
         this.newGameSlot ?? '-',
         this.draftDifficulty,
+        this.draftIncludePrologue ? '1' : '0',
         this.confirmDeleteSlot ?? '-',
         this.slotsIoStatus ?? '-'
       ].join('::');
@@ -1956,6 +1975,7 @@ export class GameView {
           draftDifficulty: this.draftDifficulty,
           draftCustom: this.draftCustom,
           draftIronman: this.draftIronman,
+          draftIncludePrologue: this.draftIncludePrologue,
           confirmDeleteSlot: this.confirmDeleteSlot,
           ioStatus: this.slotsIoStatus
         });

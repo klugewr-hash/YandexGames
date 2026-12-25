@@ -487,6 +487,14 @@ function applyAnomalyToCar(
   if (anomalyCfg.visualFlags.includes('heartbeat_zero')) {
     car.xrayHeartRateBpm = 0;
   }
+  if (anomalyCfg.passOverride.photoMismatch || anomalyCfg.visualFlags.includes('photo_mismatch')) {
+    const allNpcIds = DRIVER_PERSONAS.map((p) => p.npcId).filter(
+      (id): id is NonNullable<typeof id> => Boolean(id)
+    );
+    const currentNpc = car.driver.npcId ?? 'mikhalych';
+    const others = allNpcIds.filter((id) => id !== currentNpc);
+    car.pass.photoNpcId = others.length > 0 ? pickRandom(others, rng) : 'volkov';
+  }
 }
 
 function maybeAttachFixableIssue(
@@ -619,7 +627,8 @@ export function generateNightEncounters(
           waybillVerified: true,
           authorizedOccupants: 1,
           driverCode: sourceCar.pass.driverCode,
-          driverRole: driver.roleLabel
+          driverRole: driver.roleLabel,
+          photoNpcId: driver.npcId
         },
         headlightsOn: true,
         handprintOnGlass: false,
@@ -677,7 +686,8 @@ export function generateNightEncounters(
         waybillVerified: true,
         authorizedOccupants: 1,
         driverCode,
-        driverRole: driver.roleLabel
+        driverRole: driver.roleLabel,
+        photoNpcId: driver.npcId
       },
       headlightsOn: true,
       handprintOnGlass: false,
@@ -765,7 +775,8 @@ export function generateEndlessCar(
         waybillVerified: true,
         authorizedOccupants: 1,
         driverCode: sourceCar?.pass.driverCode ?? `Б-${index + 1}`,
-        driverRole: driver.roleLabel
+        driverRole: driver.roleLabel,
+        photoNpcId: driver.npcId
       },
       headlightsOn: true,
       handprintOnGlass: false,
@@ -821,7 +832,8 @@ export function generateEndlessCar(
       waybillVerified: true,
       authorizedOccupants: 1,
       driverCode: `Б-${10 + (index % 89)}`,
-      driverRole: driver.roleLabel
+      driverRole: driver.roleLabel,
+      photoNpcId: driver.npcId
     },
     headlightsOn: true,
     handprintOnGlass: false,

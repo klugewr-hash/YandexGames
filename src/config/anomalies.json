@@ -272,5 +272,19 @@
     "highlightZone": "xray",
     "radioHint": "Просвети машину рентгеном и проверь показания пульсометра.",
     "failReason": "Скелет на месте, но пульсометр показал 00 уд/мин — сердце в кабине не билось."
+  },
+  {
+    "id": "photo_mismatch",
+    "name": "Чужое фото в пропуске",
+    "category": "document",
+    "minNight": 4,
+    "requiresSpotlight": false,
+    "visualFlags": ["photo_mismatch"],
+    "passOverride": {
+      "photoMismatch": true
+    },
+    "highlightZone": "pass",
+    "radioHint": "Сверь фотографию в пропуске с лицом водителя в окне допроса [Q].",
+    "failReason": "На фотографии в пропуске был совсем другой человек, чем за рулём."
   }
 ]

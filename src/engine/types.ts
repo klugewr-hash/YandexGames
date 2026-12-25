@@ -19,7 +19,8 @@ export type AnomalyId =
   | 'interrogation_lie_route'
   | 'interrogation_lie_cargo'
   | 'blinkless_stare'
-  | 'heartbeat_zero';
+  | 'heartbeat_zero'
+  | 'photo_mismatch';
 
 export type AnomalyCategory =
   | 'document'
@@ -48,7 +49,8 @@ export type VisualFlag =
   | 'interrogation_lie_route'
   | 'interrogation_lie_cargo'
   | 'blinkless_stare'
-  | 'heartbeat_zero';
+  | 'heartbeat_zero'
+  | 'photo_mismatch';
 
 export type HighlightZone =
   | 'pass'
@@ -63,7 +65,7 @@ export type HighlightZone =
   | 'xray';
 
 export type CameraId = 'cam1' | 'cam2' | 'cam3' | 'cam4';
-export type GameMode = 'story' | 'endless' | 'daily';
+export type GameMode = 'prologue' | 'story' | 'endless' | 'daily';
 export type DifficultyMode = 'story' | 'standard' | 'paranoia' | 'custom';
 export type TensionLevel = 'calm' | 'impatient' | 'critical';
 export type UpgradeId = 'cooler' | 'thermos' | 'scanner' | 'stabilizer';
@@ -152,6 +154,7 @@ export interface PassOverride {
   carMismatch?: boolean;
   duplicateOfPassed?: boolean;
   uvForgedStamp?: boolean;
+  photoMismatch?: boolean;
 }
 
 export interface AnomalyConfig {
@@ -303,7 +306,7 @@ export interface FixableIssue {
 
 export type OscilloscopeProfile = 'natural' | 'nervous' | 'loop' | 'static';
 
-export type InterrogationTopic = 'route' | 'cargo' | 'headlights' | 'cabin' | 'check';
+export type InterrogationTopic = 'route' | 'cargo' | 'headlights' | 'cabin' | 'check' | 'dilemma';
 
 export interface InterrogationQuestion {
   id: InterrogationTopic;
@@ -328,6 +331,45 @@ export interface InterrogationState {
   signalReadout: string;
 }
 
+export interface StoryDilemmaOutcome {
+  headline: string;
+  reason: string;
+  creditsDelta: number;
+  loyaltyDelta: number;
+  humanityDelta: number;
+  lucidityDelta?: number;
+  npcDecisionKey: string;
+  npcDecisionValue: string;
+  unlockClueId?: string;
+}
+
+export interface StoryDilemmaMeta {
+  id: string;
+  title: string;
+  npcId: NpcId;
+  questionLabel: string;
+  questionAnswer: string;
+  suspiciousTag?: string;
+  allowOutcome: StoryDilemmaOutcome;
+  denyOutcome: StoryDilemmaOutcome;
+}
+
+export interface CharacterProfile {
+  id: NpcId;
+  name: string;
+  role: string;
+  vehicleNote: string;
+  defaultStatus: string;
+  statusByDecision: Record<string, string>;
+}
+
+export interface MorningReportData {
+  dateLabel: string;
+  headline: string;
+  dispatchNote: string;
+  personalLetters: string[];
+}
+
 export interface PassDocument {
   plate: string;
   vehicleLabel: string;
@@ -342,6 +384,7 @@ export interface PassDocument {
   authorizedOccupants: number;
   driverCode: string;
   driverRole: string;
+  photoNpcId?: NpcId;
 }
 
 export type DriverVisualState = 'normal' | 'empty' | 'distorted';
@@ -375,6 +418,10 @@ export interface CarEncounter {
   duplicateOfIndex: number | null;
   intercomLine: string;
   impatientLine: string;
+  storyDilemma?: StoryDilemmaMeta | null;
+  storyQuestionLabel?: string;
+  storyQuestionAnswer?: string;
+  storyClueOnTalk?: string;
 }
 
 export interface PassedLogEntry {
@@ -394,6 +441,7 @@ export interface DecisionResult {
   directiveTriggered: boolean;
   fixableUnresolved?: boolean;
   fixableHelped?: boolean;
+  storyOutcome?: StoryDilemmaOutcome;
   reason: string;
   carPassed: boolean;
 }
