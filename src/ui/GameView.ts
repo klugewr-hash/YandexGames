@@ -1,18 +1,40 @@
 import forestBgUrl from '../assets/kpp9_pixel_forest_bg.webp?inline';
 import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
 import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
-import { ANOMALIES, buildDailyShift, getTodayDateKey, NIGHTS } from '../engine/NightGenerator';
+import { ANOMALIES } from '../engine/NightGenerator';
+import { createDefaultCustomDifficulty } from '../engine/SaveManager';
 import type { GameSnapshot } from '../engine/GameState';
-import type { CameraId, ConsumableId, DifficultyMode, UpgradeId, WorkspaceView } from '../engine/types';
+import type {
+  CameraId,
+  ConsumableId,
+  CrtMode,
+  CustomDifficultyConfig,
+  DifficultyMode,
+  GameSettings,
+  KeybindAction,
+  SaveSlotId,
+  TextSizeMode,
+  TypingSpeedMode,
+  UpgradeId,
+  WorkspaceView
+} from '../engine/types';
 import { renderGuardDeskMarkup, renderXRayWorkspaceMarkup } from './DeskRenderer';
 import { renderDossierMarkup } from './DossierModal';
 import { renderJournalMarkup } from './JournalModal';
+import {
+  renderExitConfirmMarkup,
+  renderExitedScreenMarkup,
+  renderMainMenuMarkup
+} from './MainMenuView';
 import { attachLightDismissFallback, renderPassDocumentMarkup } from './PassModal';
+import { renderSaveSlotsMarkup } from './SaveSlotsModal';
 import { renderCheckpointScene } from './SceneRenderer';
+import { renderSettingsMarkup, type SettingsTab } from './SettingsModal';
 import { renderShopMarkup } from './ShopModal';
 
 export interface GameViewCallbacks {
   onStartNight(nightNumber: number): void;
+  onResumeCheckpoint(): void;
   onStartDaily(): void;
   onStartEndless(): void;
   onConfirmBriefing(): void;
@@ -27,6 +49,24 @@ export interface GameViewCallbacks {
   onToggleJournal(open: boolean): void;
   onToggleDossier(open: boolean): void;
   onToggleShop(open: boolean): void;
+  onToggleSlots(open: boolean): void;
+  onSelectSlot(slotId: SaveSlotId): void;
+  onStartNewInSlot(
+    slotId: SaveSlotId,
+    difficulty: DifficultyMode,
+    custom: CustomDifficultyConfig,
+    ironman: boolean
+  ): void;
+  onDeleteSlot(slotId: SaveSlotId): void;
+  onExportSave(): string;
+  onImportSave(rawJson: string): boolean;
+  onToggleSettings(open: boolean): void;
+  onUpdateSettings(partial: Partial<GameSettings>): void;
+  onResetSettings(): void;
+  onTestAudio(channel: 'sfx' | 'voice'): void;
+  onToggleExitConfirm(open: boolean): void;
+  onConfirmExitGame(): void;
+  onReturnFromExit(): void;
   onBuyUpgrade(id: UpgradeId): void;
   onBuyConsumable(id: ConsumableId): void;
   onSetDifficulty(difficulty: DifficultyMode): void;
@@ -36,6 +76,7 @@ export interface GameViewCallbacks {
   onToggleMute(): void;
   onToggleRadioVoice(): void;
   onPauseToggle(open: boolean): void;
+  onSaveAndExitToMenu(): void;
   onRestartNight(): void;
   onRewardContinue(): void;
   onNextNight(): void;
@@ -64,14 +105,26 @@ export class GameView {
   private pauseDialog!: HTMLDialogElement;
   private dossierDialog!: HTMLDialogElement;
   private shopDialog!: HTMLDialogElement;
+  private slotsDialog!: HTMLDialogElement;
+  private settingsDialog!: HTMLDialogElement;
+  private exitDialog!: HTMLDialogElement;
+  private importInput!: HTMLInputElement;
   private lastScreen: string | null = null;
   private lastSceneKey: string | null = null;
   private lastDeskKey: string | null = null;
   private lastSubtitleKey: string | null = null;
+  private lastSettingsKey: string | null = null;
+  private lastSlotsKey: string | null = null;
   private subtitleTimer: number | null = null;
   private rulesCollapsed = false;
-  private pauseSettingsOpen = false;
-  private radioVoiceEnabled = true;
+  private settingsTab: SettingsTab = 'audio';
+  private listeningKeybind: KeybindAction | null = null;
+  private newGameSlot: SaveSlotId | null = null;
+  private draftDifficulty: DifficultyMode = 'standard';
+  private draftCustom: CustomDifficultyConfig = createDefaultCustomDifficulty();
+  private draftIronman = false;
+  private confirmDeleteSlot: SaveSlotId | null = null;
+  private slotsIoStatus: string | null = null;
   private currentSnapshot: GameSnapshot | null = null;
   private lightningTimer: number | null = null;
 
@@ -81,11 +134,8 @@ export class GameView {
     this.mountShell();
   }
 
-  setRadioVoiceEnabled(enabled: boolean): void {
-    this.radioVoiceEnabled = enabled;
-    if (this.currentSnapshot) {
-      this.syncDialogs(this.currentSnapshot);
-    }
+  isListeningForKeybind(): boolean {
+    return this.listeningKeybind !== null;
   }
 
   private mountShell(): void {
@@ -326,6 +376,10 @@ export class GameView {
         <dialog id="pause-dialog" class="kpp-dialog" closedby="any" aria-labelledby="pause-dialog-title"></dialog>
         <dialog id="dossier-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="dossier-dialog-title"></dialog>
         <dialog id="shop-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="shop-dialog-title"></dialog>
+        <dialog id="slots-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="slots-dialog-title"></dialog>
+        <dialog id="settings-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="settings-dialog-title"></dialog>
+        <dialog id="exit-dialog" class="kpp-dialog" closedby="any" aria-labelledby="exit-dialog-title"></dialog>
+        <input type="file" id="import-save-input" accept="application/json,.json" hidden />
       </div>
     `;
 
@@ -334,12 +388,19 @@ export class GameView {
     this.pauseDialog = this.root.querySelector('#pause-dialog') as HTMLDialogElement;
     this.dossierDialog = this.root.querySelector('#dossier-dialog') as HTMLDialogElement;
     this.shopDialog = this.root.querySelector('#shop-dialog') as HTMLDialogElement;
+    this.slotsDialog = this.root.querySelector('#slots-dialog') as HTMLDialogElement;
+    this.settingsDialog = this.root.querySelector('#settings-dialog') as HTMLDialogElement;
+    this.exitDialog = this.root.querySelector('#exit-dialog') as HTMLDialogElement;
+    this.importInput = this.root.querySelector('#import-save-input') as HTMLInputElement;
 
     attachLightDismissFallback(this.passDialog);
     attachLightDismissFallback(this.journalDialog);
     attachLightDismissFallback(this.pauseDialog);
     attachLightDismissFallback(this.dossierDialog);
     attachLightDismissFallback(this.shopDialog);
+    attachLightDismissFallback(this.slotsDialog);
+    attachLightDismissFallback(this.settingsDialog);
+    attachLightDismissFallback(this.exitDialog);
 
     this.bindEvents();
   }
@@ -376,7 +437,6 @@ export class GameView {
       this.callbacks.onToggleMute();
     });
     this.root.querySelector('#btn-pause')?.addEventListener('click', () => {
-      this.pauseSettingsOpen = false;
       this.callbacks.onPauseToggle(true);
     });
     this.root.querySelectorAll<HTMLButtonElement>('.cam-tab').forEach((btn) => {
@@ -500,28 +560,307 @@ export class GameView {
       const target = event.target as HTMLElement | null;
       const action = target?.closest<HTMLElement>('[data-action]')?.dataset.action;
       if (action === 'resume-pause') {
-        this.pauseSettingsOpen = false;
         this.callbacks.onPauseToggle(false);
-      } else if (action === 'open-settings') {
-        this.pauseSettingsOpen = true;
-        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
-      } else if (action === 'close-settings') {
-        this.pauseSettingsOpen = false;
-        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
-      } else if (action === 'toggle-mute') {
-        this.callbacks.onToggleMute();
-      } else if (action === 'toggle-voice') {
-        this.callbacks.onToggleRadioVoice();
-      } else if (action === 'go-menu') {
-        this.pauseSettingsOpen = false;
+      } else if (action === 'open-settings-modal') {
+        this.settingsTab = 'audio';
+        this.listeningKeybind = null;
+        this.callbacks.onToggleSettings(true);
+      } else if (action === 'save-and-exit') {
         this.callbacks.onPauseToggle(false);
-        this.callbacks.onGoToMenu();
+        this.callbacks.onSaveAndExitToMenu();
       }
     });
     this.pauseDialog.addEventListener('close', () => {
-      this.pauseSettingsOpen = false;
-      if (this.currentSnapshot?.paused && this.currentSnapshot.pauseReasons.includes('user')) {
+      if (
+        this.currentSnapshot?.paused &&
+        this.currentSnapshot.pauseReasons.includes('user') &&
+        !this.currentSnapshot.settingsOpen
+      ) {
         this.callbacks.onPauseToggle(false);
+      }
+    });
+
+    // Save Slots & New Game Difficulty Modal
+    this.slotsDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const slotId = btn.dataset.slot as SaveSlotId | undefined;
+
+      if (action === 'close-slots') {
+        this.newGameSlot = null;
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = null;
+        this.callbacks.onToggleSlots(false);
+      } else if (action === 'slots-load' && slotId) {
+        this.newGameSlot = null;
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = null;
+        const targetSlot = this.currentSnapshot?.profile.slots[slotId];
+        this.callbacks.onSelectSlot(slotId);
+        this.callbacks.onToggleSlots(false);
+        if (targetSlot?.checkpoint) {
+          this.callbacks.onResumeCheckpoint();
+        }
+      } else if (action === 'slots-open-new' && slotId) {
+        this.newGameSlot = slotId;
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = null;
+        this.draftDifficulty = 'standard';
+        this.draftCustom = createDefaultCustomDifficulty();
+        this.draftIronman = false;
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+      } else if (action === 'slots-cancel-new') {
+        this.newGameSlot = null;
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+      } else if (action === 'slots-set-diff') {
+        const diff = btn.dataset.difficulty as DifficultyMode | undefined;
+        if (diff === 'story' || diff === 'standard' || diff === 'paranoia' || diff === 'custom') {
+          this.draftDifficulty = diff;
+          this.lastSlotsKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
+      } else if (action === 'slots-confirm-new' && slotId) {
+        this.newGameSlot = null;
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = null;
+        this.callbacks.onStartNewInSlot(
+          slotId,
+          this.draftDifficulty,
+          { ...this.draftCustom, ironman: this.draftIronman },
+          this.draftIronman
+        );
+      } else if (action === 'slots-delete-ask' && slotId) {
+        this.confirmDeleteSlot = slotId;
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+      } else if (action === 'slots-delete-cancel') {
+        this.confirmDeleteSlot = null;
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+      } else if (action === 'slots-delete-confirm' && slotId) {
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = 'Слот очищен.';
+        this.lastSlotsKey = null;
+        this.callbacks.onDeleteSlot(slotId);
+      } else if (action === 'slots-export') {
+        const json = this.callbacks.onExportSave();
+        try {
+          const blob = new Blob([json], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'kpp9_save_backup.json';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          this.slotsIoStatus = 'Файл сохранения экспортирован (kpp9_save_backup.json).';
+        } catch {
+          this.slotsIoStatus = 'Не удалось скачать файл в этом браузере.';
+        }
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+      } else if (action === 'slots-import') {
+        this.importInput.value = '';
+        this.importInput.click();
+      }
+    });
+
+    this.slotsDialog.addEventListener('input', (event) => {
+      const input = event.target as HTMLInputElement | null;
+      if (!input) return;
+      const field = input.dataset.customField;
+      if (field === 'maxLives') {
+        const val = Number(input.value);
+        this.draftCustom.maxLives = (val === 1 ? 1 : val === 3 ? 3 : 2) as 1 | 2 | 3;
+        const strong = input.closest('label')?.querySelector('strong');
+        if (strong) strong.textContent = String(this.draftCustom.maxLives);
+      } else if (field === 'patienceMultiplier' || field === 'heatMultiplier' || field === 'fuseMultiplier') {
+        const pct = Number(input.value);
+        this.draftCustom[field] = Number((pct / 100).toFixed(2));
+        const strong = input.closest('label')?.querySelector('strong');
+        if (strong) strong.textContent = `${pct}%`;
+      }
+    });
+
+    this.slotsDialog.addEventListener('change', (event) => {
+      const input = event.target as HTMLInputElement | null;
+      if (!input) return;
+      if (input.dataset.customField === 'deceptiveDialogue') {
+        this.draftCustom.deceptiveDialogue = input.checked;
+      } else if (input.dataset.action === 'slots-toggle-ironman') {
+        this.draftIronman = input.checked;
+      }
+    });
+
+    this.slotsDialog.addEventListener('close', () => {
+      this.newGameSlot = null;
+      this.confirmDeleteSlot = null;
+      this.slotsIoStatus = null;
+      if (this.currentSnapshot?.slotsOpen) {
+        this.callbacks.onToggleSlots(false);
+      }
+    });
+
+    this.importInput.addEventListener('change', () => {
+      const file = this.importInput.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = typeof reader.result === 'string' ? reader.result : '';
+        const ok = this.callbacks.onImportSave(text);
+        this.slotsIoStatus = ok
+          ? 'Сохранение загружено из файла.'
+          : 'Ошибка: файл повреждён или не подходит для КПП-9.';
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+      };
+      reader.readAsText(file);
+    });
+
+    // Tabbed Settings Modal
+    this.settingsDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+
+      if (action === 'close-settings-modal') {
+        this.listeningKeybind = null;
+        this.callbacks.onToggleSettings(false);
+      } else if (action === 'settings-tab') {
+        const tab = btn.dataset.tab as SettingsTab | undefined;
+        if (tab === 'audio' || tab === 'visual' || tab === 'controls') {
+          this.settingsTab = tab;
+          this.listeningKeybind = null;
+          this.lastSettingsKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
+      } else if (action === 'settings-crt') {
+        const val = btn.dataset.value as CrtMode | undefined;
+        if (val === 'off' || val === 'soft' || val === 'full') {
+          this.callbacks.onUpdateSettings({ crtMode: val });
+        }
+      } else if (action === 'settings-text-size') {
+        const val = btn.dataset.value as TextSizeMode | undefined;
+        if (val === 'normal' || val === 'large') {
+          this.callbacks.onUpdateSettings({ textSize: val });
+        }
+      } else if (action === 'settings-typing') {
+        const val = btn.dataset.value as TypingSpeedMode | undefined;
+        if (val === 'normal' || val === 'fast' || val === 'instant') {
+          this.callbacks.onUpdateSettings({ typingSpeed: val });
+        }
+      } else if (action === 'settings-test-sfx') {
+        this.callbacks.onTestAudio('sfx');
+      } else if (action === 'settings-test-voice') {
+        this.callbacks.onTestAudio('voice');
+      } else if (action === 'settings-rebind') {
+        const kb = btn.dataset.keybind as KeybindAction | undefined;
+        if (kb) {
+          this.listeningKeybind = this.listeningKeybind === kb ? null : kb;
+          this.lastSettingsKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
+      } else if (action === 'settings-reset') {
+        this.listeningKeybind = null;
+        this.lastSettingsKey = null;
+        this.callbacks.onResetSettings();
+      }
+    });
+
+    this.settingsDialog.addEventListener('input', (event) => {
+      const input = event.target as HTMLInputElement | null;
+      if (!input) return;
+      const key = input.dataset.settingRange as
+        | 'masterVolume'
+        | 'ambienceVolume'
+        | 'sfxVolume'
+        | 'voiceVolume'
+        | undefined;
+      if (key) {
+        const val = Number(input.value);
+        const strong = input.closest('label')?.querySelector('strong');
+        if (strong) strong.textContent = `${val}%`;
+        this.callbacks.onUpdateSettings({ [key]: val });
+      }
+    });
+
+    this.settingsDialog.addEventListener('change', (event) => {
+      const input = event.target as HTMLInputElement | null;
+      if (!input) return;
+      const toggle = input.dataset.settingToggle;
+      if (toggle === 'soundOn') {
+        const shouldMute = !input.checked;
+        if (shouldMute !== (this.currentSnapshot?.save.muted ?? false)) {
+          this.callbacks.onToggleMute();
+        }
+      } else if (toggle === 'radioVoiceEnabled') {
+        this.callbacks.onUpdateSettings({ radioVoiceEnabled: input.checked });
+      } else if (toggle === 'reducedFlashes') {
+        this.callbacks.onUpdateSettings({ reducedFlashes: input.checked });
+      } else if (toggle === 'screenShake') {
+        this.callbacks.onUpdateSettings({ screenShake: input.checked });
+      }
+    });
+
+    this.settingsDialog.addEventListener('close', () => {
+      this.listeningKeybind = null;
+      if (this.currentSnapshot?.settingsOpen) {
+        this.callbacks.onToggleSettings(false);
+      }
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (!this.listeningKeybind || !this.currentSnapshot?.settingsOpen) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.code === 'Escape') {
+        this.listeningKeybind = null;
+        this.lastSettingsKey = null;
+        this.syncDialogs(this.currentSnapshot);
+        return;
+      }
+      if (
+        event.code === 'ShiftLeft' ||
+        event.code === 'ShiftRight' ||
+        event.code === 'ControlLeft' ||
+        event.code === 'ControlRight' ||
+        event.code === 'AltLeft' ||
+        event.code === 'AltRight' ||
+        event.code === 'MetaLeft' ||
+        event.code === 'MetaRight'
+      ) {
+        return;
+      }
+      const action = this.listeningKeybind;
+      this.listeningKeybind = null;
+      this.lastSettingsKey = null;
+      this.callbacks.onUpdateSettings({
+        keybinds: {
+          ...this.currentSnapshot.settings.keybinds,
+          [action]: event.code
+        }
+      });
+    }, true);
+
+    // Exit Confirmation Dialog
+    this.exitDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const action = target?.closest<HTMLElement>('[data-action]')?.dataset.action;
+      if (action === 'confirm-exit') {
+        this.callbacks.onConfirmExitGame();
+      } else if (action === 'cancel-exit') {
+        this.callbacks.onToggleExitConfirm(false);
+      }
+    });
+    this.exitDialog.addEventListener('close', () => {
+      if (this.currentSnapshot?.exitConfirmOpen) {
+        this.callbacks.onToggleExitConfirm(false);
       }
     });
 
@@ -537,17 +876,34 @@ export class GameView {
       if (action === 'start-night') {
         const night = Number(btn.dataset.night ?? '1');
         this.callbacks.onStartNight(night);
+      } else if (action === 'resume-checkpoint') {
+        this.callbacks.onResumeCheckpoint();
       } else if (action === 'start-daily') {
         this.callbacks.onStartDaily();
       } else if (action === 'start-endless') {
         this.callbacks.onStartEndless();
+      } else if (action === 'open-slots') {
+        this.newGameSlot = null;
+        this.confirmDeleteSlot = null;
+        this.slotsIoStatus = null;
+        this.callbacks.onToggleSlots(true);
+      } else if (action === 'open-settings-modal') {
+        this.settingsTab = 'audio';
+        this.listeningKeybind = null;
+        this.callbacks.onToggleSettings(true);
+      } else if (action === 'ask-exit') {
+        this.callbacks.onToggleExitConfirm(true);
+      } else if (action === 'return-from-exit') {
+        this.callbacks.onReturnFromExit();
       } else if (action === 'open-dossier') {
         this.callbacks.onToggleDossier(true);
       } else if (action === 'open-shop') {
         this.callbacks.onToggleShop(true);
       } else if (action === 'set-difficulty') {
-        const diff = btn.dataset.difficulty === 'paranoia' ? 'paranoia' : 'standard';
-        this.callbacks.onSetDifficulty(diff);
+        const diff = btn.dataset.difficulty as DifficultyMode | undefined;
+        if (diff === 'story' || diff === 'standard' || diff === 'paranoia' || diff === 'custom') {
+          this.callbacks.onSetDifficulty(diff);
+        }
       } else if (action === 'confirm-briefing') {
         this.callbacks.onConfirmBriefing();
       } else if (action === 'restart-night') {
@@ -581,6 +937,10 @@ export class GameView {
     this.currentSnapshot = snapshot;
     const shell = this.root.querySelector('.kpp-shell') as HTMLElement;
     shell.dataset.screen = snapshot.screen;
+    shell.dataset.crt = snapshot.settings.crtMode;
+    shell.dataset.reducedFlashes = String(snapshot.settings.reducedFlashes);
+    shell.dataset.shake = String(snapshot.settings.screenShake);
+    shell.dataset.textSize = snapshot.settings.textSize;
     shell.classList.toggle(
       'is-error-flash',
       snapshot.screen === 'feedback' && snapshot.feedback?.correct === false
@@ -637,11 +997,13 @@ export class GameView {
     const msgSpan = el.querySelector('.radio-msg-text') as HTMLElement | null;
     if (!msgSpan) return;
 
-    if (!animateTypewriter) {
+    const speed = this.currentSnapshot?.settings.typingSpeed ?? 'normal';
+    if (!animateTypewriter || speed === 'instant') {
       msgSpan.textContent = fullText;
       return;
     }
 
+    const delayMs = speed === 'fast' ? 10 : 24;
     let idx = 0;
     msgSpan.textContent = '';
     msgSpan.classList.add('is-typing');
@@ -652,7 +1014,7 @@ export class GameView {
         this.clearSubtitleTimer();
         msgSpan.classList.remove('is-typing');
       }
-    }, 24);
+    }, delayMs);
   }
 
   private renderGameplay(snapshot: GameSnapshot): void {
@@ -1051,114 +1413,12 @@ export class GameView {
 
   private renderOverlay(snapshot: GameSnapshot, overlay: HTMLElement): void {
     if (snapshot.screen === 'menu') {
-      const continueNight = snapshot.save.unlockedNight;
-      const primaryLabel =
-        continueNight > 1 ? `Продолжить: Ночь ${continueNight}` : 'Заступить на смену';
-      const overallAccuracy =
-        snapshot.save.totalChecked > 0
-          ? Math.round((snapshot.save.totalCorrect / snapshot.save.totalChecked) * 100)
-          : null;
-      const endlessUnlocked = snapshot.save.completedNights.includes(5);
-      const isParanoia = snapshot.difficulty === 'paranoia';
-      const todayKey = getTodayDateKey();
-      const todayShift = buildDailyShift(todayKey);
-      const dailyDone = snapshot.save.dailyCompletedDate === todayKey;
+      overlay.innerHTML = renderMainMenuMarkup(snapshot);
+      return;
+    }
 
-      overlay.innerHTML = `
-        <div class="paper-card overlay-card menu-card">
-          <div class="overlay-body">
-            <div class="paper-head">
-              <span>Пост КПП-9</span>
-              <span>Ночное дежурство</span>
-            </div>
-            <div class="paper-stamp ${isParanoia ? 'is-danger' : ''}">
-              ${isParanoia ? 'Режим: Паранойя (+75 ₽ за авто)' : `Баланс поста: ${snapshot.save.credits} ₽`}
-            </div>
-            <h1 class="menu-title">Ночная смена: КПП-9</h1>
-            <p class="menu-lead">
-              Проверяй машины на въезде по камерам, пропускам и рентгену. Не пропускай то, чему здесь не место.
-            </p>
-
-            <div class="difficulty-row" role="group" aria-label="Режим сложности">
-              <button
-                type="button"
-                class="diff-btn ${!isParanoia ? 'is-selected' : ''}"
-                data-action="set-difficulty"
-                data-difficulty="standard"
-                aria-pressed="${!isParanoia}"
-              >Стандарт</button>
-              <button
-                type="button"
-                class="diff-btn diff-paranoia ${isParanoia ? 'is-selected' : ''}"
-                data-action="set-difficulty"
-                data-difficulty="paranoia"
-                aria-pressed="${isParanoia}"
-              >Паранойя</button>
-            </div>
-
-            <div class="menu-nav-row" role="navigation" aria-label="Справочник и снабжение">
-              <button
-                type="button"
-                class="menu-link"
-                data-action="open-dossier"
-              >Альманах <span>${snapshot.save.discoveredAnomalies.length}/${ANOMALIES.length}</span></button>
-              <button
-                type="button"
-                class="menu-link"
-                data-action="open-shop"
-              >Снабжение <span>${snapshot.save.credits} ₽</span></button>
-            </div>
-
-            <div class="menu-primary-row">
-              <button
-                type="button"
-                class="btn-primary btn-large"
-                data-action="start-night"
-                data-night="${continueNight}"
-              >${primaryLabel}</button>
-              <button
-                type="button"
-                class="btn-secondary btn-large"
-                data-action="start-daily"
-              >Смена дня · ${todayShift.meta.dateLabel}${dailyDone ? ' (сдана)' : ''}</button>
-              ${
-                endlessUnlocked
-                  ? `<button type="button" class="btn-secondary btn-large" data-action="start-endless">
-                      Бесконечная смена (Рекорд: ${snapshot.save.endlessBestStreak})
-                    </button>`
-                  : ''
-              }
-            </div>
-
-            <div class="night-picker" role="group" aria-label="Выбор открытой ночи">
-              ${NIGHTS.map((night) => {
-                const unlocked = night.nightNumber <= snapshot.save.unlockedNight;
-                const completed = snapshot.save.completedNights.includes(night.nightNumber);
-                return `
-                  <button
-                    type="button"
-                    class="night-chip ${completed ? 'is-done' : ''}"
-                    data-action="start-night"
-                    data-night="${night.nightNumber}"
-                    ${unlocked ? '' : 'disabled'}
-                  >
-                    <span class="night-chip-num">Ночь ${night.nightNumber}</span>
-                    <span class="night-chip-meta">${
-                      completed ? 'Пройдена' : unlocked ? `${night.carCount} авто` : 'Закрыта'
-                    }</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-
-            ${
-              overallAccuracy !== null
-                ? `<p class="menu-stats">Проверено машин: <strong>${snapshot.save.totalChecked}</strong>, точность <strong>${overallAccuracy}%</strong>, концовок <strong>${snapshot.save.unlockedEndings.length}/4</strong></p>`
-                : `<p class="menu-stats">Пять ночных смен, 4 камеры наблюдения, рентген-сканер и ${ANOMALIES.length} аномалий</p>`
-            }
-          </div>
-        </div>
-      `;
+    if (snapshot.screen === 'exited') {
+      overlay.innerHTML = renderExitedScreenMarkup();
       return;
     }
 
@@ -1215,7 +1475,7 @@ export class GameView {
               <span>КПП-9</span>
               <span>Допуск закрыт</span>
             </div>
-            <div class="paper-stamp is-danger">0 жизней</div>
+            <div class="paper-stamp is-danger">${snapshot.ironman ? '0 жизней · Железная смена' : '0 жизней'}</div>
             <h1 class="overlay-title">${failTitle}</h1>
             <p class="overlay-reason">${lastReason}</p>
             ${endlessRow}
@@ -1223,9 +1483,13 @@ export class GameView {
               <button type="button" class="btn-primary btn-large" data-action="restart-night">
                 ${restartLabel}
               </button>
-              <button type="button" class="btn-secondary" data-action="reward-continue">
-                Продолжить с этой машины (Реклама)
-              </button>
+              ${
+                snapshot.ironman
+                  ? ''
+                  : `<button type="button" class="btn-secondary" data-action="reward-continue">
+                      Продолжить с этой машины (Реклама)
+                    </button>`
+              }
               <button type="button" class="btn-ghost" data-action="go-menu">
                 В главное меню
               </button>
@@ -1406,69 +1670,135 @@ export class GameView {
       this.shopDialog.close();
     }
 
+    if (snapshot.slotsOpen && snapshot.screen === 'menu') {
+      const slotMetaKey = (['slot_1', 'slot_2', 'slot_3'] as SaveSlotId[])
+        .map((id) => {
+          const s = snapshot.profile.slots[id];
+          return [
+            id,
+            s.occupied,
+            s.difficulty,
+            s.ironman,
+            s.playTimeSec,
+            s.save.unlockedNight,
+            s.save.credits,
+            s.save.totalChecked,
+            s.checkpoint?.nightNumber ?? '-',
+            s.checkpoint?.currentCarIndex ?? '-'
+          ].join(':');
+        })
+        .join('|');
+      const slotsKey = [
+        snapshot.profile.activeSlotId,
+        slotMetaKey,
+        this.newGameSlot ?? '-',
+        this.draftDifficulty,
+        this.confirmDeleteSlot ?? '-',
+        this.slotsIoStatus ?? '-'
+      ].join('::');
+
+      if (!this.slotsDialog.open || this.lastSlotsKey !== slotsKey) {
+        this.lastSlotsKey = slotsKey;
+        this.slotsDialog.innerHTML = renderSaveSlotsMarkup({
+          profile: snapshot.profile,
+          newGameSlot: this.newGameSlot,
+          draftDifficulty: this.draftDifficulty,
+          draftCustom: this.draftCustom,
+          draftIronman: this.draftIronman,
+          confirmDeleteSlot: this.confirmDeleteSlot,
+          ioStatus: this.slotsIoStatus
+        });
+      }
+      if (!this.slotsDialog.open) {
+        this.slotsDialog.showModal();
+      }
+    } else {
+      this.lastSlotsKey = null;
+      if (this.slotsDialog.open) {
+        this.slotsDialog.close();
+      }
+    }
+
+    if (snapshot.settingsOpen) {
+      const s = snapshot.settings;
+      const settingsKey = [
+        this.settingsTab,
+        this.listeningKeybind ?? '-',
+        snapshot.save.muted,
+        s.radioVoiceEnabled,
+        s.crtMode,
+        s.reducedFlashes,
+        s.screenShake,
+        s.textSize,
+        s.typingSpeed,
+        JSON.stringify(s.keybinds)
+      ].join('|');
+
+      if (!this.settingsDialog.open || this.lastSettingsKey !== settingsKey) {
+        this.lastSettingsKey = settingsKey;
+        this.settingsDialog.innerHTML = renderSettingsMarkup({
+          settings: s,
+          muted: snapshot.save.muted,
+          activeTab: this.settingsTab,
+          listeningAction: this.listeningKeybind
+        });
+      }
+      if (!this.settingsDialog.open) {
+        this.settingsDialog.showModal();
+      }
+    } else {
+      this.lastSettingsKey = null;
+      if (this.settingsDialog.open) {
+        this.settingsDialog.close();
+      }
+    }
+
+    if (snapshot.exitConfirmOpen) {
+      if (!this.exitDialog.open) {
+        this.exitDialog.innerHTML = renderExitConfirmMarkup();
+        this.exitDialog.showModal();
+      }
+    } else if (this.exitDialog.open) {
+      this.exitDialog.close();
+    }
+
     const showPauseModal =
       (snapshot.screen === 'playing' || snapshot.screen === 'feedback') &&
       (snapshot.pauseReasons.includes('user') || snapshot.pauseReasons.includes('blur')) &&
       !snapshot.pauseReasons.includes('ad') &&
-      !snapshot.shopOpen;
+      !snapshot.shopOpen &&
+      !snapshot.settingsOpen;
 
     if (showPauseModal) {
       const autoReason = snapshot.pauseReasons.includes('blur')
         ? 'Смена поставлена на паузу: вкладка потеряла фокус.'
-        : 'Смена на паузе.';
+        : 'Смена на паузе. Прогресс сохранится при выходе в меню.';
 
-      if (this.pauseSettingsOpen) {
-        this.pauseDialog.innerHTML = `
-          <div class="paper-card modal-card pause-card">
-            <div class="modal-body">
-              <div class="paper-head">
-                <span>КПП-9</span>
-                <span>Настройки</span>
-              </div>
-              <div class="modal-head">
-                <h1 id="pause-dialog-title">Настройки</h1>
-              </div>
-              <div class="pause-actions">
-                <button type="button" class="btn-secondary" data-action="toggle-mute">
-                  Общий звук: ${snapshot.save.muted ? 'ВЫКЛ' : 'ВКЛ'}
-                </button>
-                <button type="button" class="btn-secondary" data-action="toggle-voice">
-                  Голос рации: ${this.radioVoiceEnabled ? 'ВКЛ' : 'ВЫКЛ'}
-                </button>
-                <button type="button" class="btn-primary" data-action="close-settings" autofocus>
-                  Назад
-                </button>
-              </div>
+      this.pauseDialog.innerHTML = `
+        <div class="paper-card modal-card pause-card">
+          <div class="modal-body">
+            <div class="paper-head">
+              <span>КПП-9</span>
+              <span>Пауза</span>
+            </div>
+            <div class="modal-head">
+              <h1 id="pause-dialog-title">Пауза</h1>
+            </div>
+            <p class="modal-subtitle">${autoReason}</p>
+            <div class="pause-actions">
+              <button type="button" class="btn-primary" data-action="resume-pause" autofocus>
+                Вернуться в игру
+              </button>
+              <button type="button" class="btn-secondary" data-action="open-settings-modal">
+                Настройки
+              </button>
+              <button type="button" class="btn-ghost" data-action="save-and-exit">
+                Сохранить и выйти
+              </button>
             </div>
           </div>
-        `;
-      } else {
-        this.pauseDialog.innerHTML = `
-          <div class="paper-card modal-card pause-card">
-            <div class="modal-body">
-              <div class="paper-head">
-                <span>КПП-9</span>
-                <span>Пауза</span>
-              </div>
-              <div class="modal-head">
-                <h1 id="pause-dialog-title">Пауза</h1>
-              </div>
-              <p class="modal-subtitle">${autoReason}</p>
-              <div class="pause-actions">
-                <button type="button" class="btn-primary" data-action="resume-pause" autofocus>
-                  Вернуться в игру
-                </button>
-                <button type="button" class="btn-secondary" data-action="open-settings">
-                  Настройки
-                </button>
-                <button type="button" class="btn-ghost" data-action="go-menu">
-                  Выход
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      }
+        </div>
+      `;
       if (!this.pauseDialog.open) {
         this.pauseDialog.showModal();
       }

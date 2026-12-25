@@ -1,6 +1,11 @@
+import type { GameSettings } from '../engine/types';
+
 export class SoundSynth {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private ambienceGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private voiceGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private staticGain: GainNode | null = null;
   private dreadGain: GainNode | null = null;
@@ -9,9 +14,45 @@ export class SoundSynth {
   private staticActive = false;
   private dreadActive = false;
   private rainStarted = false;
+  private masterVolume = 80;
+  private ambienceVolume = 75;
+  private sfxVolume = 85;
+  private voiceVolume = 85;
+  private radioVoiceEnabled = true;
 
   constructor(initialMuted = false) {
     this.muted = initialMuted;
+  }
+
+  private computeMasterLevel(): number {
+    return this.muted ? 0 : (this.masterVolume / 100) * 0.56;
+  }
+
+  private computeVoiceLevel(): number {
+    return this.radioVoiceEnabled ? this.voiceVolume / 100 : 0;
+  }
+
+  applySettings(settings: Pick<GameSettings, 'masterVolume' | 'ambienceVolume' | 'sfxVolume' | 'voiceVolume' | 'radioVoiceEnabled'>): void {
+    this.masterVolume = Math.min(100, Math.max(0, settings.masterVolume));
+    this.ambienceVolume = Math.min(100, Math.max(0, settings.ambienceVolume));
+    this.sfxVolume = Math.min(100, Math.max(0, settings.sfxVolume));
+    this.voiceVolume = Math.min(100, Math.max(0, settings.voiceVolume));
+    this.radioVoiceEnabled = settings.radioVoiceEnabled;
+
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(this.computeMasterLevel(), now, 0.03);
+    }
+    if (this.ambienceGain) {
+      this.ambienceGain.gain.setTargetAtTime(this.ambienceVolume / 100, now, 0.04);
+    }
+    if (this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume / 100, now, 0.03);
+    }
+    if (this.voiceGain) {
+      this.voiceGain.gain.setTargetAtTime(this.computeVoiceLevel(), now, 0.03);
+    }
   }
 
   unlock(): void {
@@ -24,8 +65,21 @@ export class SoundSynth {
     if (!this.ctx) {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.45;
+      this.masterGain.gain.value = this.computeMasterLevel();
       this.masterGain.connect(this.ctx.destination);
+
+      this.ambienceGain = this.ctx.createGain();
+      this.ambienceGain.gain.value = this.ambienceVolume / 100;
+      this.ambienceGain.connect(this.masterGain);
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = this.sfxVolume / 100;
+      this.sfxGain.connect(this.masterGain);
+
+      this.voiceGain = this.ctx.createGain();
+      this.voiceGain.gain.value = this.computeVoiceLevel();
+      this.voiceGain.connect(this.masterGain);
+
       this.startAmbience();
     }
 
@@ -37,7 +91,7 @@ export class SoundSynth {
   setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.45, this.ctx.currentTime, 0.03);
+      this.masterGain.gain.setTargetAtTime(this.computeMasterLevel(), this.ctx.currentTime, 0.03);
     }
   }
 
@@ -61,6 +115,15 @@ export class SoundSynth {
         this.ctx.currentTime,
         0.06
       );
+    }
+  }
+
+  playTestTone(channel: 'sfx' | 'voice'): void {
+    this.unlock();
+    if (channel === 'voice') {
+      this.playRadioVoice('КПП-9 проверка связи', 'dispatch');
+    } else {
+      this.playDispatchRing();
     }
   }
 
@@ -92,7 +155,7 @@ export class SoundSynth {
     gain.gain.setValueAtTime(0.22, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start();
     osc.stop(ctx.currentTime + 0.055);
   }
@@ -115,7 +178,7 @@ export class SoundSynth {
     gain.gain.value = 0.2;
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     source.start();
   }
 
@@ -130,7 +193,7 @@ export class SoundSynth {
     gain.gain.setValueAtTime(0.18, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start();
     osc.stop(ctx.currentTime + 0.12);
   }
@@ -147,7 +210,7 @@ export class SoundSynth {
     gain.gain.setValueAtTime(0.24, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start(now);
     osc.stop(now + 0.32);
   }
@@ -170,7 +233,7 @@ export class SoundSynth {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterGain!);
+      gain.connect(this.sfxGain!);
       osc.start(now);
       osc.stop(now + 0.34);
     });
@@ -189,7 +252,7 @@ export class SoundSynth {
       gain.gain.setValueAtTime(0.28, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.075);
       osc.connect(gain);
-      gain.connect(this.masterGain!);
+      gain.connect(this.sfxGain!);
       osc.start(now + offset);
       osc.stop(now + offset + 0.08);
     });
@@ -217,7 +280,7 @@ export class SoundSynth {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 1.38);
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     source.start(now);
   }
 
@@ -239,7 +302,7 @@ export class SoundSynth {
     gain.gain.value = 0.25;
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     source.start();
   }
 
@@ -254,7 +317,7 @@ export class SoundSynth {
     gain.gain.setValueAtTime(0.18, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start();
     osc.stop(ctx.currentTime + 0.3);
   }
@@ -270,7 +333,7 @@ export class SoundSynth {
     gain.gain.setValueAtTime(0.24, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.29);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start();
     osc.stop(ctx.currentTime + 0.31);
   }
@@ -287,7 +350,7 @@ export class SoundSynth {
       gain.gain.setValueAtTime(0.24, now + idx * 0.14);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.16);
       osc.connect(gain);
-      gain.connect(this.masterGain!);
+      gain.connect(this.sfxGain!);
       osc.start(now + idx * 0.14);
       osc.stop(now + idx * 0.14 + 0.18);
     });
@@ -311,7 +374,7 @@ export class SoundSynth {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start(now);
     osc.stop(now + 0.95);
   }
@@ -333,7 +396,7 @@ export class SoundSynth {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.98);
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start(now);
     osc.stop(now + 1.0);
   }
@@ -350,7 +413,7 @@ export class SoundSynth {
       gain.gain.setValueAtTime(0.16, now + idx * 0.06);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.14);
       osc.connect(gain);
-      gain.connect(this.masterGain!);
+      gain.connect(this.sfxGain!);
       osc.start(now + idx * 0.06);
       osc.stop(now + idx * 0.06 + 0.16);
     });
@@ -378,7 +441,7 @@ export class SoundSynth {
     gain.gain.value = 0.16;
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     source.start(now);
   }
 
@@ -398,7 +461,7 @@ export class SoundSynth {
       | 'inspector'
       | 'eerie' = 'dispatch'
   ): void {
-    if (!this.canPlay()) return;
+    if (!this.canPlay() || !this.radioVoiceEnabled || !this.voiceGain) return;
     const ctx = this.ctx!;
     const now = ctx.currentTime;
 
@@ -436,7 +499,7 @@ export class SoundSynth {
     hissGain.gain.value = 0.055;
     hissSrc.connect(hissFilter);
     hissFilter.connect(hissGain);
-    hissGain.connect(this.masterGain!);
+    hissGain.connect(this.voiceGain);
     hissSrc.start(now);
 
     // Garbled vocal formant bursts through tight radio bandpass
@@ -444,7 +507,7 @@ export class SoundSynth {
     radioBand.type = 'bandpass';
     radioBand.frequency.value = profile === 'medic' ? 1280 : profile === 'eerie' ? 620 : 960;
     radioBand.Q.value = 3.2;
-    radioBand.connect(this.masterGain!);
+    radioBand.connect(this.voiceGain);
 
     for (let i = 0; i < syllableCount; i += 1) {
       const chCode = clean.charCodeAt((i * 5) % Math.max(1, clean.length)) || 65;
@@ -491,7 +554,7 @@ export class SoundSynth {
     gain.gain.linearRampToValueAtTime(0.14, now + 0.15);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.98);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start(now);
     lfo.start(now);
     osc.stop(now + 1.0);
@@ -510,7 +573,7 @@ export class SoundSynth {
     gain.gain.setValueAtTime(0.24, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start(now);
     osc.stop(now + 0.4);
   }
@@ -527,7 +590,7 @@ export class SoundSynth {
     gain.gain.setValueAtTime(0.22, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     osc.start(now);
     osc.stop(now + 0.2);
   }
@@ -544,7 +607,7 @@ export class SoundSynth {
       gain.gain.setValueAtTime(0.09, now + idx * 0.11);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.09);
       osc.connect(gain);
-      gain.connect(this.masterGain!);
+      gain.connect(this.sfxGain!);
       osc.start(now + idx * 0.11);
       osc.stop(now + idx * 0.11 + 0.1);
     });
@@ -562,7 +625,7 @@ export class SoundSynth {
       gain.gain.setValueAtTime(0.16, now + idx * 0.13);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.13 + 0.12);
       osc.connect(gain);
-      gain.connect(this.masterGain!);
+      gain.connect(this.sfxGain!);
       osc.start(now + idx * 0.13);
       osc.stop(now + idx * 0.13 + 0.13);
     });
@@ -591,7 +654,7 @@ export class SoundSynth {
     gain.gain.value = 0.2;
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain!);
+    gain.connect(this.sfxGain!);
     source.start(now);
   }
 
@@ -600,7 +663,7 @@ export class SoundSynth {
   }
 
   private startAmbience(): void {
-    if (this.rainStarted || !this.ctx || !this.masterGain) return;
+    if (this.rainStarted || !this.ctx || !this.ambienceGain) return;
     this.rainStarted = true;
     const ctx = this.ctx;
     const bufferSize = ctx.sampleRate * 2;
@@ -621,7 +684,7 @@ export class SoundSynth {
     this.rainGain.gain.value = this.dreadActive ? 0.012 : 0.08;
     rainSource.connect(rainFilter);
     rainFilter.connect(this.rainGain);
-    this.rainGain.connect(this.masterGain);
+    this.rainGain.connect(this.ambienceGain);
     rainSource.start();
 
     // Radio static channel
@@ -636,7 +699,7 @@ export class SoundSynth {
     this.staticGain.gain.value = this.staticActive ? 0.14 : 0;
     staticSource.connect(staticFilter);
     staticFilter.connect(this.staticGain);
-    this.staticGain.connect(this.masterGain);
+    this.staticGain.connect(this.ambienceGain);
     staticSource.start();
 
     // Sub-bass psychological dread drone (detuned beating 54Hz + 56.5Hz)
@@ -646,7 +709,7 @@ export class SoundSynth {
     dreadFilter.type = 'lowpass';
     dreadFilter.frequency.value = 140;
     dreadFilter.connect(this.dreadGain);
-    this.dreadGain.connect(this.masterGain);
+    this.dreadGain.connect(this.ambienceGain);
 
     [54, 56.5].forEach((freq) => {
       const osc = ctx.createOscillator();

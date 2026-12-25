@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { SoundSynth } from './audio/SoundSynth';
 import { GameState } from './engine/GameState';
+import { SaveManager } from './engine/SaveManager';
 import { GameStorage } from './engine/Storage';
 import { YandexSdkBridge } from './sdk/yandexSdk';
 import { GameView } from './ui/GameView';
@@ -13,12 +14,13 @@ async function bootstrap(): Promise<void> {
   await sdk.init();
 
   const storage = new GameStorage(undefined, sdk);
-  const state = new GameState({ storage });
-  const initialSave = state.getSnapshot().save;
-  const sound = new SoundSynth(initialSave.muted);
+  const saveManager = new SaveManager(undefined, sdk);
+  const state = new GameState({ storage, saveManager });
+  const initialSnap = state.getSnapshot();
+  const sound = new SoundSynth(initialSnap.save.muted);
+  sound.applySettings(initialSnap.settings);
 
   let autoAdvanceTimer: number | null = null;
-  let radioVoiceEnabled = true;
   let adBusy = false;
 
   const clearAutoAdvance = (): void => {
@@ -29,8 +31,8 @@ async function bootstrap(): Promise<void> {
   };
 
   const speakCurrentCar = (impatient = false): void => {
-    if (!radioVoiceEnabled) return;
     const snap = state.getSnapshot();
+    if (!snap.settings.radioVoiceEnabled) return;
     const car = snap.currentCar;
     if (!car || snap.shiftPhase !== 'inspecting') return;
     const line = impatient ? car.impatientLine : car.intercomLine;
@@ -47,6 +49,14 @@ async function bootstrap(): Promise<void> {
       sound.playClick();
       clearAutoAdvance();
       state.startNight(nightNumber, undefined, { showBriefing: true, manualStart: true });
+    },
+    onResumeCheckpoint() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      if (state.resumeCheckpoint()) {
+        sdk.gameplayStart();
+      }
     },
     onStartEndless() {
       sound.unlock();
@@ -102,7 +112,7 @@ async function bootstrap(): Promise<void> {
       const call = state.answerDispatchCall();
       if (call) {
         sound.playCashChime();
-        if (radioVoiceEnabled) {
+        if (state.getSnapshot().settings.radioVoiceEnabled) {
           sound.playRadioVoice(call.text, 'dispatch');
         }
       } else {
@@ -152,6 +162,93 @@ async function bootstrap(): Promise<void> {
       } else if (snap.screen === 'playing' && !snap.paused) {
         sdk.gameplayStart();
       }
+    },
+    onToggleSlots(open) {
+      sound.unlock();
+      sound.playPaper();
+      state.setSlotsOpen(open);
+    },
+    onSelectSlot(slotId) {
+      sound.unlock();
+      sound.playClick();
+      state.selectSaveSlot(slotId);
+    },
+    onStartNewInSlot(slotId, difficulty, custom, ironman) {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.startNewGameInSlot(slotId, difficulty, custom, ironman, {
+        showBriefing: true,
+        manualStart: true
+      });
+    },
+    onDeleteSlot(slotId) {
+      sound.unlock();
+      sound.playClick();
+      state.deleteSaveSlot(slotId);
+    },
+    onExportSave() {
+      sound.unlock();
+      sound.playPaper();
+      return state.exportProfileJson();
+    },
+    onImportSave(rawJson) {
+      sound.unlock();
+      const ok = state.importProfileJson(rawJson);
+      if (ok) {
+        sound.playCashChime();
+      } else {
+        sound.playError();
+      }
+      return ok;
+    },
+    onToggleSettings(open) {
+      sound.unlock();
+      sound.playClick();
+      state.setSettingsOpen(open);
+      const snap = state.getSnapshot();
+      if (open) {
+        sdk.gameplayStop();
+      } else if (snap.screen === 'playing' && !snap.paused) {
+        sdk.gameplayStart();
+      }
+    },
+    onUpdateSettings(partial) {
+      sound.unlock();
+      state.updateSettings(partial);
+    },
+    onResetSettings() {
+      sound.unlock();
+      sound.playClick();
+      state.resetSettings();
+    },
+    onTestAudio(channel) {
+      sound.unlock();
+      sound.playTestTone(channel);
+    },
+    onToggleExitConfirm(open) {
+      sound.unlock();
+      sound.playClick();
+      state.setExitConfirmOpen(open);
+    },
+    onConfirmExitGame() {
+      clearAutoAdvance();
+      sound.setRadioStatic(false);
+      sound.setDreadMode(false);
+      sound.setSuspended(true);
+      state.exitGame();
+      sdk.gameplayStop();
+      try {
+        window.close();
+      } catch {
+        // Browsers block window.close() for non-script tabs; fallback screen is shown.
+      }
+    },
+    onReturnFromExit() {
+      sound.setSuspended(document.hidden);
+      sound.unlock();
+      sound.playClick();
+      state.returnFromExit();
     },
     onBuyUpgrade(id) {
       sound.unlock();
@@ -222,7 +319,7 @@ async function bootstrap(): Promise<void> {
           },
           onRewarded: () => {
             const hint = state.requestRadioHint();
-            if (hint && radioVoiceEnabled) {
+            if (hint && state.getSnapshot().settings.radioVoiceEnabled) {
               sound.playRadioVoice(hint.text, 'dispatch');
             }
           },
@@ -247,9 +344,9 @@ async function bootstrap(): Promise<void> {
     },
     onToggleRadioVoice() {
       sound.unlock();
-      radioVoiceEnabled = !radioVoiceEnabled;
-      view.setRadioVoiceEnabled(radioVoiceEnabled);
-      if (radioVoiceEnabled) {
+      const next = !state.getSnapshot().settings.radioVoiceEnabled;
+      state.updateSettings({ radioVoiceEnabled: next });
+      if (next) {
         sound.playRadioVoice('Связь КПП-9 в норме', 'dispatch');
       } else {
         sound.playClick();
@@ -269,6 +366,13 @@ async function bootstrap(): Promise<void> {
         }
       }
     },
+    onSaveAndExitToMenu() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.saveAndExitToMenu();
+      sdk.gameplayStop();
+    },
     onRestartNight() {
       sound.unlock();
       sound.playClick();
@@ -277,7 +381,7 @@ async function bootstrap(): Promise<void> {
       sdk.gameplayStart();
     },
     async onRewardContinue() {
-      if (adBusy) return;
+      if (adBusy || state.getSnapshot().ironman) return;
       adBusy = true;
       sound.unlock();
       sound.playClick();
@@ -336,6 +440,8 @@ async function bootstrap(): Promise<void> {
   });
 
   state.subscribe((snapshot) => {
+    sound.setMuted(snapshot.save.muted);
+    sound.applySettings(snapshot.settings);
     view.render(snapshot);
     const shouldPlayStatic =
       snapshot.screen === 'playing' &&
@@ -348,6 +454,7 @@ async function bootstrap(): Promise<void> {
 
     if (
       snapshot.screen === 'menu' ||
+      snapshot.screen === 'exited' ||
       snapshot.screen === 'briefing' ||
       snapshot.screen === 'game_over' ||
       snapshot.screen === 'night_complete' ||
@@ -410,7 +517,8 @@ async function bootstrap(): Promise<void> {
   };
 
   const handleForeground = (): void => {
-    if (!document.hidden && !state.getSnapshot().pauseReasons.includes('ad')) {
+    const snap = state.getSnapshot();
+    if (!document.hidden && !snap.pauseReasons.includes('ad') && snap.screen !== 'exited') {
       sound.setSuspended(false);
     }
   };
@@ -427,34 +535,73 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('focus', handleForeground);
 
   window.addEventListener('keydown', (event) => {
+    if (view.isListeningForKeybind()) return;
     const snap = state.getSnapshot();
+    if (snap.slotsOpen || snap.settingsOpen || snap.exitConfirmOpen) return;
+
+    if (
+      event.code === 'Escape' &&
+      (snap.screen === 'playing' || snap.screen === 'feedback') &&
+      !snap.passOpen &&
+      !snap.journalOpen &&
+      !snap.shopOpen &&
+      !snap.pauseReasons.includes('ad')
+    ) {
+      event.preventDefault();
+      sound.unlock();
+      sound.playClick();
+      if (snap.paused) {
+        state.resume('user');
+        state.resume('blur');
+        if (state.getSnapshot().screen === 'playing' && !state.getSnapshot().paused) {
+          sdk.gameplayStart();
+        }
+      } else {
+        state.pause('user');
+        sdk.gameplayStop();
+      }
+      return;
+    }
+
     if (snap.screen !== 'playing' || snap.paused) return;
     if (snap.passOpen || snap.journalOpen || snap.dossierOpen || snap.shopOpen) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (event.code === 'Space' && target?.closest('button, a')) return;
-    if (event.code === 'Digit1') {
+
+    const kb = snap.settings.keybinds;
+    if (event.code === kb.cam1) {
       sound.unlock();
       sound.playCamSwitch();
       if (state.setCamera('cam1').includes('hallucination')) sound.playHallucinationCue();
-    } else if (event.code === 'Digit2') {
+    } else if (event.code === kb.cam2) {
       sound.unlock();
       sound.playCamSwitch();
       if (state.setCamera('cam2').includes('hallucination')) sound.playHallucinationCue();
-    } else if (event.code === 'Digit3') {
+    } else if (event.code === kb.cam3) {
       sound.unlock();
       sound.playCamSwitch();
       if (state.setCamera('cam3').includes('hallucination')) sound.playHallucinationCue();
-    } else if (event.code === 'Digit4') {
+    } else if (event.code === kb.cam4) {
       sound.unlock();
       sound.playCamSwitch();
       if (state.setCamera('cam4').includes('hallucination')) sound.playHallucinationCue();
-    } else if (event.code === 'KeyE') {
+    } else if (event.code === kb.desk) {
       sound.unlock();
       sound.playClick();
       state.setWorkspaceView(snap.workspaceView === 'monitor' ? 'desk' : 'monitor');
-    } else if (event.code === 'Space' && !snap.passOpen && !snap.journalOpen) {
+    } else if (event.code === kb.xray) {
+      sound.unlock();
+      if (snap.workspaceView !== 'xray') {
+        sound.playClick();
+        state.setWorkspaceView('xray');
+      } else if (state.triggerXRayScan()) {
+        sound.playXRayScan();
+      } else {
+        sound.playError();
+      }
+    } else if (event.code === kb.spotlight && !snap.passOpen && !snap.journalOpen) {
       event.preventDefault();
       sound.unlock();
       if (snap.shiftPhase === 'idle_empty') {
@@ -472,11 +619,11 @@ async function bootstrap(): Promise<void> {
       } else if (before.spotlightOverheated || before.fuseTripped) {
         sound.playOverheatTrip();
       }
-    } else if (event.code === 'KeyP') {
+    } else if (event.code === kb.pass) {
       sound.unlock();
       sound.playPaper();
       state.setPassOpen(!snap.passOpen);
-    } else if (event.code === 'KeyJ') {
+    } else if (event.code === kb.journal) {
       sound.unlock();
       sound.playPaper();
       state.setJournalOpen(!snap.journalOpen);

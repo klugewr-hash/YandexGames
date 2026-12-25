@@ -48,7 +48,7 @@ export type HighlightZone =
 
 export type CameraId = 'cam1' | 'cam2' | 'cam3' | 'cam4';
 export type GameMode = 'story' | 'endless' | 'daily';
-export type DifficultyMode = 'standard' | 'paranoia';
+export type DifficultyMode = 'story' | 'standard' | 'paranoia' | 'custom';
 export type TensionLevel = 'calm' | 'impatient' | 'critical';
 export type UpgradeId = 'cooler' | 'thermos' | 'scanner' | 'stabilizer';
 export type ConsumableId = 'spare_fuse' | 'coolant_cartridge';
@@ -285,9 +285,103 @@ export type GameScreen =
   | 'feedback'
   | 'night_complete'
   | 'game_over'
-  | 'victory';
+  | 'victory'
+  | 'exited';
 
-export type PauseReason = 'user' | 'blur' | 'ad' | 'shop';
+export type PauseReason = 'user' | 'blur' | 'ad' | 'shop' | 'settings';
+
+export type CrtMode = 'off' | 'soft' | 'full';
+export type TextSizeMode = 'normal' | 'large';
+export type TypingSpeedMode = 'normal' | 'fast' | 'instant';
+
+export type KeybindAction =
+  | 'cam1'
+  | 'cam2'
+  | 'cam3'
+  | 'cam4'
+  | 'desk'
+  | 'spotlight'
+  | 'pass'
+  | 'journal'
+  | 'xray';
+
+export type KeybindMap = Record<KeybindAction, string>;
+
+export interface GameSettings {
+  masterVolume: number;
+  ambienceVolume: number;
+  sfxVolume: number;
+  voiceVolume: number;
+  radioVoiceEnabled: boolean;
+  crtMode: CrtMode;
+  reducedFlashes: boolean;
+  screenShake: boolean;
+  textSize: TextSizeMode;
+  typingSpeed: TypingSpeedMode;
+  keybinds: KeybindMap;
+}
+
+export interface CustomDifficultyConfig {
+  maxLives: 1 | 2 | 3;
+  patienceMultiplier: number;
+  heatMultiplier: number;
+  fuseMultiplier: number;
+  deceptiveDialogue: boolean;
+  ironman: boolean;
+}
+
+export interface MidShiftCheckpoint {
+  mode: GameMode;
+  nightNumber: number;
+  seed: number;
+  dailyDateKey?: string;
+  currentCarIndex: number;
+  lives: number;
+  passedLog: PassedLogEntry[];
+  nightStats: NightStats;
+  gridLoad: number;
+  fuseTripped: boolean;
+  activeDirective: ActiveDirective | null;
+  breachCount: number;
+  breachedAnomalies: AnomalyId[];
+  coolantActive: boolean;
+  endlessStreak: number;
+  endlessCurrentCar?: CarEncounter | null;
+  savedAt: number;
+}
+
+export type SaveSlotId = 'slot_1' | 'slot_2' | 'slot_3';
+
+export interface SaveSlotData {
+  slotId: SaveSlotId;
+  occupied: boolean;
+  label: string;
+  difficulty: DifficultyMode;
+  customDifficulty: CustomDifficultyConfig;
+  ironman: boolean;
+  playTimeSec: number;
+  save: SaveData;
+  checkpoint: MidShiftCheckpoint | null;
+  updatedAt: number;
+}
+
+export interface SaveProfileMeta {
+  unlockedEndings: EndingId[];
+  discoveredAnomalies: AnomalyId[];
+  anomalyCatchCounts: Partial<Record<AnomalyId, number>>;
+  dailyCompletedDate: string;
+  dailyBestAccuracy: number;
+  endlessBestStreak: number;
+}
+
+export interface SaveProfileV2 {
+  version: 2;
+  activeSlotId: SaveSlotId;
+  slots: Record<SaveSlotId, SaveSlotData>;
+  settings: GameSettings;
+  meta: SaveProfileMeta;
+  updatedAt: number;
+}
 
 export interface FeedbackState {
   correct: boolean;

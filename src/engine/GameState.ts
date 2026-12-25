@@ -14,7 +14,16 @@ import {
   getNightConfig
 } from './NightGenerator';
 import { evaluateDecision, getRadioHintForCar } from './RuleEngine';
-import { GameStorage } from './Storage';
+import {
+  SaveManager,
+  createDefaultCustomDifficulty,
+  createDefaultProfile,
+  createDefaultSettings,
+  createEmptySlot,
+  sanitizeCustomDifficulty,
+  sanitizeSettings
+} from './SaveManager';
+import { GameStorage, createDefaultSaveData } from './Storage';
 import type {
   ActiveDirective,
   ActiveHallucination,
@@ -25,6 +34,7 @@ import type {
   CameraId,
   CarEncounter,
   ConsumableId,
+  CustomDifficultyConfig,
   DailyShiftMeta,
   DecisionResult,
   DifficultyMode,
@@ -35,12 +45,16 @@ import type {
   FeedbackState,
   GameMode,
   GameScreen,
+  GameSettings,
+  MidShiftCheckpoint,
   NightConfig,
   NightStats,
   PassedLogEntry,
   PauseReason,
   PlayerDecision,
   SaveData,
+  SaveProfileV2,
+  SaveSlotId,
   ShiftPhase,
   TensionLevel,
   UpgradeId,
@@ -51,15 +65,19 @@ import type {
 export const MAX_LIVES = 2;
 
 const SPOTLIGHT_HEAT_RATE: Record<DifficultyMode, number> = {
+  story: 24,
   standard: 34,
-  paranoia: 44
+  paranoia: 44,
+  custom: 34
 };
 const SPOTLIGHT_COOL_RATE = 22;
 const SPOTLIGHT_RECOVERY_THRESHOLD = 25;
 
 const PATIENCE_DURATION: Record<DifficultyMode, number> = {
+  story: 60,
   standard: 42,
-  paranoia: 28
+  paranoia: 28,
+  custom: 42
 };
 
 const ARRIVAL_DURATION_SEC = 0.95;
@@ -71,8 +89,10 @@ const GRID_COOL_RATE_BASE = 5.5;
 const GRID_COOL_RATE_STABILIZED = 8.0;
 
 export const REWARD_PER_CAR: Record<DifficultyMode, number> = {
+  story: 45,
   standard: 50,
-  paranoia: 75
+  paranoia: 75,
+  custom: 55
 };
 export const DISPATCH_BONUS = 15;
 export const PENALTY_PER_MISTAKE = 40;
@@ -124,6 +144,8 @@ export interface GameSnapshot {
   screen: GameScreen;
   mode: GameMode;
   difficulty: DifficultyMode;
+  customDifficulty: CustomDifficultyConfig;
+  ironman: boolean;
   workspaceView: WorkspaceView;
   shiftPhase: ShiftPhase;
   xrayPhase: XRayPhase;
@@ -161,12 +183,19 @@ export interface GameSnapshot {
   journalOpen: boolean;
   dossierOpen: boolean;
   shopOpen: boolean;
+  slotsOpen: boolean;
+  settingsOpen: boolean;
+  exitConfirmOpen: boolean;
   paused: boolean;
   pauseReasons: PauseReason[];
   passedLog: PassedLogEntry[];
   activeHint: ActiveHint | null;
   feedback: FeedbackState | null;
   nightStats: NightStats;
+  activeSlotId: SaveSlotId;
+  hasActiveCheckpoint: boolean;
+  settings: GameSettings;
+  profile: SaveProfileV2;
   save: SaveData;
 }
 
@@ -176,12 +205,15 @@ export class GameState {
   private readonly nights: NightConfig[];
   private readonly anomalies: AnomalyConfig[];
   private readonly anomalyMap;
-  private readonly storage: GameStorage;
+  private readonly storage: GameStorage | null;
+  private readonly saveManager: SaveManager | null;
   private readonly listeners = new Set<StateListener>();
 
   private screen: GameScreen = 'menu';
   private mode: GameMode = 'story';
   private difficulty: DifficultyMode = 'standard';
+  private customDifficulty: CustomDifficultyConfig = createDefaultCustomDifficulty();
+  private ironman = false;
   private workspaceView: WorkspaceView = 'monitor';
   private shiftPhase: ShiftPhase = 'inspecting';
   private arrivalTimer = 0;
@@ -201,6 +233,7 @@ export class GameState {
   private coolantActive = false;
   private dailyMeta: DailyShiftMeta | null = null;
   private nightNumber = 1;
+  private currentShiftSeed = 1001;
   private nightConfig: NightConfig;
   private briefing: BriefingConfig | null = null;
   private activeEnding: EndingConfig | null = null;
@@ -224,6 +257,10 @@ export class GameState {
   private journalOpen = false;
   private dossierOpen = false;
   private shopOpen = false;
+  private slotsOpen = false;
+  private settingsOpen = false;
+  private exitConfirmOpen = false;
+  private playTimeBufferSec = 0;
   private pauseReasons = new Set<PauseReason>();
   private passedLog: PassedLogEntry[] = [];
   private activeHint: ActiveHint | null = null;
@@ -235,19 +272,43 @@ export class GameState {
     earnedCredits: 0,
     perfectBonus: 0
   };
+  private profile: SaveProfileV2;
   private save: SaveData;
 
   constructor(options?: {
     storage?: GameStorage;
+    saveManager?: SaveManager;
     nights?: NightConfig[];
     anomalies?: AnomalyConfig[];
   }) {
     this.nights = options?.nights ?? NIGHTS;
     this.anomalies = options?.anomalies ?? ANOMALIES;
     this.anomalyMap = createAnomalyMap(this.anomalies);
-    this.storage = options?.storage ?? new GameStorage();
-    this.save = this.storage.load();
-    this.difficulty = this.save.difficulty;
+
+    if (options?.saveManager) {
+      this.saveManager = options.saveManager;
+      this.storage = options?.storage ?? null;
+      this.profile = this.saveManager.loadProfile();
+    } else if (options?.storage) {
+      this.storage = options.storage;
+      this.saveManager = null;
+      const legacy = this.storage.load();
+      this.profile = createDefaultProfile();
+      this.profile.slots.slot_1.save = legacy;
+      this.profile.slots.slot_1.difficulty = legacy.difficulty;
+      this.profile.slots.slot_1.occupied =
+        legacy.unlockedNight > 1 || legacy.completedNights.length > 0 || legacy.totalChecked > 0;
+    } else {
+      this.saveManager = new SaveManager();
+      this.storage = new GameStorage();
+      this.profile = this.saveManager.loadProfile();
+    }
+
+    const activeSlot = this.profile.slots[this.profile.activeSlotId];
+    this.save = { ...activeSlot.save };
+    this.difficulty = activeSlot.difficulty;
+    this.customDifficulty = { ...activeSlot.customDifficulty };
+    this.ironman = activeSlot.ironman;
     this.nightNumber = this.save.unlockedNight;
     this.nightConfig = getNightConfig(this.nightNumber, this.nights);
   }
@@ -264,15 +325,159 @@ export class GameState {
     return this.save.upgrades.includes(id);
   }
 
+  private persistSave(nextSave: SaveData, markOccupied = true): SaveData {
+    const saved = this.storage ? this.storage.save(nextSave) : { ...nextSave, updatedAt: Date.now() };
+    this.save = saved;
+
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    const wholeSec = Math.floor(this.playTimeBufferSec);
+    if (wholeSec > 0) {
+      this.playTimeBufferSec -= wholeSec;
+    }
+    this.profile = {
+      ...this.profile,
+      slots: {
+        ...this.profile.slots,
+        [this.profile.activeSlotId]: {
+          ...slot,
+          occupied: slot.occupied || markOccupied,
+          difficulty: this.difficulty,
+          customDifficulty: { ...this.customDifficulty },
+          ironman: this.ironman,
+          playTimeSec: slot.playTimeSec + wholeSec,
+          save: saved,
+          updatedAt: Date.now()
+        }
+      }
+    };
+    if (this.saveManager) {
+      this.profile = this.saveManager.saveProfile(this.profile);
+      this.save = { ...this.profile.slots[this.profile.activeSlotId].save };
+    }
+    return this.save;
+  }
+
+  private persistProfileOnly(): void {
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    const wholeSec = Math.floor(this.playTimeBufferSec);
+    if (wholeSec > 0) {
+      this.playTimeBufferSec -= wholeSec;
+      this.profile = {
+        ...this.profile,
+        slots: {
+          ...this.profile.slots,
+          [this.profile.activeSlotId]: {
+            ...slot,
+            playTimeSec: slot.playTimeSec + wholeSec,
+            updatedAt: Date.now()
+          }
+        }
+      };
+    }
+    if (this.saveManager) {
+      this.profile = this.saveManager.saveProfile(this.profile);
+    }
+  }
+
+  private clearActiveCheckpoint(): void {
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    if (!slot.checkpoint) return;
+    this.profile = {
+      ...this.profile,
+      slots: {
+        ...this.profile.slots,
+        [this.profile.activeSlotId]: {
+          ...slot,
+          checkpoint: null
+        }
+      }
+    };
+    this.persistProfileOnly();
+  }
+
+  private buildCurrentCheckpoint(): MidShiftCheckpoint | null {
+    if (this.screen !== 'playing' && this.screen !== 'feedback') return null;
+    if (this.shiftPhase === 'idle_empty') return null;
+    if (this.lives <= 0) return null;
+    const currentCar = this.cars[this.currentCarIndex] ?? null;
+    return {
+      mode: this.mode,
+      nightNumber: this.nightNumber,
+      seed: this.mode === 'endless' ? this.endlessSeed : this.currentShiftSeed,
+      dailyDateKey: this.dailyMeta?.dateKey,
+      currentCarIndex: this.currentCarIndex,
+      lives: this.lives,
+      passedLog: [...this.passedLog],
+      nightStats: { ...this.nightStats },
+      gridLoad: Math.round(this.gridLoad),
+      fuseTripped: this.fuseTripped,
+      activeDirective: this.activeDirective ? { ...this.activeDirective } : null,
+      breachCount: this.breachCount,
+      breachedAnomalies: [...this.breachedAnomalies],
+      coolantActive: this.coolantActive,
+      endlessStreak: this.endlessStreak,
+      endlessCurrentCar: this.mode === 'endless' ? currentCar : null,
+      savedAt: Date.now()
+    };
+  }
+
+  private saveActiveCheckpoint(): void {
+    const checkpoint = this.buildCurrentCheckpoint();
+    if (!checkpoint) return;
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    this.profile = {
+      ...this.profile,
+      slots: {
+        ...this.profile.slots,
+        [this.profile.activeSlotId]: {
+          ...slot,
+          occupied: true,
+          checkpoint,
+          updatedAt: Date.now()
+        }
+      }
+    };
+    this.persistProfileOnly();
+  }
+
+  private isDeceptiveDialogue(): boolean {
+    if (this.difficulty === 'paranoia') return true;
+    if (this.difficulty === 'custom') return this.customDifficulty.deceptiveDialogue;
+    return false;
+  }
+
+  private getHeatRate(): number {
+    if (this.difficulty === 'custom') {
+      return SPOTLIGHT_HEAT_RATE.standard * this.customDifficulty.heatMultiplier;
+    }
+    return SPOTLIGHT_HEAT_RATE[this.difficulty];
+  }
+
+  private getFuseCooldownBase(defaultSec: number): number {
+    if (this.difficulty === 'story') return Math.round(defaultSec * 1.5);
+    if (this.difficulty === 'paranoia') return Math.round(defaultSec * 0.72);
+    if (this.difficulty === 'custom') return Math.round(defaultSec * this.customDifficulty.fuseMultiplier);
+    return defaultSec;
+  }
+
   private getMaxLives(): number {
-    return this.hasUpgrade('stabilizer') ? MAX_LIVES + 1 : MAX_LIVES;
+    const base =
+      this.difficulty === 'story'
+        ? 3
+        : this.difficulty === 'custom'
+          ? this.customDifficulty.maxLives
+          : MAX_LIVES;
+    return this.hasUpgrade('stabilizer') ? base + 1 : base;
   }
 
   private getPatienceLimit(): number {
-    let base = PATIENCE_DURATION[this.difficulty];
+    let base =
+      this.difficulty === 'custom'
+        ? Math.round(PATIENCE_DURATION.standard * this.customDifficulty.patienceMultiplier)
+        : PATIENCE_DURATION[this.difficulty];
     if (this.hasUpgrade('thermos')) base += 10;
     if (this.dailyMeta?.modifierId === 'dense_fog') base = Math.max(18, base - 5);
-    return base;
+    return Math.max(16, base);
   }
 
   private isPatienceEnabled(): boolean {
@@ -326,7 +531,7 @@ export class GameState {
 
   private consumeCoolantForShift(): boolean {
     if (this.save.consumables.coolant_cartridge > 0) {
-      this.save = this.storage.save({
+      this.persistSave({
         ...this.save,
         consumables: {
           ...this.save.consumables,
@@ -354,11 +559,14 @@ export class GameState {
         (this.breachCount > 0 ||
           (currentCar?.anomalyId && PARANORMAL_ANOMALIES.has(currentCar.anomalyId)))
     );
+    const activeSlot = this.profile.slots[this.profile.activeSlotId];
 
     return {
       screen: this.screen,
       mode: this.mode,
       difficulty: this.difficulty,
+      customDifficulty: { ...this.customDifficulty },
+      ironman: this.ironman,
       workspaceView: this.workspaceView,
       shiftPhase: this.shiftPhase,
       xrayPhase: this.xrayPhase,
@@ -396,12 +604,22 @@ export class GameState {
       journalOpen: this.journalOpen,
       dossierOpen: this.dossierOpen,
       shopOpen: this.shopOpen,
+      slotsOpen: this.slotsOpen,
+      settingsOpen: this.settingsOpen,
+      exitConfirmOpen: this.exitConfirmOpen,
       paused: this.pauseReasons.size > 0,
       pauseReasons: Array.from(this.pauseReasons),
       passedLog: [...this.passedLog],
       activeHint: this.activeHint ? { ...this.activeHint } : null,
       feedback: this.feedback ? { ...this.feedback } : null,
       nightStats: { ...this.nightStats },
+      activeSlotId: this.profile.activeSlotId,
+      hasActiveCheckpoint: Boolean(activeSlot.checkpoint),
+      settings: {
+        ...this.profile.settings,
+        keybinds: { ...this.profile.settings.keybinds }
+      },
+      profile: this.profile,
       save: {
         ...this.save,
         completedNights: [...this.save.completedNights],
@@ -422,30 +640,307 @@ export class GameState {
   }
 
   async syncCloudProgress(): Promise<void> {
-    this.save = await this.storage.syncFromCloud();
-    this.difficulty = this.save.difficulty;
-    if (this.screen === 'menu') {
-      this.nightNumber = this.save.unlockedNight;
-      this.nightConfig = getNightConfig(this.nightNumber, this.nights);
+    if (!this.storage) return;
+    const synced = await this.storage.syncFromCloud();
+    if (synced.updatedAt > this.save.updatedAt) {
+      this.persistSave(synced, synced.totalChecked > 0 || synced.unlockedNight > 1);
+      this.difficulty = this.save.difficulty;
+      if (this.screen === 'menu') {
+        this.nightNumber = this.save.unlockedNight;
+        this.nightConfig = getNightConfig(this.nightNumber, this.nights);
+      }
+      this.emit();
     }
-    this.emit();
   }
 
   setMuted(muted: boolean): void {
-    this.save = this.storage.save({
+    this.persistSave({
       ...this.save,
       muted
-    });
+    }, false);
     this.emit();
   }
 
   setDifficulty(difficulty: DifficultyMode): void {
     if (this.difficulty === difficulty) return;
     this.difficulty = difficulty;
-    this.save = this.storage.save({
+    if (difficulty !== 'custom') {
+      this.ironman = false;
+    } else {
+      this.ironman = this.customDifficulty.ironman;
+    }
+    this.persistSave({
       ...this.save,
       difficulty
+    }, false);
+    this.emit();
+  }
+
+  updateSettings(partial: Partial<GameSettings>): void {
+    const merged = sanitizeSettings({
+      ...this.profile.settings,
+      ...partial,
+      keybinds: partial.keybinds
+        ? { ...this.profile.settings.keybinds, ...partial.keybinds }
+        : this.profile.settings.keybinds
     });
+    this.profile = {
+      ...this.profile,
+      settings: merged
+    };
+    this.persistProfileOnly();
+    this.emit();
+  }
+
+  resetSettings(): void {
+    this.profile = {
+      ...this.profile,
+      settings: createDefaultSettings()
+    };
+    this.persistProfileOnly();
+    this.emit();
+  }
+
+  setSlotsOpen(open: boolean): void {
+    this.slotsOpen = open;
+    if (open) {
+      this.dossierOpen = false;
+      this.shopOpen = false;
+      this.settingsOpen = false;
+      this.exitConfirmOpen = false;
+    }
+    this.emit();
+  }
+
+  setSettingsOpen(open: boolean): void {
+    this.settingsOpen = open;
+    if (open) {
+      this.dossierOpen = false;
+      this.shopOpen = false;
+      this.slotsOpen = false;
+      this.exitConfirmOpen = false;
+      if (this.screen === 'playing' || this.screen === 'feedback') {
+        this.pauseReasons.add('settings');
+      }
+    } else {
+      this.pauseReasons.delete('settings');
+    }
+    this.emit();
+  }
+
+  setExitConfirmOpen(open: boolean): void {
+    this.exitConfirmOpen = open;
+    if (open) {
+      this.dossierOpen = false;
+      this.shopOpen = false;
+      this.slotsOpen = false;
+      this.settingsOpen = false;
+    }
+    this.emit();
+  }
+
+  selectSaveSlot(slotId: SaveSlotId): void {
+    this.profile = {
+      ...this.profile,
+      activeSlotId: slotId
+    };
+    const slot = this.profile.slots[slotId];
+    this.save = { ...slot.save };
+    this.difficulty = slot.difficulty;
+    this.customDifficulty = { ...slot.customDifficulty };
+    this.ironman = slot.ironman;
+    this.nightNumber = this.save.unlockedNight;
+    this.nightConfig = getNightConfig(this.nightNumber, this.nights);
+    this.persistProfileOnly();
+    this.emit();
+  }
+
+  startNewGameInSlot(
+    slotId: SaveSlotId,
+    difficulty: DifficultyMode,
+    custom?: Partial<CustomDifficultyConfig>,
+    ironman = false,
+    options?: { showBriefing?: boolean; manualStart?: boolean }
+  ): void {
+    const cleanCustom = sanitizeCustomDifficulty(custom);
+    const freshSave: SaveData = {
+      ...createDefaultSaveData(),
+      difficulty,
+      muted: this.save.muted
+    };
+    const slotNum = slotId === 'slot_1' ? 1 : slotId === 'slot_2' ? 2 : 3;
+    const isIronman = ironman || (difficulty === 'custom' && cleanCustom.ironman);
+    this.profile = {
+      ...this.profile,
+      activeSlotId: slotId,
+      slots: {
+        ...this.profile.slots,
+        [slotId]: {
+          slotId,
+          occupied: true,
+          label: `Слот ${slotNum}`,
+          difficulty,
+          customDifficulty: { ...cleanCustom, ironman: isIronman },
+          ironman: isIronman,
+          playTimeSec: 0,
+          save: freshSave,
+          checkpoint: null,
+          updatedAt: Date.now()
+        }
+      }
+    };
+    this.save = freshSave;
+    this.difficulty = difficulty;
+    this.customDifficulty = { ...cleanCustom, ironman: isIronman };
+    this.ironman = isIronman;
+    this.slotsOpen = false;
+    this.persistProfileOnly();
+    this.startNight(1, undefined, options);
+  }
+
+  deleteSaveSlot(slotId: SaveSlotId): void {
+    const empty = createEmptySlot(slotId);
+    empty.save.muted = this.save.muted;
+    this.profile = {
+      ...this.profile,
+      slots: {
+        ...this.profile.slots,
+        [slotId]: empty
+      }
+    };
+    if (this.profile.activeSlotId === slotId) {
+      this.save = { ...empty.save };
+      this.difficulty = empty.difficulty;
+      this.customDifficulty = { ...empty.customDifficulty };
+      this.ironman = false;
+      this.nightNumber = 1;
+      this.nightConfig = getNightConfig(1, this.nights);
+    }
+    this.persistProfileOnly();
+    this.emit();
+  }
+
+  exportProfileJson(): string {
+    this.persistProfileOnly();
+    if (this.saveManager) {
+      return this.saveManager.exportProfileJson(this.profile);
+    }
+    return JSON.stringify(this.profile, null, 2);
+  }
+
+  importProfileJson(rawJson: string): boolean {
+    const mgr = this.saveManager ?? new SaveManager();
+    const imported = mgr.importProfileJson(rawJson);
+    if (!imported) return false;
+    this.profile = imported;
+    const activeSlot = this.profile.slots[this.profile.activeSlotId];
+    this.save = { ...activeSlot.save };
+    this.difficulty = activeSlot.difficulty;
+    this.customDifficulty = { ...activeSlot.customDifficulty };
+    this.ironman = activeSlot.ironman;
+    this.nightNumber = this.save.unlockedNight;
+    this.nightConfig = getNightConfig(this.nightNumber, this.nights);
+    this.emit();
+    return true;
+  }
+
+  saveAndExitToMenu(): void {
+    if (this.screen === 'feedback' && this.lives > 0) {
+      const isLast = this.mode !== 'endless' && this.currentCarIndex >= this.cars.length - 1;
+      if (!isLast) {
+        this.advanceAfterFeedback();
+        this.shiftPhase = 'inspecting';
+        this.arrivalTimer = 0;
+      }
+    }
+    if (this.screen === 'playing' && this.shiftPhase !== 'idle_empty') {
+      this.saveActiveCheckpoint();
+    }
+    this.goToMenu();
+  }
+
+  resumeCheckpoint(): boolean {
+    const slot = this.profile.slots[this.profile.activeSlotId];
+    const cp = slot.checkpoint;
+    if (!cp) return false;
+
+    const deceptive = this.isDeceptiveDialogue();
+    this.mode = cp.mode;
+    this.nightNumber = cp.nightNumber;
+    this.currentShiftSeed = cp.seed;
+    this.endlessSeed = cp.seed;
+
+    if (cp.mode === 'daily') {
+      const daily = buildDailyShift(cp.dailyDateKey);
+      this.dailyMeta = daily.meta;
+      this.nightConfig = daily.nightConfig;
+      this.cars = generateNightEncounters(daily.nightConfig, cp.seed, this.anomalies, deceptive);
+    } else if (cp.mode === 'endless') {
+      this.dailyMeta = null;
+      this.nightConfig = ENDLESS_NIGHT_CONFIG;
+      const car =
+        cp.endlessCurrentCar ??
+        generateEndlessCar(cp.currentCarIndex, cp.passedLog, [], cp.seed, this.anomalies, deceptive);
+      this.cars = Array.from({ length: cp.currentCarIndex }, () => car).concat([car]);
+    } else {
+      this.dailyMeta = null;
+      this.nightConfig = getNightConfig(cp.nightNumber, this.nights);
+      this.cars = generateNightEncounters(this.nightConfig, cp.seed, this.anomalies, deceptive);
+    }
+
+    this.currentCarIndex = Math.min(cp.currentCarIndex, Math.max(0, this.cars.length - 1));
+    this.lives = Math.min(this.getMaxLives(), Math.max(1, cp.lives));
+    this.passedLog = [...cp.passedLog];
+    this.nightStats = { ...cp.nightStats };
+    this.gridLoad = cp.gridLoad;
+    this.fuseTripped = cp.fuseTripped;
+    this.activeDirective = cp.activeDirective ? { ...cp.activeDirective } : null;
+    this.pendingShiftDirective = null;
+    this.breachCount = cp.breachCount;
+    this.breachedAnomalies = [...cp.breachedAnomalies];
+    this.coolantActive = cp.coolantActive;
+    this.endlessStreak = cp.endlessStreak;
+
+    this.animatedTransitions = true;
+    this.workspaceView = 'monitor';
+    this.shiftPhase = 'inspecting';
+    this.arrivalTimer = 0;
+    this.briefing = null;
+    this.feedback = null;
+    this.activeEnding = null;
+    this.activeHint = null;
+    this.passOpen = false;
+    this.journalOpen = false;
+    this.dossierOpen = false;
+    this.shopOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.exitConfirmOpen = false;
+    this.pauseReasons.clear();
+    this.fuseCooldown = this.getFuseCooldownBase(this.hasUpgrade('stabilizer') ? 54 : 30);
+    this.dispatchCall = null;
+    this.dispatchCooldown = 18;
+    this.resetCarMeters();
+    this.screen = 'playing';
+    this.emit();
+    return true;
+  }
+
+  exitGame(): void {
+    this.exitConfirmOpen = false;
+    this.dossierOpen = false;
+    this.shopOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.pauseReasons.clear();
+    this.persistProfileOnly();
+    this.screen = 'exited';
+    this.emit();
+  }
+
+  returnFromExit(): void {
+    if (this.screen !== 'exited') return;
+    this.screen = 'menu';
     this.emit();
   }
 
@@ -480,13 +975,13 @@ export class GameState {
     if (this.hasUpgrade(upgradeId)) return false;
     if (this.save.credits < config.price) return false;
 
-    this.save = this.storage.save({
+    this.persistSave({
       ...this.save,
       credits: this.save.credits - config.price,
       upgrades: [...this.save.upgrades, upgradeId]
     });
 
-    // If stabilizer purchased before calling the first car, grant the 3rd bulb immediately
+    // If stabilizer purchased before calling the first car, grant the extra bulb immediately
     if (upgradeId === 'stabilizer' && this.shiftPhase === 'idle_empty') {
       this.lives = this.getMaxLives();
     }
@@ -502,7 +997,7 @@ export class GameState {
     if (currentCount >= config.maxStack) return false;
     if (this.save.credits < config.price) return false;
 
-    this.save = this.storage.save({
+    this.persistSave({
       ...this.save,
       credits: this.save.credits - config.price,
       consumables: {
@@ -516,7 +1011,7 @@ export class GameState {
 
   private tryAutoSaveFuse(): boolean {
     if (this.save.consumables.spare_fuse > 0) {
-      this.save = this.storage.save({
+      this.persistSave({
         ...this.save,
         consumables: {
           ...this.save.consumables,
@@ -525,7 +1020,7 @@ export class GameState {
       });
       this.gridLoad = 35;
       this.fuseTripped = false;
-      this.fuseCooldown = this.hasUpgrade('stabilizer') ? 54 : 32;
+      this.fuseCooldown = this.getFuseCooldownBase(this.hasUpgrade('stabilizer') ? 54 : 32);
       return true;
     }
     return false;
@@ -585,7 +1080,9 @@ export class GameState {
     this.fuseTripped = false;
     this.gridLoad = 0;
     const baseCd = this.dailyMeta?.modifierId === 'storm_grid' ? 22 : 34;
-    this.fuseCooldown = this.hasUpgrade('stabilizer') ? baseCd + 22 : baseCd;
+    this.fuseCooldown = this.getFuseCooldownBase(
+      this.hasUpgrade('stabilizer') ? baseCd + 22 : baseCd
+    );
     this.emit();
     return true;
   }
@@ -604,7 +1101,7 @@ export class GameState {
       this.pendingShiftDirective = null;
     }
     this.nightStats.earnedCredits += DISPATCH_BONUS;
-    this.save = this.storage.save({
+    this.persistSave({
       ...this.save,
       credits: this.save.credits + DISPATCH_BONUS
     });
@@ -623,6 +1120,9 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.exitConfirmOpen = false;
     this.feedback = null;
     this.activeHint = null;
     this.activeHallucination = null;
@@ -636,7 +1136,9 @@ export class GameState {
     this.coolantActive = false;
     this.pauseReasons.delete('user');
     this.pauseReasons.delete('shop');
+    this.pauseReasons.delete('settings');
     this.resetCarMeters();
+    this.persistProfileOnly();
     this.emit();
   }
 
@@ -647,11 +1149,13 @@ export class GameState {
   ): void {
     const config = getNightConfig(nightNumber, this.nights);
     const actualSeed = seed ?? Date.now() ^ (nightNumber * 7919);
-    const deceptive = this.difficulty === 'paranoia';
+    const deceptive = this.isDeceptiveDialogue();
     this.mode = 'story';
     this.dailyMeta = null;
     this.nightNumber = config.nightNumber;
+    this.currentShiftSeed = actualSeed;
     this.nightConfig = config;
+    this.clearActiveCheckpoint();
     this.cars = generateNightEncounters(config, actualSeed, this.anomalies, deceptive);
     this.currentCarIndex = 0;
     this.endlessStreak = 0;
@@ -660,8 +1164,12 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.exitConfirmOpen = false;
     this.pauseReasons.delete('user');
     this.pauseReasons.delete('shop');
+    this.pauseReasons.delete('settings');
     this.passedLog = [];
     this.feedback = null;
     this.activeEnding = null;
@@ -678,7 +1186,7 @@ export class GameState {
     this.arrivalTimer = 0;
     this.fuseTripped = false;
     this.gridLoad = 0;
-    this.fuseCooldown = this.hasUpgrade('stabilizer') ? 54 : 30;
+    this.fuseCooldown = this.getFuseCooldownBase(this.hasUpgrade('stabilizer') ? 54 : 30);
     this.dispatchCall = null;
     this.dispatchCooldown = 14;
     this.pendingShiftDirective = this.pickShiftDirective(nightNumber, actualSeed);
@@ -710,11 +1218,13 @@ export class GameState {
     options?: { showBriefing?: boolean; manualStart?: boolean }
   ): void {
     const daily = buildDailyShift(dateKey);
-    const deceptive = this.difficulty === 'paranoia';
+    const deceptive = this.isDeceptiveDialogue();
     this.mode = 'daily';
     this.dailyMeta = daily.meta;
     this.nightNumber = 5;
+    this.currentShiftSeed = daily.seed;
     this.nightConfig = daily.nightConfig;
+    this.clearActiveCheckpoint();
     this.cars = generateNightEncounters(daily.nightConfig, daily.seed, this.anomalies, deceptive);
     this.currentCarIndex = 0;
     this.endlessStreak = 0;
@@ -723,8 +1233,12 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.exitConfirmOpen = false;
     this.pauseReasons.delete('user');
     this.pauseReasons.delete('shop');
+    this.pauseReasons.delete('settings');
     this.passedLog = [];
     this.feedback = null;
     this.activeEnding = null;
@@ -742,7 +1256,9 @@ export class GameState {
     this.fuseTripped = false;
     this.gridLoad = 0;
     const baseFuse = daily.meta.modifierId === 'storm_grid' ? 18 : 30;
-    this.fuseCooldown = this.hasUpgrade('stabilizer') ? baseFuse + 18 : baseFuse;
+    this.fuseCooldown = this.getFuseCooldownBase(
+      this.hasUpgrade('stabilizer') ? baseFuse + 18 : baseFuse
+    );
     this.dispatchCall = null;
     this.dispatchCooldown = daily.meta.modifierId === 'strict_directives' ? 2.5 : 12;
     this.pendingShiftDirective = this.pickShiftDirective(5, daily.seed + 3);
@@ -781,12 +1297,14 @@ export class GameState {
     seed?: number,
     options?: { showBriefing?: boolean; manualStart?: boolean }
   ): void {
-    const deceptive = this.difficulty === 'paranoia';
+    const deceptive = this.isDeceptiveDialogue();
     this.mode = 'endless';
     this.dailyMeta = null;
     this.nightNumber = 5;
     this.nightConfig = ENDLESS_NIGHT_CONFIG;
     this.endlessSeed = seed ?? Date.now() ^ 55117;
+    this.currentShiftSeed = this.endlessSeed;
+    this.clearActiveCheckpoint();
     this.passedLog = [];
     this.cars = [
       generateEndlessCar(0, [], [], this.endlessSeed, this.anomalies, deceptive)
@@ -798,8 +1316,12 @@ export class GameState {
     this.journalOpen = false;
     this.dossierOpen = false;
     this.shopOpen = false;
+    this.slotsOpen = false;
+    this.settingsOpen = false;
+    this.exitConfirmOpen = false;
     this.pauseReasons.delete('user');
     this.pauseReasons.delete('shop');
+    this.pauseReasons.delete('settings');
     this.feedback = null;
     this.activeEnding = null;
     this.nightStats = {
@@ -815,7 +1337,7 @@ export class GameState {
     this.arrivalTimer = 0;
     this.fuseTripped = false;
     this.gridLoad = 0;
-    this.fuseCooldown = this.hasUpgrade('stabilizer') ? 48 : 26;
+    this.fuseCooldown = this.getFuseCooldownBase(this.hasUpgrade('stabilizer') ? 48 : 26);
     this.dispatchCall = null;
     this.dispatchCooldown = 16;
     this.pendingShiftDirective = this.pickShiftDirective(5, this.endlessSeed);
@@ -1021,6 +1543,7 @@ export class GameState {
     }
 
     const dt = Math.min(dtSeconds, 0.5);
+    this.playTimeBufferSec += dt;
     const events: TickEvent[] = [];
     let changed = false;
 
@@ -1156,7 +1679,7 @@ export class GameState {
     const coolSpeed = this.hasUpgrade('cooler') ? SPOTLIGHT_COOL_RATE * 1.45 : SPOTLIGHT_COOL_RATE;
 
     if (this.spotlightOn) {
-      const rate = SPOTLIGHT_HEAT_RATE[this.difficulty] * coolerMult * coolantMult;
+      const rate = this.getHeatRate() * coolerMult * coolantMult;
       this.spotlightHeat = Math.min(100, this.spotlightHeat + rate * dt);
       if (this.spotlightHeat >= 100) {
         this.spotlightOn = false;
@@ -1280,7 +1803,7 @@ export class GameState {
 
       if (this.mode === 'endless') {
         this.endlessStreak += 1;
-        this.save = this.storage.save({
+        this.persistSave({
           ...this.save,
           credits: this.save.credits + reward,
           discoveredAnomalies: discovered,
@@ -1290,7 +1813,7 @@ export class GameState {
           totalCorrect: this.save.totalCorrect + 1
         });
       } else {
-        this.save = this.storage.save({
+        this.persistSave({
           ...this.save,
           credits: this.save.credits + reward,
           discoveredAnomalies: discovered,
@@ -1315,7 +1838,7 @@ export class GameState {
       this.nightStats.mistakes += 1;
       const penalty = Math.min(this.save.credits, PENALTY_PER_MISTAKE);
       this.nightStats.earnedCredits -= penalty;
-      this.save = this.storage.save({
+      this.persistSave({
         ...this.save,
         credits: Math.max(0, this.save.credits - PENALTY_PER_MISTAKE),
         totalChecked:
@@ -1369,7 +1892,7 @@ export class GameState {
     this.nightStats.mistakes += 1;
     const penalty = Math.min(this.save.credits, PENALTY_PER_MISTAKE);
     this.nightStats.earnedCredits -= penalty;
-    this.save = this.storage.save({
+    this.persistSave({
       ...this.save,
       credits: Math.max(0, this.save.credits - PENALTY_PER_MISTAKE),
       totalChecked:
@@ -1402,6 +1925,7 @@ export class GameState {
     if (this.screen !== 'feedback') return;
 
     if (this.lives <= 0) {
+      this.clearActiveCheckpoint();
       this.screen = 'game_over';
       this.emit();
       return;
@@ -1415,7 +1939,7 @@ export class GameState {
         this.cars,
         this.endlessSeed,
         this.anomalies,
-        this.difficulty === 'paranoia'
+        this.isDeceptiveDialogue()
       );
       this.cars.push(nextCar);
       this.currentCarIndex = nextIndex;
@@ -1427,6 +1951,7 @@ export class GameState {
       this.shiftPhase = this.animatedTransitions ? 'arriving' : 'inspecting';
       this.arrivalTimer = this.animatedTransitions ? ARRIVAL_DURATION_SEC : 0;
       this.screen = 'playing';
+      this.saveActiveCheckpoint();
       this.emit();
       return;
     }
@@ -1446,11 +1971,12 @@ export class GameState {
     this.shiftPhase = this.animatedTransitions ? 'arriving' : 'inspecting';
     this.arrivalTimer = this.animatedTransitions ? ARRIVAL_DURATION_SEC : 0;
     this.screen = 'playing';
+    this.saveActiveCheckpoint();
     this.emit();
   }
 
   continueAfterReward(): boolean {
-    if (this.screen !== 'game_over') return false;
+    if (this.screen !== 'game_over' || this.ironman) return false;
     this.lives = 1;
     this.passOpen = false;
     this.journalOpen = false;
@@ -1534,6 +2060,7 @@ export class GameState {
         : 100;
 
     const perfectBonus = this.nightStats.mistakes === 0 ? PERFECT_NIGHT_BONUS : 0;
+    this.clearActiveCheckpoint();
 
     if (this.mode === 'daily') {
       const dailyBonus = DAILY_COMPLETION_BONUS;
@@ -1541,7 +2068,7 @@ export class GameState {
       const dateKey = this.dailyMeta?.dateKey ?? '';
       const prevDailyBest =
         this.save.dailyCompletedDate === dateKey ? this.save.dailyBestAccuracy : 0;
-      this.save = this.storage.save({
+      this.persistSave({
         ...this.save,
         credits: this.save.credits + perfectBonus + dailyBonus,
         dailyCompletedDate: dateKey,
@@ -1578,7 +2105,7 @@ export class GameState {
       this.activeEnding = null;
     }
 
-    this.save = this.storage.save({
+    this.persistSave({
       ...this.save,
       credits: this.save.credits + perfectBonus,
       unlockedNight: nextUnlocked,

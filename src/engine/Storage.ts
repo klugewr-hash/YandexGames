@@ -10,7 +10,8 @@ export interface CloudSyncAdapter {
   loadCloudData(): Promise<Partial<SaveData> | null>;
 }
 
-const STORAGE_KEY = 'kpp9_night_shift_save_v1';
+export const STORAGE_KEY_V1 = 'kpp9_night_shift_save_v1';
+const STORAGE_KEY = STORAGE_KEY_V1;
 
 const VALID_ENDINGS: ReadonlySet<string> = new Set([
   'perfect_protocol',
@@ -82,7 +83,7 @@ function getBrowserLocalStorage(): StorageLike | null {
   return null;
 }
 
-function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
+export function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
   const base = createDefaultSaveData();
   if (!raw || typeof raw !== 'object') {
     return base;
@@ -193,7 +194,13 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ? Math.min(100, Math.round(raw.bestAccuracy))
       : 0;
 
-  const difficulty: DifficultyMode = raw.difficulty === 'paranoia' ? 'paranoia' : 'standard';
+  const difficulty: DifficultyMode =
+    raw.difficulty === 'story' ||
+    raw.difficulty === 'standard' ||
+    raw.difficulty === 'paranoia' ||
+    raw.difficulty === 'custom'
+      ? raw.difficulty
+      : 'standard';
 
   const updatedAt =
     typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt >= 0
