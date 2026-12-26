@@ -379,6 +379,7 @@ export class GameState {
         legacy.unlockedNight > 1 || legacy.completedNights.length > 0 || legacy.totalChecked > 0;
       this.profile.meta.unlockedEndings = [...legacy.unlockedEndings];
       this.profile.meta.discoveredAnomalies = [...legacy.discoveredAnomalies];
+      this.profile.meta.anomalyCatchCounts = { ...legacy.anomalyCatchCounts };
     } else {
       this.saveManager = new SaveManager();
       this.storage = new GameStorage();
@@ -422,12 +423,22 @@ export class GameState {
     const mergedAnomalies = Array.from(
       new Set<AnomalyId>([...this.profile.meta.discoveredAnomalies, ...saved.discoveredAnomalies])
     );
+    const mergedCatchCounts: Partial<Record<AnomalyId, number>> = {
+      ...this.profile.meta.anomalyCatchCounts
+    };
+    for (const [key, val] of Object.entries(saved.anomalyCatchCounts)) {
+      const aid = key as AnomalyId;
+      if (typeof val === 'number' && val > (mergedCatchCounts[aid] ?? 0)) {
+        mergedCatchCounts[aid] = val;
+      }
+    }
     this.profile = {
       ...this.profile,
       meta: {
         ...this.profile.meta,
         unlockedEndings: mergedEndings,
-        discoveredAnomalies: mergedAnomalies
+        discoveredAnomalies: mergedAnomalies,
+        anomalyCatchCounts: mergedCatchCounts
       },
       slots: {
         ...this.profile.slots,
@@ -723,38 +734,13 @@ export class GameState {
     );
   }
 
-  private getMergedAlmanac(): {
-    discovered: AnomalyId[];
-    catchCounts: Partial<Record<AnomalyId, number>>;
-  } {
-    const discovered = Array.from(
-      new Set<AnomalyId>([
-        ...this.profile.meta.discoveredAnomalies,
-        ...this.save.discoveredAnomalies
-      ])
-    );
-    const catchCounts: Partial<Record<AnomalyId, number>> = {
-      ...this.profile.meta.anomalyCatchCounts
-    };
-    for (const [key, val] of Object.entries(this.save.anomalyCatchCounts)) {
-      const aid = key as AnomalyId;
-      if (typeof val === 'number' && val > (catchCounts[aid] ?? 0)) {
-        catchCounts[aid] = val;
-      }
-    }
-    return { discovered, catchCounts };
-  }
-
   private syncAchievements(lastNightCompleted?: number, lastNightMistakes?: number): AchievementId[] {
     const activeSlot = this.profile.slots[this.profile.activeSlotId];
-    const unlockedEndings = Array.from(
-      new Set<EndingId>([...this.profile.meta.unlockedEndings, ...this.save.unlockedEndings])
-    );
-    const { discovered: discoveredAll } = this.getMergedAlmanac();
+    const unlockedEndings = this.profile.meta.unlockedEndings;
     const newlyUnlocked = evaluateAchievements({
       save: {
         ...this.save,
-        discoveredAnomalies: discoveredAll
+        discoveredAnomalies: this.profile.meta.discoveredAnomalies
       },
       worldFlags: activeSlot.worldFlags,
       unlockedEndings,
@@ -810,9 +796,6 @@ export class GameState {
     const npcEpilogues = this.activeEnding
       ? buildNpcEpilogues(activeSlot.worldFlags, this.activeEnding.id)
       : [];
-
-    const { discovered: almanacAnomalies, catchCounts: almanacCatchCounts } =
-      this.getMergedAlmanac();
 
     return {
       screen: this.screen,
@@ -895,8 +878,8 @@ export class GameState {
       unlockedAchievements: [...this.profile.meta.unlockedAchievements],
       recentAchievements: [...this.recentAchievements],
       canContinueAfterFail: !this.ironman && !this.continueUsedThisShift,
-      almanacAnomalies,
-      almanacCatchCounts,
+      almanacAnomalies: [...this.profile.meta.discoveredAnomalies],
+      almanacCatchCounts: { ...this.profile.meta.anomalyCatchCounts },
       settings: {
         ...this.profile.settings,
         keybinds: { ...this.profile.settings.keybinds }
