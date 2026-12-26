@@ -637,6 +637,7 @@ export interface MidShiftCheckpoint {
   breachedAnomalies: AnomalyId[];
   coolantActive: boolean;
   reserveBatteryActive?: boolean;
+  continueUsedThisShift?: boolean;
   endlessStreak: number;
   endlessCurrentCar?: CarEncounter | null;
   savedAt: number;

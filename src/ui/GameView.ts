@@ -12,7 +12,6 @@ import { CORKBOARD, NIGHTS, computeShiftClockTime, getBiomeConfig } from '../eng
 import { SAVE_SLOT_IDS, createDefaultCustomDifficulty } from '../engine/SaveManager';
 import type { GameSnapshot } from '../engine/GameState';
 import type {
-  AnomalyId,
   CameraId,
   ConsumableId,
   CrtMode,
@@ -2051,22 +2050,10 @@ export class GameView {
     }
 
     if (snapshot.dossierOpen && (snapshot.screen === 'menu' || snapshot.screen === 'barracks')) {
-      const mergedDiscovered = Array.from(
-        new Set<AnomalyId>([
-          ...snapshot.profile.meta.discoveredAnomalies,
-          ...snapshot.save.discoveredAnomalies
-        ])
+      this.dossierDialog.innerHTML = renderDossierMarkup(
+        snapshot.almanacAnomalies,
+        snapshot.almanacCatchCounts
       );
-      const mergedCounts: Partial<Record<AnomalyId, number>> = {
-        ...snapshot.profile.meta.anomalyCatchCounts
-      };
-      for (const [key, val] of Object.entries(snapshot.save.anomalyCatchCounts)) {
-        const aid = key as AnomalyId;
-        if (typeof val === 'number' && val > (mergedCounts[aid] ?? 0)) {
-          mergedCounts[aid] = val;
-        }
-      }
-      this.dossierDialog.innerHTML = renderDossierMarkup(mergedDiscovered, mergedCounts);
       if (!this.dossierDialog.open) {
         this.dossierDialog.showModal();
       }

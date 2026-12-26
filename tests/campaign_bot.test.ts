@@ -495,41 +495,46 @@ describe('Post-Phase-6 Polish: Shift Toasts, Reserve Continue Limit & Cross-Slot
     expect(game.getSnapshot().recentAchievements).toEqual([]);
   });
 
-  it('caps reserve recovery (continueAfterReward) to once per shift and resets it on the next shift', () => {
-    const saveManager = new SaveManager(createMemoryStorage());
+  it('caps reserve recovery (continueAfterReward) to once per shift, persists across checkpoint reload, and resets on the next shift', () => {
+    const backend = createMemoryStorage();
+    const saveManager = new SaveManager(backend);
     const game = new GameState({ saveManager });
     game.startNight(1, 6161);
 
-    const failCurrentShift = () => {
-      while (game.getSnapshot().screen === 'playing') {
-        const car = game.getSnapshot().currentCar!;
+    const failCurrentShift = (instance: GameState) => {
+      while (instance.getSnapshot().screen === 'playing') {
+        const car = instance.getSnapshot().currentCar!;
         const wrong: PlayerDecision = car.anomalyId || car.fixableIssue ? 'allow' : 'deny';
-        game.submitDecision(wrong);
-        game.advanceAfterFeedback();
+        instance.submitDecision(wrong);
+        instance.advanceAfterFeedback();
       }
     };
 
-    failCurrentShift();
+    failCurrentShift(game);
     expect(game.getSnapshot().screen).toBe('game_over');
     expect(game.getSnapshot().canContinueAfterFail).toBe(true);
 
-    // First reserve recovery succeeds and consumes the per-shift attempt
+    // First reserve recovery succeeds and persists continueUsedThisShift into the checkpoint
     expect(game.continueAfterReward()).toBe(true);
     expect(game.getSnapshot().screen).toBe('playing');
     expect(game.getSnapshot().canContinueAfterFail).toBe(false);
 
-    // Failing again in the same shift cannot use reserve recovery a second time
-    failCurrentShift();
-    expect(game.getSnapshot().screen).toBe('game_over');
-    expect(game.getSnapshot().canContinueAfterFail).toBe(false);
-    expect(game.continueAfterReward()).toBe(false);
+    // Reloading the page and resuming the mid-shift checkpoint keeps the limit enforced
+    const reloaded = new GameState({ saveManager: new SaveManager(backend) });
+    expect(reloaded.resumeCheckpoint()).toBe(true);
+    expect(reloaded.getSnapshot().canContinueAfterFail).toBe(false);
+
+    failCurrentShift(reloaded);
+    expect(reloaded.getSnapshot().screen).toBe('game_over');
+    expect(reloaded.getSnapshot().canContinueAfterFail).toBe(false);
+    expect(reloaded.continueAfterReward()).toBe(false);
 
     // Starting a new shift restores the 1-per-shift reserve recovery
-    game.startNight(1, 6262);
-    expect(game.getSnapshot().canContinueAfterFail).toBe(true);
+    reloaded.startNight(1, 6262);
+    expect(reloaded.getSnapshot().canContinueAfterFail).toBe(true);
   });
 
-  it('merges profile-wide discoveredAnomalies into BarracksView Almanac count across save slots', () => {
+  it('exposes merged Almanac in GameSnapshot and BarracksView across save slots', () => {
     const saveManager = new SaveManager(createMemoryStorage());
     const game = new GameState({ saveManager });
 
@@ -553,6 +558,8 @@ describe('Post-Phase-6 Polish: Shift Toasts, Reserve Continue Limit & Cross-Slot
     game.selectSaveSlot('slot_2');
     const slot2Snap = game.getSnapshot();
     expect(slot2Snap.save.discoveredAnomalies.length).toBe(0);
+    expect(slot2Snap.almanacAnomalies.length).toBe(metaCount);
+    expect(Object.keys(slot2Snap.almanacCatchCounts).length).toBeGreaterThan(0);
 
     const barracksHtml = renderBarracksMarkup(slot2Snap);
     expect(barracksHtml).toContain(`Открыто записей: ${metaCount}/${ANOMALIES.length}`);

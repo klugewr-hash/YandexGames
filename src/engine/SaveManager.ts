@@ -298,6 +298,7 @@ function sanitizeCheckpoint(raw: unknown): MidShiftCheckpoint | null {
     breachedAnomalies,
     coolantActive: r.coolantActive === true,
     reserveBatteryActive: r.reserveBatteryActive === true,
+    continueUsedThisShift: r.continueUsedThisShift === true,
     endlessStreak: clampInt(r.endlessStreak, 0, 10000, 0),
     endlessCurrentCar: r.endlessCurrentCar && typeof r.endlessCurrentCar === 'object' ? r.endlessCurrentCar : null,
     savedAt: clampInt(r.savedAt, 0, Number.MAX_SAFE_INTEGER, Date.now())

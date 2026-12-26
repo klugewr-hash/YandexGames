@@ -47,10 +47,7 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
     snapshot.profile.meta.unlockedEndings.length
   );
   const achCount = snapshot.unlockedAchievements.length;
-  const discoveredAnomaliesCount = new Set([
-    ...snapshot.profile.meta.discoveredAnomalies,
-    ...snapshot.save.discoveredAnomalies
-  ]).size;
+  const discoveredAnomaliesCount = snapshot.almanacAnomalies.length;
   const recentAchNames = snapshot.recentAchievements
     .map((id) => ACHIEVEMENTS.find((a) => a.id === id)?.title)
     .filter((t): t is string => Boolean(t));
