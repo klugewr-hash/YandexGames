@@ -9,6 +9,7 @@ import { createDefaultSaveData, type StorageLike } from '../src/engine/Storage';
 import { createDefaultWorldFlags } from '../src/engine/WorldFlags';
 import type { CarEncounter, EndingId, PlayerDecision } from '../src/engine/types';
 import { renderArchiveMarkup } from '../src/ui/ArchiveModal';
+import { renderBarracksMarkup } from '../src/ui/BarracksView';
 import { renderCorkboardMarkup } from '../src/ui/CorkboardModal';
 import { renderEndingViewMarkup } from '../src/ui/EndingView';
 
@@ -461,3 +462,100 @@ describe('Phase 6: New Game+ Carry-Over & All 12 Achievements', () => {
     expect((allHtml.match(/class="cork-pin /g) ?? []).length).toBe(18);
   });
 });
+
+describe('Post-Phase-6 Polish: Shift Toasts, Reserve Continue Limit & Cross-Slot Almanac', () => {
+  it('accumulates recentAchievements during a shift, shows them in BarracksView, and clears on next shift or menu', () => {
+    const saveManager = new SaveManager(createMemoryStorage());
+    const game = new GameState({ saveManager });
+
+    game.startNight(1, 5151);
+    expect(game.getSnapshot().recentAchievements).toEqual([]);
+
+    while (game.getSnapshot().screen === 'playing') {
+      solveCarCleanly(game, game.getSnapshot().currentCar!, () => 'allow');
+    }
+
+    const afterN1 = game.getSnapshot();
+    expect(afterN1.screen).toBe('night_complete');
+    expect(afterN1.recentAchievements).toContain('first_shift');
+    expect(afterN1.recentAchievements).toContain('clean_shift');
+
+    game.enterBarracks();
+    const barracksHtml = renderBarracksMarkup(game.getSnapshot());
+    expect(barracksHtml).toContain('barracks-ach-toast');
+    expect(barracksHtml).toContain('Первая вахта');
+    expect(barracksHtml).toContain('Без единого промаха');
+
+    // Starting the next shift clears the previous shift's achievement toast
+    game.startNight(2, 5252);
+    expect(game.getSnapshot().recentAchievements).toEqual([]);
+
+    // Returning to menu also clears recentAchievements
+    game.goToMenu();
+    expect(game.getSnapshot().recentAchievements).toEqual([]);
+  });
+
+  it('caps reserve recovery (continueAfterReward) to once per shift and resets it on the next shift', () => {
+    const saveManager = new SaveManager(createMemoryStorage());
+    const game = new GameState({ saveManager });
+    game.startNight(1, 6161);
+
+    const failCurrentShift = () => {
+      while (game.getSnapshot().screen === 'playing') {
+        const car = game.getSnapshot().currentCar!;
+        const wrong: PlayerDecision = car.anomalyId || car.fixableIssue ? 'allow' : 'deny';
+        game.submitDecision(wrong);
+        game.advanceAfterFeedback();
+      }
+    };
+
+    failCurrentShift();
+    expect(game.getSnapshot().screen).toBe('game_over');
+    expect(game.getSnapshot().canContinueAfterFail).toBe(true);
+
+    // First reserve recovery succeeds and consumes the per-shift attempt
+    expect(game.continueAfterReward()).toBe(true);
+    expect(game.getSnapshot().screen).toBe('playing');
+    expect(game.getSnapshot().canContinueAfterFail).toBe(false);
+
+    // Failing again in the same shift cannot use reserve recovery a second time
+    failCurrentShift();
+    expect(game.getSnapshot().screen).toBe('game_over');
+    expect(game.getSnapshot().canContinueAfterFail).toBe(false);
+    expect(game.continueAfterReward()).toBe(false);
+
+    // Starting a new shift restores the 1-per-shift reserve recovery
+    game.startNight(1, 6262);
+    expect(game.getSnapshot().canContinueAfterFail).toBe(true);
+  });
+
+  it('merges profile-wide discoveredAnomalies into BarracksView Almanac count across save slots', () => {
+    const saveManager = new SaveManager(createMemoryStorage());
+    const game = new GameState({ saveManager });
+
+    // Initialize slot_2 while profile has 0 discovered anomalies
+    game.startNewGameInSlot('slot_2', 'standard', undefined, false, {
+      showBriefing: false,
+      manualStart: false,
+      includePrologue: false
+    });
+
+    // Switch to slot_1 and discover anomalies
+    game.selectSaveSlot('slot_1');
+    game.startNight(1, 7171);
+    while (game.getSnapshot().screen === 'playing') {
+      solveCarCleanly(game, game.getSnapshot().currentCar!, () => 'allow');
+    }
+    const metaCount = game.getSnapshot().profile.meta.discoveredAnomalies.length;
+    expect(metaCount).toBeGreaterThan(0);
+
+    // Switch back to older slot_2 (whose own save.discoveredAnomalies is still empty)
+    game.selectSaveSlot('slot_2');
+    const slot2Snap = game.getSnapshot();
+    expect(slot2Snap.save.discoveredAnomalies.length).toBe(0);
+
+    const barracksHtml = renderBarracksMarkup(slot2Snap);
+    expect(barracksHtml).toContain(`Открыто записей: ${metaCount}/${ANOMALIES.length}`);
+  });
+});
+

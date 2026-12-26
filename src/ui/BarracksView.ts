@@ -47,6 +47,13 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
     snapshot.profile.meta.unlockedEndings.length
   );
   const achCount = snapshot.unlockedAchievements.length;
+  const discoveredAnomaliesCount = new Set([
+    ...snapshot.profile.meta.discoveredAnomalies,
+    ...snapshot.save.discoveredAnomalies
+  ]).size;
+  const recentAchNames = snapshot.recentAchievements
+    .map((id) => ACHIEVEMENTS.find((a) => a.id === id)?.title)
+    .filter((t): t is string => Boolean(t));
 
   const lettersHtml = report.personalLetters
     .map((line) => `<li class="barracks-letter-item">${line}</li>`)
@@ -66,6 +73,15 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
           <span class="barracks-pill">Дело: <strong>${snapshot.investigationProgress}%</strong></span>
         </div>
       </div>
+
+      ${
+        recentAchNames.length > 0
+          ? `<div class="ending-ach-toast barracks-ach-toast">
+              <span>Новые достижения:</span>
+              <strong>${recentAchNames.join(' · ')}</strong>
+            </div>`
+          : ''
+      }
 
       <div class="barracks-grid">
         <section class="barracks-card">
@@ -116,7 +132,7 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
 
             <button type="button" class="barracks-hub-btn" data-action="open-dossier">
               <span class="barracks-hub-title">Альманах аномалий</span>
-              <span class="barracks-hub-meta">Открыто записей: ${snapshot.save.discoveredAnomalies.length}/${ANOMALIES.length}</span>
+              <span class="barracks-hub-meta">Открыто записей: ${discoveredAnomaliesCount}/${ANOMALIES.length}</span>
             </button>
 
             <button type="button" class="barracks-hub-btn" data-action="open-archive">

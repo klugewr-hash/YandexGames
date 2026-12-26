@@ -7,10 +7,12 @@ import biomeStormUrl from '../assets/biomes/biome_storm.webp?inline';
 import forestBgUrl from '../assets/kpp9_pixel_forest_bg.webp?inline';
 import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
 import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
+import { ACHIEVEMENTS } from '../engine/Achievements';
 import { CORKBOARD, NIGHTS, computeShiftClockTime, getBiomeConfig } from '../engine/NightGenerator';
 import { SAVE_SLOT_IDS, createDefaultCustomDifficulty } from '../engine/SaveManager';
 import type { GameSnapshot } from '../engine/GameState';
 import type {
+  AnomalyId,
   CameraId,
   ConsumableId,
   CrtMode,
@@ -429,7 +431,7 @@ export class GameView {
 
                 <button type="button" class="console-btn btn-hint" id="btn-hint">
                   <span class="btn-main-text">Подсказка по рации</span>
-                  <span class="btn-sub-text">Реклама</span>
+                  <span class="btn-sub-text">Запрос базе</span>
                 </button>
               </div>
             </aside>
@@ -1852,9 +1854,11 @@ export class GameView {
                   ? `<button type="button" class="btn-secondary" data-action="open-writeoff-ending">
                       Акт о списании (Эпилог)
                     </button>`
-                  : `<button type="button" class="btn-secondary" data-action="reward-continue">
-                      Продолжить с этой машины (Реклама)
-                    </button>`
+                  : snapshot.canContinueAfterFail
+                    ? `<button type="button" class="btn-secondary" data-action="reward-continue">
+                        Восстановить связь (1 попытка)
+                      </button>`
+                    : ''
               }
               <button type="button" class="btn-ghost" data-action="go-menu">
                 В главное меню
@@ -1884,6 +1888,16 @@ export class GameView {
           : snapshot.nightStats.perfectBonus > 0
             ? `<p class="menu-stats">Смена без единой ошибки: доплата <strong>+${snapshot.nightStats.perfectBonus} ₽</strong>.</p>`
             : '';
+      const recentAchNames = snapshot.recentAchievements
+        .map((id) => ACHIEVEMENTS.find((a) => a.id === id)?.title)
+        .filter((t): t is string => Boolean(t));
+      const achToastHtml =
+        recentAchNames.length > 0
+          ? `<div class="ending-ach-toast">
+              <span>Новые достижения:</span>
+              <strong>${recentAchNames.join(' · ')}</strong>
+            </div>`
+          : '';
       overlay.innerHTML = `
         <div class="paper-card overlay-card complete-card">
           <div class="overlay-body">
@@ -1908,6 +1922,7 @@ export class GameView {
               </div>
             </div>
             ${bonusLine}
+            ${achToastHtml}
             <div class="overlay-actions">
               ${
                 isDaily
@@ -2036,10 +2051,22 @@ export class GameView {
     }
 
     if (snapshot.dossierOpen && (snapshot.screen === 'menu' || snapshot.screen === 'barracks')) {
-      this.dossierDialog.innerHTML = renderDossierMarkup(
-        snapshot.save.discoveredAnomalies,
-        snapshot.save.anomalyCatchCounts
+      const mergedDiscovered = Array.from(
+        new Set<AnomalyId>([
+          ...snapshot.profile.meta.discoveredAnomalies,
+          ...snapshot.save.discoveredAnomalies
+        ])
       );
+      const mergedCounts: Partial<Record<AnomalyId, number>> = {
+        ...snapshot.profile.meta.anomalyCatchCounts
+      };
+      for (const [key, val] of Object.entries(snapshot.save.anomalyCatchCounts)) {
+        const aid = key as AnomalyId;
+        if (typeof val === 'number' && val > (mergedCounts[aid] ?? 0)) {
+          mergedCounts[aid] = val;
+        }
+      }
+      this.dossierDialog.innerHTML = renderDossierMarkup(mergedDiscovered, mergedCounts);
       if (!this.dossierDialog.open) {
         this.dossierDialog.showModal();
       }

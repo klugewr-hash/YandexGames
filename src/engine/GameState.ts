@@ -258,6 +258,7 @@ export interface GameSnapshot {
   worldFlags: WorldFlags;
   unlockedAchievements: AchievementId[];
   recentAchievements: AchievementId[];
+  canContinueAfterFail: boolean;
   settings: GameSettings;
   profile: SaveProfileV2;
   save: SaveData;
@@ -308,6 +309,7 @@ export class GameState {
   private briefing: BriefingConfig | null = null;
   private activeEnding: EndingConfig | null = null;
   private recentAchievements: AchievementId[] = [];
+  private continueUsedThisShift = false;
   private cars: CarEncounter[] = [];
   private currentCarIndex = 0;
   private activeCamera: CameraId = 'cam1';
@@ -747,7 +749,9 @@ export class GameState {
       const merged = Array.from(
         new Set<AchievementId>([...this.profile.meta.unlockedAchievements, ...newlyUnlocked])
       );
-      this.recentAchievements = newlyUnlocked;
+      this.recentAchievements = Array.from(
+        new Set<AchievementId>([...this.recentAchievements, ...newlyUnlocked])
+      );
       this.profile = {
         ...this.profile,
         meta: {
@@ -867,6 +871,7 @@ export class GameState {
       },
       unlockedAchievements: [...this.profile.meta.unlockedAchievements],
       recentAchievements: [...this.recentAchievements],
+      canContinueAfterFail: !this.ironman && !this.continueUsedThisShift,
       settings: {
         ...this.profile.settings,
         keybinds: { ...this.profile.settings.keybinds }
@@ -1039,6 +1044,8 @@ export class GameState {
     this.customDifficulty = { ...slot.customDifficulty };
     this.ironman = slot.ironman;
     this.ngPlus = slot.ngPlus === true;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.nightNumber = this.save.unlockedNight;
     this.nightConfig = getNightConfig(this.nightNumber, this.nights);
     this.persistProfileOnly();
@@ -1109,6 +1116,8 @@ export class GameState {
     this.customDifficulty = { ...cleanCustom, ironman: isIronman };
     this.ironman = isIronman;
     this.ngPlus = enableNgPlus;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.slotsOpen = false;
     this.archiveOpen = false;
     this.persistProfileOnly();
@@ -1168,6 +1177,8 @@ export class GameState {
       this.customDifficulty = { ...empty.customDifficulty };
       this.ironman = false;
       this.ngPlus = false;
+      this.recentAchievements = [];
+      this.continueUsedThisShift = false;
       this.nightNumber = 1;
       this.nightConfig = getNightConfig(1, this.nights);
     }
@@ -1194,6 +1205,8 @@ export class GameState {
     this.customDifficulty = { ...activeSlot.customDifficulty };
     this.ironman = activeSlot.ironman;
     this.ngPlus = activeSlot.ngPlus === true;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.nightNumber = this.save.unlockedNight;
     this.nightConfig = getNightConfig(this.nightNumber, this.nights);
     this.emit();
@@ -1273,6 +1286,8 @@ export class GameState {
     this.briefing = null;
     this.feedback = null;
     this.activeEnding = null;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.activeHint = null;
     this.passOpen = false;
     this.journalOpen = false;
@@ -1658,6 +1673,8 @@ export class GameState {
     this.workspaceView = 'monitor';
     this.briefing = null;
     this.activeEnding = null;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.dailyMeta = null;
     this.passOpen = false;
     this.uvLightOn = false;
@@ -1708,6 +1725,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1717,6 +1735,8 @@ export class GameState {
     this.passedLog = [];
     this.feedback = null;
     this.activeEnding = null;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.nightStats = {
       checked: 0,
       correct: 0,
@@ -1785,6 +1805,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1794,6 +1815,8 @@ export class GameState {
     this.passedLog = [];
     this.feedback = null;
     this.activeEnding = null;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.nightStats = {
       checked: 0,
       correct: 0,
@@ -1861,6 +1884,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1870,6 +1894,8 @@ export class GameState {
     this.passedLog = [];
     this.feedback = null;
     this.activeEnding = null;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.nightStats = {
       checked: 0,
       correct: 0,
@@ -1950,6 +1976,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1958,6 +1985,8 @@ export class GameState {
     this.pauseReasons.delete('settings');
     this.feedback = null;
     this.activeEnding = null;
+    this.recentAchievements = [];
+    this.continueUsedThisShift = false;
     this.nightStats = {
       checked: 0,
       correct: 0,
@@ -2902,7 +2931,8 @@ export class GameState {
   }
 
   continueAfterReward(): boolean {
-    if (this.screen !== 'game_over' || this.ironman) return false;
+    if (this.screen !== 'game_over' || this.ironman || this.continueUsedThisShift) return false;
+    this.continueUsedThisShift = true;
     this.lives = 1;
     this.passOpen = false;
     this.uvLightOn = false;
@@ -2912,7 +2942,7 @@ export class GameState {
     this.shiftPhase = 'inspecting';
     this.arrivalTimer = 0;
     this.activeHint = {
-      text: 'Связь восстановлена. Перепроверь эту машину по всем камерам.',
+      text: 'Связь восстановлена (резервный канал). Перепроверь эту машину по всем камерам.',
       zone: null
     };
     this.screen = 'playing';
