@@ -15,9 +15,12 @@ const STORAGE_KEY = STORAGE_KEY_V1;
 
 const VALID_ENDINGS: ReadonlySet<string> = new Set([
   'perfect_protocol',
+  'witness',
+  'last_barrier',
+  'escape_fog',
   'cold_observer',
-  'narrow_escape',
-  'paranoia_master'
+  'paranoia_master',
+  'narrow_escape'
 ]);
 
 const VALID_ANOMALIES: ReadonlySet<string> = new Set([

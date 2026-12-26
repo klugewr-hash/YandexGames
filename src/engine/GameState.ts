@@ -1,4 +1,5 @@
 import balanceJson from '../config/balance.json';
+import { evaluateAchievements } from './Achievements';
 import {
   createInitialInterrogation,
   evaluateInterrogationQuestion,
@@ -34,6 +35,7 @@ import {
 import { GameStorage, createDefaultSaveData } from './Storage';
 import {
   PROLOGUE_NIGHT_CONFIG,
+  buildNpcEpilogues,
   buildPrologueEncounters,
   injectStoryEncounters,
   pickSiegeKnockVoice
@@ -45,6 +47,7 @@ import {
   type WorldFlagsDelta
 } from './WorldFlags';
 import type {
+  AchievementId,
   ActiveDirective,
   ActiveHallucination,
   ActiveHint,
@@ -73,6 +76,7 @@ import type {
   MidShiftCheckpoint,
   NightConfig,
   NightStats,
+  NpcEpilogueItem,
   PassedLogEntry,
   PauseReason,
   PlayerDecision,
@@ -190,6 +194,7 @@ export interface GameSnapshot {
   difficulty: DifficultyMode;
   customDifficulty: CustomDifficultyConfig;
   ironman: boolean;
+  ngPlus: boolean;
   workspaceView: WorkspaceView;
   shiftPhase: ShiftPhase;
   xrayPhase: XRayPhase;
@@ -212,6 +217,7 @@ export interface GameSnapshot {
   weatherBiome: WeatherBiome;
   briefing: BriefingConfig | null;
   activeEnding: EndingConfig | null;
+  npcEpilogues: NpcEpilogueItem[];
   cars: CarEncounter[];
   upcomingCars: CarEncounter[];
   currentCarIndex: number;
@@ -237,6 +243,7 @@ export interface GameSnapshot {
   dossierOpen: boolean;
   shopOpen: boolean;
   corkboardOpen: boolean;
+  archiveOpen: boolean;
   slotsOpen: boolean;
   settingsOpen: boolean;
   exitConfirmOpen: boolean;
@@ -249,6 +256,8 @@ export interface GameSnapshot {
   activeSlotId: SaveSlotId;
   hasActiveCheckpoint: boolean;
   worldFlags: WorldFlags;
+  unlockedAchievements: AchievementId[];
+  recentAchievements: AchievementId[];
   settings: GameSettings;
   profile: SaveProfileV2;
   save: SaveData;
@@ -269,6 +278,7 @@ export class GameState {
   private difficulty: DifficultyMode = 'standard';
   private customDifficulty: CustomDifficultyConfig = createDefaultCustomDifficulty();
   private ironman = false;
+  private ngPlus = false;
   private workspaceView: WorkspaceView = 'monitor';
   private shiftPhase: ShiftPhase = 'inspecting';
   private arrivalTimer = 0;
@@ -297,6 +307,7 @@ export class GameState {
   private nightConfig: NightConfig;
   private briefing: BriefingConfig | null = null;
   private activeEnding: EndingConfig | null = null;
+  private recentAchievements: AchievementId[] = [];
   private cars: CarEncounter[] = [];
   private currentCarIndex = 0;
   private activeCamera: CameraId = 'cam1';
@@ -320,6 +331,7 @@ export class GameState {
   private dossierOpen = false;
   private shopOpen = false;
   private corkboardOpen = false;
+  private archiveOpen = false;
   private slotsOpen = false;
   private settingsOpen = false;
   private exitConfirmOpen = false;
@@ -361,6 +373,8 @@ export class GameState {
       this.profile.slots.slot_1.difficulty = legacy.difficulty;
       this.profile.slots.slot_1.occupied =
         legacy.unlockedNight > 1 || legacy.completedNights.length > 0 || legacy.totalChecked > 0;
+      this.profile.meta.unlockedEndings = [...legacy.unlockedEndings];
+      this.profile.meta.discoveredAnomalies = [...legacy.discoveredAnomalies];
     } else {
       this.saveManager = new SaveManager();
       this.storage = new GameStorage();
@@ -372,6 +386,7 @@ export class GameState {
     this.difficulty = activeSlot.difficulty;
     this.customDifficulty = { ...activeSlot.customDifficulty };
     this.ironman = activeSlot.ironman;
+    this.ngPlus = activeSlot.ngPlus === true;
     this.nightNumber = this.save.unlockedNight;
     this.nightConfig = getNightConfig(this.nightNumber, this.nights);
   }
@@ -397,8 +412,19 @@ export class GameState {
     if (wholeSec > 0) {
       this.playTimeBufferSec -= wholeSec;
     }
+    const mergedEndings = Array.from(
+      new Set<EndingId>([...this.profile.meta.unlockedEndings, ...saved.unlockedEndings])
+    );
+    const mergedAnomalies = Array.from(
+      new Set<AnomalyId>([...this.profile.meta.discoveredAnomalies, ...saved.discoveredAnomalies])
+    );
     this.profile = {
       ...this.profile,
+      meta: {
+        ...this.profile.meta,
+        unlockedEndings: mergedEndings,
+        discoveredAnomalies: mergedAnomalies
+      },
       slots: {
         ...this.profile.slots,
         [this.profile.activeSlotId]: {
@@ -407,6 +433,7 @@ export class GameState {
           difficulty: this.difficulty,
           customDifficulty: { ...this.customDifficulty },
           ironman: this.ironman,
+          ngPlus: this.ngPlus,
           playTimeSec: slot.playTimeSec + wholeSec,
           save: saved,
           updatedAt: Date.now()
@@ -546,6 +573,9 @@ export class GameState {
     if (this.dailyMeta?.modifierId === 'dense_fog') {
       base = Math.max(18, base - BALANCE.patience.denseFogPenaltySec);
     }
+    if (this.ngPlus) {
+      base = Math.round(base * BALANCE.ngPlus.patienceMultiplier);
+    }
     return Math.max(BALANCE.patience.minLimitSec, base);
   }
 
@@ -659,11 +689,76 @@ export class GameState {
 
   private isCam00Unlocked(flags: WorldFlags): boolean {
     return (
+      this.ngPlus ||
       this.nightNumber >= 11 ||
       flags.lucidity <= 60 ||
       this.mode === 'endless' ||
       this.mode === 'daily'
     );
+  }
+
+  private computeCurrentInvestigationProgress(flags: WorldFlags): number {
+    const completedMax = Math.max(
+      this.screen === 'barracks' ? this.nightNumber : 0,
+      ...this.save.completedNights
+    );
+    const autoClues = CORKBOARD.clues
+      .filter((c) => c.unlockNight <= completedMax)
+      .map((c) => c.id);
+    const autoTapes = CORKBOARD.tapes
+      .filter((t) => t.unlockNight <= completedMax)
+      .map((t) => t.id);
+    return computeInvestigationProgress(
+      flags,
+      CORKBOARD.clues.length,
+      CORKBOARD.tapes.length,
+      completedMax,
+      autoClues,
+      autoTapes
+    );
+  }
+
+  private syncAchievements(lastNightCompleted?: number, lastNightMistakes?: number): AchievementId[] {
+    const activeSlot = this.profile.slots[this.profile.activeSlotId];
+    const unlockedEndings = Array.from(
+      new Set<EndingId>([...this.profile.meta.unlockedEndings, ...this.save.unlockedEndings])
+    );
+    const discoveredAll = Array.from(
+      new Set<AnomalyId>([
+        ...this.profile.meta.discoveredAnomalies,
+        ...this.save.discoveredAnomalies
+      ])
+    );
+    const newlyUnlocked = evaluateAchievements({
+      save: {
+        ...this.save,
+        discoveredAnomalies: discoveredAll
+      },
+      worldFlags: activeSlot.worldFlags,
+      unlockedEndings,
+      unlockedAchievements: this.profile.meta.unlockedAchievements,
+      investigationProgress: this.computeCurrentInvestigationProgress(activeSlot.worldFlags),
+      lastNightCompleted,
+      lastNightMistakes,
+      totalAnomalyTypes: this.anomalies.length,
+      maxStoryNight: this.nights.length
+    });
+    if (newlyUnlocked.length > 0) {
+      const merged = Array.from(
+        new Set<AchievementId>([...this.profile.meta.unlockedAchievements, ...newlyUnlocked])
+      );
+      this.recentAchievements = newlyUnlocked;
+      this.profile = {
+        ...this.profile,
+        meta: {
+          ...this.profile.meta,
+          unlockedEndings,
+          unlockedAchievements: merged
+        }
+      };
+      this.persistProfileOnly();
+    }
+    return newlyUnlocked;
   }
 
   getSnapshot(): GameSnapshot {
@@ -684,27 +779,13 @@ export class GameState {
           (currentCar?.anomalyId && PARANORMAL_ANOMALIES.has(currentCar.anomalyId)))
     );
     const activeSlot = this.profile.slots[this.profile.activeSlotId];
-    const completedMax = Math.max(
-      this.screen === 'barracks' ? this.nightNumber : 0,
-      ...this.save.completedNights
-    );
-    const autoClues = CORKBOARD.clues
-      .filter((c) => c.unlockNight <= completedMax)
-      .map((c) => c.id);
-    const autoTapes = CORKBOARD.tapes
-      .filter((t) => t.unlockNight <= completedMax)
-      .map((t) => t.id);
-    const investigationProgress = computeInvestigationProgress(
-      activeSlot.worldFlags,
-      CORKBOARD.clues.length,
-      CORKBOARD.tapes.length,
-      completedMax,
-      autoClues,
-      autoTapes
-    );
+    const investigationProgress = this.computeCurrentInvestigationProgress(activeSlot.worldFlags);
     const cam00Unlocked = this.isCam00Unlocked(activeSlot.worldFlags);
     const lucidityGlitchActive =
       activeSlot.worldFlags.lucidity <= 70 || (this.mode === 'story' && this.nightNumber >= 11);
+    const npcEpilogues = this.activeEnding
+      ? buildNpcEpilogues(activeSlot.worldFlags, this.activeEnding.id)
+      : [];
 
     return {
       screen: this.screen,
@@ -712,6 +793,7 @@ export class GameState {
       difficulty: this.difficulty,
       customDifficulty: { ...this.customDifficulty },
       ironman: this.ironman,
+      ngPlus: this.ngPlus,
       workspaceView: this.workspaceView,
       shiftPhase: this.shiftPhase,
       xrayPhase: this.xrayPhase,
@@ -734,6 +816,7 @@ export class GameState {
       weatherBiome: this.fuseTripped ? 'blackout' : (this.nightConfig.weatherBiome ?? 'rain'),
       briefing: this.briefing,
       activeEnding: this.activeEnding,
+      npcEpilogues,
       cars: this.cars,
       upcomingCars: this.computeUpcomingCars(),
       currentCarIndex: this.currentCarIndex,
@@ -763,6 +846,7 @@ export class GameState {
       dossierOpen: this.dossierOpen,
       shopOpen: this.shopOpen,
       corkboardOpen: this.corkboardOpen,
+      archiveOpen: this.archiveOpen,
       slotsOpen: this.slotsOpen,
       settingsOpen: this.settingsOpen,
       exitConfirmOpen: this.exitConfirmOpen,
@@ -781,6 +865,8 @@ export class GameState {
         discoveredClues: [...activeSlot.worldFlags.discoveredClues],
         collectedTapes: [...activeSlot.worldFlags.collectedTapes]
       },
+      unlockedAchievements: [...this.profile.meta.unlockedAchievements],
+      recentAchievements: [...this.recentAchievements],
       settings: {
         ...this.profile.settings,
         keybinds: { ...this.profile.settings.keybinds }
@@ -891,6 +977,20 @@ export class GameState {
       this.dossierOpen = false;
       this.shopOpen = false;
       this.corkboardOpen = false;
+      this.archiveOpen = false;
+      this.settingsOpen = false;
+      this.exitConfirmOpen = false;
+    }
+    this.emit();
+  }
+
+  setArchiveOpen(open: boolean): void {
+    this.archiveOpen = open;
+    if (open) {
+      this.dossierOpen = false;
+      this.shopOpen = false;
+      this.corkboardOpen = false;
+      this.slotsOpen = false;
       this.settingsOpen = false;
       this.exitConfirmOpen = false;
     }
@@ -903,6 +1003,7 @@ export class GameState {
       this.dossierOpen = false;
       this.shopOpen = false;
       this.corkboardOpen = false;
+      this.archiveOpen = false;
       this.slotsOpen = false;
       this.exitConfirmOpen = false;
       if (this.screen === 'playing' || this.screen === 'feedback') {
@@ -920,6 +1021,7 @@ export class GameState {
       this.dossierOpen = false;
       this.shopOpen = false;
       this.corkboardOpen = false;
+      this.archiveOpen = false;
       this.slotsOpen = false;
       this.settingsOpen = false;
     }
@@ -936,10 +1038,21 @@ export class GameState {
     this.difficulty = slot.difficulty;
     this.customDifficulty = { ...slot.customDifficulty };
     this.ironman = slot.ironman;
+    this.ngPlus = slot.ngPlus === true;
     this.nightNumber = this.save.unlockedNight;
     this.nightConfig = getNightConfig(this.nightNumber, this.nights);
     this.persistProfileOnly();
     this.emit();
+  }
+
+  private collectCarryOverUpgrades(): UpgradeId[] {
+    const owned = new Set<UpgradeId>(this.save.upgrades);
+    for (const sid of ['slot_1', 'slot_2', 'slot_3'] as const) {
+      for (const up of this.profile.slots[sid].save.upgrades) {
+        owned.add(up);
+      }
+    }
+    return Array.from(owned);
   }
 
   startNewGameInSlot(
@@ -947,13 +1060,26 @@ export class GameState {
     difficulty: DifficultyMode,
     custom?: Partial<CustomDifficultyConfig>,
     ironman = false,
-    options?: { showBriefing?: boolean; manualStart?: boolean; includePrologue?: boolean }
+    options?: {
+      showBriefing?: boolean;
+      manualStart?: boolean;
+      includePrologue?: boolean;
+      ngPlus?: boolean;
+    }
   ): void {
     const cleanCustom = sanitizeCustomDifficulty(custom);
+    const ngPlusAllowed =
+      this.profile.meta.unlockedEndings.length > 0 || this.save.unlockedEndings.length > 0;
+    const enableNgPlus = Boolean(options?.ngPlus && ngPlusAllowed);
+    const carriedUpgrades = enableNgPlus ? this.collectCarryOverUpgrades() : [];
     const freshSave: SaveData = {
       ...createDefaultSaveData(),
       difficulty,
-      muted: this.save.muted
+      muted: this.save.muted,
+      credits: enableNgPlus ? BALANCE.ngPlus.startingBonusCredits : 0,
+      upgrades: carriedUpgrades,
+      unlockedEndings: [...this.profile.meta.unlockedEndings],
+      discoveredAnomalies: [...this.profile.meta.discoveredAnomalies]
     };
     const slotNum = slotId === 'slot_1' ? 1 : slotId === 'slot_2' ? 2 : 3;
     const isIronman = ironman || (difficulty === 'custom' && cleanCustom.ironman);
@@ -965,10 +1091,11 @@ export class GameState {
         [slotId]: {
           slotId,
           occupied: true,
-          label: `Слот ${slotNum}`,
+          label: enableNgPlus ? `Слот ${slotNum} · NG+` : `Слот ${slotNum}`,
           difficulty,
           customDifficulty: { ...cleanCustom, ironman: isIronman },
           ironman: isIronman,
+          ngPlus: enableNgPlus,
           playTimeSec: 0,
           worldFlags: createDefaultWorldFlags(),
           save: freshSave,
@@ -981,13 +1108,48 @@ export class GameState {
     this.difficulty = difficulty;
     this.customDifficulty = { ...cleanCustom, ironman: isIronman };
     this.ironman = isIronman;
+    this.ngPlus = enableNgPlus;
     this.slotsOpen = false;
+    this.archiveOpen = false;
     this.persistProfileOnly();
-    if (options?.includePrologue) {
+    if (options?.includePrologue && !enableNgPlus) {
       this.startPrologue(options);
     } else {
       this.startNight(1, undefined, options);
     }
+  }
+
+  startNewGamePlus(
+    slotId?: SaveSlotId,
+    options?: { showBriefing?: boolean; manualStart?: boolean }
+  ): boolean {
+    const ngPlusAllowed =
+      this.profile.meta.unlockedEndings.length > 0 || this.save.unlockedEndings.length > 0;
+    if (!ngPlusAllowed) return false;
+    const targetSlot = slotId ?? this.profile.activeSlotId;
+    this.startNewGameInSlot(targetSlot, this.difficulty, this.customDifficulty, this.ironman, {
+      ...options,
+      includePrologue: false,
+      ngPlus: true
+    });
+    return true;
+  }
+
+  openWriteOffEnding(): boolean {
+    if (this.screen !== 'game_over' && !this.profile.meta.unlockedEndings.includes('narrow_escape')) {
+      return false;
+    }
+    const endingsSet = new Set<EndingId>(this.save.unlockedEndings);
+    endingsSet.add('narrow_escape');
+    this.persistSave({
+      ...this.save,
+      unlockedEndings: Array.from(endingsSet)
+    });
+    this.activeEnding = STORY.endings.narrow_escape;
+    this.syncAchievements();
+    this.screen = 'victory';
+    this.emit();
+    return true;
   }
 
   deleteSaveSlot(slotId: SaveSlotId): void {
@@ -1005,6 +1167,7 @@ export class GameState {
       this.difficulty = empty.difficulty;
       this.customDifficulty = { ...empty.customDifficulty };
       this.ironman = false;
+      this.ngPlus = false;
       this.nightNumber = 1;
       this.nightConfig = getNightConfig(1, this.nights);
     }
@@ -1030,6 +1193,7 @@ export class GameState {
     this.difficulty = activeSlot.difficulty;
     this.customDifficulty = { ...activeSlot.customDifficulty };
     this.ironman = activeSlot.ironman;
+    this.ngPlus = activeSlot.ngPlus === true;
     this.nightNumber = this.save.unlockedNight;
     this.nightConfig = getNightConfig(this.nightNumber, this.nights);
     this.emit();
@@ -1115,6 +1279,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1133,6 +1298,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.pauseReasons.clear();
@@ -1158,6 +1324,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1174,6 +1341,7 @@ export class GameState {
     if (open) {
       this.dossierOpen = false;
       this.shopOpen = false;
+      this.archiveOpen = false;
       this.slotsOpen = false;
       this.settingsOpen = false;
       this.exitConfirmOpen = false;
@@ -1184,6 +1352,7 @@ export class GameState {
   collectTape(tapeId: string): void {
     if (!CORKBOARD.tapes.some((t) => t.id === tapeId)) return;
     this.mutateWorldFlags({ tapeId });
+    this.syncAchievements();
     this.emit();
   }
 
@@ -1200,6 +1369,7 @@ export class GameState {
       credits: this.save.credits - actual
     });
     this.mutateWorldFlags({ motherFundPaid: actual, humanity: 1 });
+    this.syncAchievements();
     this.emit();
     return true;
   }
@@ -1212,6 +1382,7 @@ export class GameState {
     if (open) {
       this.shopOpen = false;
       this.corkboardOpen = false;
+      this.archiveOpen = false;
       this.slotsOpen = false;
       this.passOpen = false;
       this.journalOpen = false;
@@ -1224,6 +1395,7 @@ export class GameState {
     if (open) {
       this.dossierOpen = false;
       this.corkboardOpen = false;
+      this.archiveOpen = false;
       this.slotsOpen = false;
       this.passOpen = false;
       this.journalOpen = false;
@@ -1430,6 +1602,7 @@ export class GameState {
         ...this.save,
         credits: this.save.credits + bonus
       });
+      this.syncAchievements();
       const rejected = { ...this.dispatchCall };
       this.emit();
       return rejected;
@@ -1493,6 +1666,7 @@ export class GameState {
     this.dossierOpen = false;
     this.shopOpen = false;
     this.corkboardOpen = false;
+    this.archiveOpen = false;
     this.slotsOpen = false;
     this.settingsOpen = false;
     this.exitConfirmOpen = false;
@@ -1985,12 +2159,14 @@ export class GameState {
       this.interrogation.open = false;
       this.uvLightOn = true;
       this.mutateWorldFlags({ uvChecksCount: 1 });
+      this.syncAchievements();
       this.emit();
       return true;
     }
     this.uvLightOn = !this.uvLightOn;
     if (this.uvLightOn) {
       this.mutateWorldFlags({ uvChecksCount: 1 });
+      this.syncAchievements();
     }
     this.emit();
     return this.uvLightOn;
@@ -2181,6 +2357,18 @@ export class GameState {
             peepholeOpen: this.doorKnock.peepholeOpen
           };
           events.push('door_knock_breach');
+          changed = true;
+        }
+      } else {
+        this.doorKnock.remainingSec -= dt * 1.6;
+        if (this.doorKnock.remainingSec <= 0) {
+          this.mutateWorldFlags({ doorKnocksSurvived: 1 });
+          this.syncAchievements();
+          this.doorKnock = {
+            ...createIdleDoorKnock(),
+            bolted: true,
+            peepholeOpen: this.doorKnock.peepholeOpen
+          };
           changed = true;
         }
       }
@@ -2430,6 +2618,8 @@ export class GameState {
       this.activeDirective
     );
 
+    const survivedBoltedKnock = this.doorKnock.active && this.doorKnock.bolted;
+
     this.passOpen = false;
     this.uvLightOn = false;
     this.interrogation.open = false;
@@ -2439,6 +2629,10 @@ export class GameState {
     this.workspaceView = 'monitor';
     this.spotlightOn = false;
     this.activeHallucination = null;
+
+    if (survivedBoltedKnock) {
+      this.mutateWorldFlags({ doorKnocksSurvived: 1 });
+    }
 
     const willFailNight = !result.correct && this.lives - 1 <= 0;
 
@@ -2469,6 +2663,7 @@ export class GameState {
         ...this.save,
         credits: nextCredits
       });
+      this.syncAchievements();
 
       this.feedback = {
         correct: true,
@@ -2487,7 +2682,10 @@ export class GameState {
           ? (this.activeDirective.bonusCredits ?? 35)
           : 0;
       const fixableBonus = result.fixableHelped ? FIXABLE_HELP_BONUS : 0;
-      const reward = REWARD_PER_CAR[this.difficulty] + xrayBounty + fixableBonus;
+      const baseReward = REWARD_PER_CAR[this.difficulty] + xrayBounty + fixableBonus;
+      const reward = this.ngPlus
+        ? Math.round(baseReward * BALANCE.ngPlus.rewardMultiplier)
+        : baseReward;
       this.nightStats.checked += 1;
       this.nightStats.correct += 1;
       this.nightStats.earnedCredits += reward;
@@ -2533,6 +2731,7 @@ export class GameState {
           anomalyCatchCounts: catchCounts
         });
       }
+      this.syncAchievements();
 
       this.feedback = {
         correct: true,
@@ -2642,6 +2841,15 @@ export class GameState {
 
     if (this.lives <= 0) {
       this.clearActiveCheckpoint();
+      if (this.ironman) {
+        const endingsSet = new Set<EndingId>(this.save.unlockedEndings);
+        endingsSet.add('narrow_escape');
+        this.persistSave({
+          ...this.save,
+          unlockedEndings: Array.from(endingsSet)
+        });
+        this.syncAchievements();
+      }
       this.screen = 'game_over';
       this.emit();
       return;
@@ -2762,19 +2970,45 @@ export class GameState {
     });
   }
 
-  private resolveEnding(totalChecked: number, totalCorrect: number): EndingId {
-    if (this.difficulty === 'paranoia') {
+  private resolveEnding(
+    totalChecked: number,
+    totalCorrect: number,
+    flags: WorldFlags,
+    investigationProgress: number
+  ): EndingId {
+    if (
+      this.difficulty === 'paranoia' ||
+      (flags.lucidity <= 45 && flags.spoofedCallsBlocked >= 2)
+    ) {
       return 'paranoia_master';
+    }
+    if (this.nightStats.mistakes > 0 || flags.breach >= 3) {
+      return 'narrow_escape';
+    }
+    if (
+      investigationProgress >= 70 &&
+      (flags.npcDecisions.lena === 'helped_n6' || flags.npcDecisions.volkov === 'trusted_n12')
+    ) {
+      return 'witness';
+    }
+    if (flags.humanity >= 6 && flags.npcDecisions.convoy_anna === 'saved') {
+      return 'last_barrier';
+    }
+    if (
+      flags.motherFundPaid >= flags.motherFundGoal &&
+      flags.npcDecisions.convoy_krasnov === 'stopped'
+    ) {
+      return 'escape_fog';
     }
     const overallAcc =
       totalChecked > 0 ? Math.round((totalCorrect / totalChecked) * 100) : 100;
-    if (this.nightStats.mistakes === 0 && overallAcc >= 95) {
+    if (
+      overallAcc >= 95 ||
+      (flags.npcDecisions.convoy_krasnov === 'allowed' && overallAcc >= 90)
+    ) {
       return 'perfect_protocol';
     }
-    if (this.nightStats.mistakes === 0) {
-      return 'cold_observer';
-    }
-    return 'narrow_escape';
+    return 'cold_observer';
   }
 
   private completeCurrentNight(): void {
@@ -2825,6 +3059,7 @@ export class GameState {
         totalCorrect,
         bestAccuracy: Math.max(this.save.bestAccuracy, nightAccuracy)
       });
+      this.syncAchievements(undefined, this.nightStats.mistakes);
       this.activeEnding = null;
       this.feedback = null;
       this.activeHint = null;
@@ -2842,11 +3077,24 @@ export class GameState {
     completedSet.add(this.nightNumber);
     this.nightStats.perfectBonus = perfectBonus;
 
+    for (const clue of CORKBOARD.clues) {
+      if (clue.unlockNight <= this.nightNumber) {
+        this.mutateWorldFlags({ clueId: clue.id });
+      }
+    }
+    for (const tape of CORKBOARD.tapes) {
+      if (tape.unlockNight <= this.nightNumber) {
+        this.mutateWorldFlags({ tapeId: tape.id });
+      }
+    }
+
     const isVictory = this.nightNumber >= this.nights.length;
     const endingsSet = new Set<EndingId>(this.save.unlockedEndings);
 
     if (isVictory) {
-      const endingId = this.resolveEnding(totalChecked, totalCorrect);
+      const activeFlags = this.profile.slots[this.profile.activeSlotId].worldFlags;
+      const invProgress = this.computeCurrentInvestigationProgress(activeFlags);
+      const endingId = this.resolveEnding(totalChecked, totalCorrect, activeFlags, invProgress);
       endingsSet.add(endingId);
       this.activeEnding = STORY.endings[endingId];
     } else {
@@ -2864,16 +3112,7 @@ export class GameState {
       bestAccuracy: Math.max(this.save.bestAccuracy, nightAccuracy)
     });
 
-    for (const clue of CORKBOARD.clues) {
-      if (clue.unlockNight <= this.nightNumber) {
-        this.mutateWorldFlags({ clueId: clue.id });
-      }
-    }
-    for (const tape of CORKBOARD.tapes) {
-      if (tape.unlockNight <= this.nightNumber) {
-        this.mutateWorldFlags({ tapeId: tape.id });
-      }
-    }
+    this.syncAchievements(this.nightNumber, this.nightStats.mistakes);
 
     this.feedback = null;
     this.activeHint = null;

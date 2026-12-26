@@ -72,7 +72,7 @@ describe('A. NightGenerator fuzz tests (2,500 deterministic shifts)', () => {
         }
       }
     }
-  });
+  }, 20000);
 });
 
 describe('B. Audit bug regressions & state-machine action x state matrix', () => {

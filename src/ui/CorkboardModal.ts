@@ -4,14 +4,31 @@ import type { WorldFlags } from '../engine/types';
 import { NPC_LIST, renderNpcPortraitSvg } from './NpcPortraitRenderer';
 
 export type CorkboardTab = 'board' | 'tapes' | 'roster';
+export type CorkboardActFilter = 'all' | 'act1' | 'act2' | 'act3';
 
 export interface CorkboardRenderState {
   completedNight: number;
   worldFlags: WorldFlags;
   activeTab: CorkboardTab;
+  actFilter?: CorkboardActFilter;
   selectedClueId: string | null;
   activeTapeId: string | null;
   investigationProgress?: number;
+}
+
+const ACT_SLOTS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 18, y: 27 },
+  { x: 50, y: 24 },
+  { x: 82, y: 29 },
+  { x: 20, y: 73 },
+  { x: 52, y: 76 },
+  { x: 80, y: 71 }
+];
+
+function getClueAct(index: number): 'act1' | 'act2' | 'act3' {
+  if (index < 6) return 'act1';
+  if (index < 12) return 'act2';
+  return 'act3';
 }
 
 export function renderCorkboardMarkup(state: CorkboardRenderState): string {
@@ -19,6 +36,7 @@ export function renderCorkboardMarkup(state: CorkboardRenderState): string {
     completedNight,
     worldFlags,
     activeTab,
+    actFilter = 'all',
     selectedClueId,
     activeTapeId,
     investigationProgress
@@ -35,29 +53,54 @@ export function renderCorkboardMarkup(state: CorkboardRenderState): string {
   let bodyHtml = '';
 
   if (activeTab === 'board') {
-    const selectedClue =
-      unlockedClues.find((c) => c.id === selectedClueId) ?? unlockedClues[0] ?? null;
+    const visibleEntries = CORKBOARD.clues
+      .map((clue, idx) => ({ clue, idx, act: getClueAct(idx) }))
+      .filter((entry) => actFilter === 'all' || entry.act === actFilter);
 
-    const threadsSvg = CORKBOARD.clues
-      .flatMap((clue) =>
+    const posMap = new Map<string, { x: number; y: number }>();
+    visibleEntries.forEach((entry, localIdx) => {
+      if (actFilter === 'all') {
+        posMap.set(entry.clue.id, { x: entry.clue.x, y: entry.clue.y });
+      } else {
+        const slot = ACT_SLOTS[localIdx % ACT_SLOTS.length];
+        posMap.set(entry.clue.id, slot);
+      }
+    });
+
+    const visibleUnlockedClues = visibleEntries
+      .map((e) => e.clue)
+      .filter((c) => unlockedIds.has(c.id));
+    const selectedClue =
+      visibleUnlockedClues.find((c) => c.id === selectedClueId) ??
+      unlockedClues.find((c) => c.id === selectedClueId) ??
+      visibleUnlockedClues[0] ??
+      unlockedClues[0] ??
+      null;
+
+    const threadsSvg = visibleEntries
+      .flatMap(({ clue }) =>
         clue.linksTo.map((targetId) => {
-          const target = CORKBOARD.clues.find((c) => c.id === targetId);
-          if (!target || !unlockedIds.has(clue.id) || !unlockedIds.has(target.id)) return '';
-          return `<line x1="${clue.x}%" y1="${clue.y}%" x2="${target.x}%" y2="${target.y}%" stroke="#c73636" stroke-width="2" stroke-dasharray="4 2" opacity="0.85" />`;
+          const fromPos = posMap.get(clue.id);
+          const toPos = posMap.get(targetId);
+          if (!fromPos || !toPos || !unlockedIds.has(clue.id) || !unlockedIds.has(targetId)) {
+            return '';
+          }
+          return `<line x1="${fromPos.x}%" y1="${fromPos.y}%" x2="${toPos.x}%" y2="${toPos.y}%" stroke="#c73636" stroke-width="2" stroke-dasharray="4 2" opacity="0.85" />`;
         })
       )
       .join('');
 
-    const pinsHtml = CORKBOARD.clues
-      .map((clue) => {
+    const pinsHtml = visibleEntries
+      .map(({ clue }) => {
         const unlocked = unlockedIds.has(clue.id);
         const isSelected = selectedClue?.id === clue.id;
+        const pos = posMap.get(clue.id) ?? { x: clue.x, y: clue.y };
         const lockLabel = clue.unlockNight >= 99 ? 'Сюжетная улика' : `Улика · Ночь ${clue.unlockNight}`;
         return `
           <button
             type="button"
-            class="cork-pin ${unlocked ? 'is-unlocked' : 'is-locked'} ${isSelected ? 'is-selected' : ''}"
-            style="left: ${clue.x}%; top: ${clue.y}%;"
+            class="cork-pin ${unlocked ? 'is-unlocked' : 'is-locked'} ${isSelected ? 'is-selected' : ''} ${actFilter !== 'all' ? 'is-expanded' : ''}"
+            style="left: ${pos.x}%; top: ${pos.y}%;"
             data-action="cork-select-clue"
             data-clue-id="${clue.id}"
             ${unlocked ? '' : 'disabled'}
@@ -69,8 +112,30 @@ export function renderCorkboardMarkup(state: CorkboardRenderState): string {
       })
       .join('');
 
+    const actButtons: Array<{ id: CorkboardActFilter; label: string }> = [
+      { id: 'all', label: `Все (${CORKBOARD.clues.length})` },
+      { id: 'act1', label: 'Акт I (Ночи 1–4)' },
+      { id: 'act2', label: 'Акт II (Ночи 5–9)' },
+      { id: 'act3', label: 'Акт III (Ночи 10–14)' }
+    ];
+
     bodyHtml = `
-      <div class="cork-board-canvas" role="region" aria-label="Схема улик сектора">
+      <div class="cork-act-bar" role="group" aria-label="Фильтр доски по актам">
+        ${actButtons
+          .map(
+            (btn) => `
+          <button
+            type="button"
+            class="cork-act-btn ${actFilter === btn.id ? 'is-active' : ''}"
+            data-action="cork-act-filter"
+            data-act="${btn.id}"
+            aria-pressed="${actFilter === btn.id}"
+          >${btn.label}</button>
+        `
+          )
+          .join('')}
+      </div>
+      <div class="cork-board-canvas ${actFilter !== 'all' ? 'is-act-zoom' : ''}" role="region" aria-label="Схема улик сектора">
         <svg class="cork-threads-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           ${threadsSvg}
         </svg>

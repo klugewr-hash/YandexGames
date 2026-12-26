@@ -1,3 +1,4 @@
+import { ACHIEVEMENTS, ALL_ENDING_IDS } from '../engine/Achievements';
 import type { GameSnapshot } from '../engine/GameState';
 import {
   ANOMALIES,
@@ -41,6 +42,12 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
   const fundDone = flags.motherFundPaid >= flags.motherFundGoal;
   const canPay = !fundDone && snapshot.save.credits >= 100;
 
+  const endingsCount = Math.max(
+    snapshot.save.unlockedEndings.length,
+    snapshot.profile.meta.unlockedEndings.length
+  );
+  const achCount = snapshot.unlockedAchievements.length;
+
   const lettersHtml = report.personalLetters
     .map((line) => `<li class="barracks-letter-item">${line}</li>`)
     .join('');
@@ -49,7 +56,7 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
     <div class="barracks-stage" role="region" aria-label="Утро в казарме КПП-9">
       <div class="barracks-topbar">
         <div class="barracks-top-left">
-          <span class="barracks-badge">${report.dateLabel.toUpperCase()}</span>
+          <span class="barracks-badge">${report.dateLabel.toUpperCase()}${snapshot.ngPlus ? ' · НОВАЯ ИГРА+' : ''}</span>
           <h1 class="barracks-title">Казарма поста КПП-9</h1>
         </div>
         <div class="barracks-top-right">
@@ -110,6 +117,11 @@ export function renderBarracksMarkup(snapshot: GameSnapshot): string {
             <button type="button" class="barracks-hub-btn" data-action="open-dossier">
               <span class="barracks-hub-title">Альманах аномалий</span>
               <span class="barracks-hub-meta">Открыто записей: ${snapshot.save.discoveredAnomalies.length}/${ANOMALIES.length}</span>
+            </button>
+
+            <button type="button" class="barracks-hub-btn" data-action="open-archive">
+              <span class="barracks-hub-title">Архив финалов и достижений</span>
+              <span class="barracks-hub-meta">Финалы: ${endingsCount}/${ALL_ENDING_IDS.length} · Достижения: ${achCount}/${ACHIEVEMENTS.length}</span>
             </button>
             ${
               snapshot.save.consumables.clarity_pills > 0 && flags.lucidity < 100

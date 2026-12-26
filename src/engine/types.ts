@@ -106,9 +106,34 @@ export type WorkspaceView = 'monitor' | 'desk' | 'xray';
 export type XRayPhase = 'idle' | 'scanning' | 'ready';
 export type EndingId =
   | 'perfect_protocol'
+  | 'witness'
+  | 'last_barrier'
+  | 'escape_fog'
   | 'cold_observer'
-  | 'narrow_escape'
-  | 'paranoia_master';
+  | 'paranoia_master'
+  | 'narrow_escape';
+
+export type AchievementId =
+  | 'first_shift'
+  | 'clean_shift'
+  | 'good_samaritan'
+  | 'uv_inspector'
+  | 'echo_hunter'
+  | 'iron_door'
+  | 'mother_saved'
+  | 'detective_full'
+  | 'almanac_master'
+  | 'full_campaign'
+  | 'paranoia_survivor'
+  | 'all_endings';
+
+export interface AchievementConfig {
+  id: AchievementId;
+  badge: string;
+  title: string;
+  description: string;
+  secret?: boolean;
+}
 
 export type HallucinationKind = 'cam4_watcher' | 'cam2_stare' | 'cam1_booth_shadow';
 
@@ -248,7 +273,18 @@ export interface EndingConfig {
   id: EndingId;
   badge: string;
   title: string;
+  subtitle?: string;
   description: string;
+  epilogueLines?: string[];
+  unlockHint?: string;
+}
+
+export interface NpcEpilogueItem {
+  npcId: NpcId;
+  name: string;
+  role: string;
+  fate: string;
+  tone: 'good' | 'neutral' | 'grim';
 }
 
 export interface StoryConfig {
@@ -576,6 +612,7 @@ export interface WorldFlags {
   interrogationsCount: number;
   uvChecksCount: number;
   spoofedCallsBlocked: number;
+  doorKnocksSurvived: number;
   motherFundPaid: number;
   motherFundGoal: number;
   npcDecisions: Record<string, string>;
@@ -614,6 +651,7 @@ export interface SaveSlotData {
   difficulty: DifficultyMode;
   customDifficulty: CustomDifficultyConfig;
   ironman: boolean;
+  ngPlus: boolean;
   playTimeSec: number;
   worldFlags: WorldFlags;
   save: SaveData;
@@ -623,6 +661,7 @@ export interface SaveSlotData {
 
 export interface SaveProfileMeta {
   unlockedEndings: EndingId[];
+  unlockedAchievements: AchievementId[];
   discoveredAnomalies: AnomalyId[];
   anomalyCatchCounts: Partial<Record<AnomalyId, number>>;
   dailyCompletedDate: string;
@@ -739,6 +778,11 @@ export interface BalanceConfig {
   };
   consumables: {
     clarityPillsLucidityBoost: number;
+  };
+  ngPlus: {
+    startingBonusCredits: number;
+    rewardMultiplier: number;
+    patienceMultiplier: number;
   };
 }
 

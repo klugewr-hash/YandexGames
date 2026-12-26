@@ -7,6 +7,7 @@ import {
 } from './Storage';
 import { createDefaultWorldFlags, sanitizeWorldFlags } from './WorldFlags';
 import type {
+  AchievementId,
   ActiveDirective,
   AnomalyId,
   CustomDifficultyConfig,
@@ -26,6 +27,21 @@ import type {
 export const PROFILE_STORAGE_KEY_V2 = 'kpp9_save_profile_v2';
 
 export const SAVE_SLOT_IDS: SaveSlotId[] = ['slot_1', 'slot_2', 'slot_3'];
+
+const VALID_ACHIEVEMENTS: ReadonlySet<string> = new Set([
+  'first_shift',
+  'clean_shift',
+  'good_samaritan',
+  'uv_inspector',
+  'echo_hunter',
+  'iron_door',
+  'mother_saved',
+  'detective_full',
+  'almanac_master',
+  'full_campaign',
+  'paranoia_survivor',
+  'all_endings'
+]);
 
 export const DEFAULT_KEYBINDS: KeybindMap = {
   cam1: 'Digit1',
@@ -95,6 +111,7 @@ export function createEmptySlot(slotId: SaveSlotId): SaveSlotData {
     difficulty: 'standard',
     customDifficulty: createDefaultCustomDifficulty(),
     ironman: false,
+    ngPlus: false,
     playTimeSec: 0,
     worldFlags: createDefaultWorldFlags(),
     save: createDefaultSaveData(),
@@ -106,6 +123,7 @@ export function createEmptySlot(slotId: SaveSlotId): SaveSlotData {
 export function createDefaultMeta(): SaveProfileMeta {
   return {
     unlockedEndings: [],
+    unlockedAchievements: [],
     discoveredAnomalies: [],
     anomalyCatchCounts: {},
     dailyCompletedDate: '',
@@ -308,6 +326,7 @@ function sanitizeSlot(slotId: SaveSlotId, raw: Partial<SaveSlotData> | null | un
     difficulty,
     customDifficulty,
     ironman: raw.ironman === true || (difficulty === 'custom' && customDifficulty.ironman),
+    ngPlus: raw.ngPlus === true,
     playTimeSec: clampInt(raw.playTimeSec, 0, 3600000, 0),
     worldFlags: sanitizeWorldFlags(raw.worldFlags),
     save: { ...save, difficulty },
@@ -331,6 +350,13 @@ function mergeMetaFromSlots(
 
   const endings = new Set(dummySave.unlockedEndings);
   const anomalies = new Set(dummySave.discoveredAnomalies);
+  const achievements = new Set<AchievementId>(
+    Array.isArray(rawMeta?.unlockedAchievements)
+      ? rawMeta.unlockedAchievements.filter(
+          (a): a is AchievementId => typeof a === 'string' && VALID_ACHIEVEMENTS.has(a as AchievementId)
+        )
+      : []
+  );
   const counts: Partial<Record<AnomalyId, number>> = { ...dummySave.anomalyCatchCounts };
   let dailyCompletedDate = dummySave.dailyCompletedDate;
   let dailyBestAccuracy = dummySave.dailyBestAccuracy;
@@ -359,6 +385,7 @@ function mergeMetaFromSlots(
 
   return {
     unlockedEndings: Array.from(endings),
+    unlockedAchievements: Array.from(achievements),
     discoveredAnomalies: Array.from(anomalies),
     anomalyCatchCounts: counts,
     dailyCompletedDate,

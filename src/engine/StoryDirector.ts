@@ -9,9 +9,11 @@ import type {
   CarEncounter,
   CharacterProfile,
   DriverAppearance,
+  EndingId,
   MorningReportData,
   NightConfig,
   NightStats,
+  NpcEpilogueItem,
   NpcId,
   VehicleInfo,
   WorldFlags
@@ -1368,4 +1370,129 @@ export function buildMorningReport(
     dispatchNote,
     personalLetters: letters.slice(0, 4)
   };
+}
+
+export function buildNpcEpilogues(flags: WorldFlags, endingId: EndingId): NpcEpilogueItem[] {
+  const byId = new Map(CHARACTERS.map((c) => [c.id, c]));
+  const nameOf = (id: NpcId): string => byId.get(id)?.name ?? id;
+  const roleOf = (id: NpcId): string => byId.get(id)?.role ?? '';
+
+  const d = flags.npcDecisions;
+
+  // 1. Михалыч
+  let mikhalychOutcome =
+    'После консервации трассы Михалыч перевёлся на областные рейсы. По выходным он всё ещё оставляет в диспетчерской термос с крепким чаем «для парня с девятого поста».';
+  let mikhalychTone: NpcEpilogueItem['tone'] = 'neutral';
+  if (d.mikhalych === 'denied_n10') {
+    mikhalychOutcome =
+      'Его «Урал» нашли у третьего километра с заглушённым мотором и остывшим термосом на сиденье. В списках пропавших Сектора-9 он значится под сухим номером без даты.';
+    mikhalychTone = 'grim';
+  } else if (endingId === 'escape_fog') {
+    mikhalychOutcome =
+      'На рассвете Михалыч подобрал тебя на старом «Урале» у поворота на трассу и молча довёз до областной больницы. Больше он в Сектор-9 не возвращался.';
+    mikhalychTone = 'good';
+  } else if (d.mikhalych === 'helped_n10' || endingId === 'last_barrier') {
+    mikhalychOutcome =
+      'Анна успела промыть ему лёгкие от графитовой пыли. В ночь эвакуации Михалыч вывел свой «Урал» в голове колонны и вывез три семьи из посёлка.';
+    mikhalychTone = 'good';
+  }
+
+  // 2. Анна Соколова
+  let annaOutcome =
+    'После закрытия посёлка Анна перешла в областную станцию скорой помощи. На дежурствах она до сих пор проверяет печати на путевых листах дважды.';
+  let annaTone: NpcEpilogueItem['tone'] = 'neutral';
+  if (d.convoy_anna === 'saved' || endingId === 'last_barrier') {
+    annaOutcome =
+      'Её УАЗ первым проскочил под поднятым шлагбаумом. Все шестеро пассажиров и семьи из колонны добрались до городской больницы до того, как трассу перекрыли бетоном.';
+    annaTone = 'good';
+  } else if (d.convoy_anna === 'blocked') {
+    annaOutcome =
+      'После разворота в штормовую ночь связь с медпунктом оборвалась. Утром спецгруппа обнаружила пустую скорую у запертых ворот посёлка.';
+    annaTone = 'grim';
+  } else if (d.anna === 'saved_n3') {
+    annaOutcome =
+      'Парень с подстанции выжил, а анализы чёрной пыли из его лёгких Анна передала городским токсикологам. На КПП-9 её больше не пускали.';
+    annaTone = 'good';
+  } else if (d.anna === 'denied_n3') {
+    annaOutcome =
+      'Она так и не простила тебе сорока минут объезда у старого моста. Перед закрытием сектора Анна подала рапорт на перевод и уехала первым дневным рейсом.';
+    annaTone = 'grim';
+  }
+
+  // 3. Павел Краснов
+  let krasnovOutcome =
+    'Инспектор закрыл отчётность по Сектору-9 и перешёл на другой закрытый объект в области. Его чёрную «Волгу» в этих краях больше не видели.';
+  let krasnovTone: NpcEpilogueItem['tone'] = 'neutral';
+  if (endingId === 'witness') {
+    krasnovOutcome =
+      'После публикации плёнок и логов подстанции куратора срочно отозвали в центр на служебную проверку. Его папка с грифом «Кристалл-9» легла в закрытый сейф.';
+    krasnovTone = 'good';
+  } else if (endingId === 'perfect_protocol' || d.convoy_krasnov === 'allowed') {
+    krasnovOutcome =
+      'Краснов довёл консервацию до конца и получил повышение в управлении «ОКО-1». Свой обещанный расчёт он перевёл копейка в копейку, но взгляд его остался холодным.';
+    krasnovTone = 'neutral';
+  } else if (d.convoy_krasnov === 'stopped' || d.krasnov === 'defied_n7') {
+    krasnovOutcome =
+      'Закрытый шлагбаум сорвал график зачистки. Краснов пытался выбить подкрепление по рации, но на частоте «ОКО-1» до самого утра шёл только белый шум.';
+    krasnovTone = 'good';
+  }
+
+  // 4. Лена Маркова
+  let lenaOutcome =
+    'После отключения четвёртой подстанции Лену перевели на городскую ТЭЦ. Она редко говорит о Секторе-9, но всегда держит дома запасной фонарь и батарейки.';
+  let lenaTone: NpcEpilogueItem['tone'] = 'neutral';
+  if (endingId === 'witness' || d.lena === 'helped_n6') {
+    lenaOutcome =
+      'Дискеты с логами реле добрались до редакции в целости. Лена выступила под псевдонимом в местной прессе и помогла доказать, что аварию 9 ноября запустили вручную.';
+    lenaTone = 'good';
+  } else if (d.lena === 'denied_n6') {
+    lenaOutcome =
+      'Носители с подстанции изъяла служба безопасности, а саму Лену отстранили от работ с подпиской о неразглашении. Следов её расследования не осталось.';
+    lenaTone = 'grim';
+  }
+
+  // 5. Сергей Волков
+  let volkovOutcome =
+    'В архиве «ОКО-1» бывший дежурный так и остался в графе уволившихся по собственному желанию. Только семь его кассет хранят правду о прошлой смене.';
+  let volkovTone: NpcEpilogueItem['tone'] = 'neutral';
+  if (d.volkov === 'trusted_n12' && (endingId === 'witness' || endingId === 'last_barrier')) {
+    volkovOutcome =
+      'Волков выбрался из зоны вместе с архивом восьмой смены. В городе он наконец выспался без прожектора и передал журналистам схему скрытой линии CAM-00.';
+    volkovTone = 'good';
+  } else if (d.volkov === 'trusted_n12') {
+    volkovOutcome =
+      'Передав тебе ключ и седьмую кассету, Волков ушёл лесной просекой к железнодорожной ветке. Через неделю пришла короткая открытка без обратного адреса: «Жив. Спасибо».';
+    volkovTone = 'good';
+  } else if (d.volkov === 'rejected_n12') {
+    volkovOutcome =
+      'После отказа на двенадцатой ночи его пикап ушёл обратно в пепел. В ночь осады кто-то говорил его голосом прямо за бронедверью будки.';
+    volkovTone = 'grim';
+  }
+
+  // 6. Тихий попутчик
+  let passengerOutcome =
+    'Личность водителя с чистыми бланками так и не установили. В сводках трассы иногда мелькает тёмный седан, который не отражается в зеркалах на обочине.';
+  let passengerTone: NpcEpilogueItem['tone'] = 'neutral';
+  if (endingId === 'paranoia_master') {
+    passengerOutcome =
+      'В зелёном кадре CAM-00 он стоит прямо у стекла твоей будки, пока за столом никого нет. По рации слышен его ровный голос — один в один похожий на твой.';
+    passengerTone = 'grim';
+  } else if (endingId === 'narrow_escape') {
+    passengerOutcome =
+      'Следы шин его седана вели не от шлагбаума, а из глубины просеки прямо к открытой двери будки. Аккуратную записку на стекле эксперты так и не сумели атрибутировать.';
+    passengerTone = 'grim';
+  } else if (d.passenger === 'named_n9') {
+    passengerOutcome =
+      'Он знал имя твоей матери ещё до девятой ночи. После закрытия трассы в старом почтовом ящике твоего дома нашли пустой бланк пропуска КПП-9 без фамилии.';
+    passengerTone = 'grim';
+  }
+
+  return [
+    { npcId: 'mikhalych', name: nameOf('mikhalych'), role: roleOf('mikhalych'), fate: mikhalychOutcome, tone: mikhalychTone },
+    { npcId: 'anna', name: nameOf('anna'), role: roleOf('anna'), fate: annaOutcome, tone: annaTone },
+    { npcId: 'krasnov', name: nameOf('krasnov'), role: roleOf('krasnov'), fate: krasnovOutcome, tone: krasnovTone },
+    { npcId: 'lena', name: nameOf('lena'), role: roleOf('lena'), fate: lenaOutcome, tone: lenaTone },
+    { npcId: 'volkov', name: nameOf('volkov'), role: roleOf('volkov'), fate: volkovOutcome, tone: volkovTone },
+    { npcId: 'passenger', name: nameOf('passenger'), role: roleOf('passenger'), fate: passengerOutcome, tone: passengerTone }
+  ];
 }

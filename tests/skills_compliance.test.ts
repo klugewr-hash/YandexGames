@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import achievementsJson from '../src/config/achievements.json';
 import anomaliesJson from '../src/config/anomalies.json';
 import balanceJson from '../src/config/balance.json';
 import biomesJson from '../src/config/biomes.json';
@@ -40,6 +41,7 @@ function collectStrings(value: unknown, path = 'root'): Array<{ path: string; te
 describe('Skills Compliance: zhivoy prose & anti-cliche checks', () => {
   it('contains zero AI cliche openers, empty endings, or exclamation chains in configs', () => {
     const configGroups: Array<[string, unknown]> = [
+      ['achievements.json', achievementsJson],
       ['dialogue.json', dialogueJson],
       ['story.json', storyJson],
       ['anomalies.json', anomaliesJson],

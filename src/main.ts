@@ -245,6 +245,23 @@ async function bootstrap(): Promise<void> {
       sound.playPaper();
       state.setCorkboardOpen(open);
     },
+    onToggleArchive(open) {
+      sound.unlock();
+      sound.playPaper();
+      state.setArchiveOpen(open);
+    },
+    onStartNewGamePlus() {
+      sound.unlock();
+      sound.playClick();
+      clearAutoAdvance();
+      state.startNewGamePlus(undefined, { showBriefing: true, manualStart: true });
+    },
+    onOpenWriteOffEnding() {
+      sound.unlock();
+      sound.playPaper();
+      clearAutoAdvance();
+      state.openWriteOffEnding();
+    },
     onPlayTape(tapeId, transcript) {
       sound.unlock();
       sound.playTapeClick();
@@ -271,14 +288,15 @@ async function bootstrap(): Promise<void> {
       sound.playClick();
       state.selectSaveSlot(slotId);
     },
-    onStartNewInSlot(slotId, difficulty, custom, ironman, includePrologue) {
+    onStartNewInSlot(slotId, difficulty, custom, ironman, includePrologue, ngPlus) {
       sound.unlock();
       sound.playClick();
       clearAutoAdvance();
       state.startNewGameInSlot(slotId, difficulty, custom, ironman, {
         showBriefing: true,
         manualStart: true,
-        includePrologue
+        includePrologue,
+        ngPlus
       });
     },
     onDeleteSlot(slotId) {
@@ -644,7 +662,15 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('keydown', (event) => {
     if (view.isListeningForKeybind()) return;
     const snap = state.getSnapshot();
-    if (snap.slotsOpen || snap.settingsOpen || snap.exitConfirmOpen || snap.corkboardOpen) return;
+    if (
+      snap.slotsOpen ||
+      snap.settingsOpen ||
+      snap.exitConfirmOpen ||
+      snap.corkboardOpen ||
+      snap.archiveOpen
+    ) {
+      return;
+    }
 
     if (
       event.code === 'Escape' &&

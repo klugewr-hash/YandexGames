@@ -16,6 +16,7 @@ export function createDefaultWorldFlags(): WorldFlags {
     interrogationsCount: 0,
     uvChecksCount: 0,
     spoofedCallsBlocked: 0,
+    doorKnocksSurvived: 0,
     motherFundPaid: 0,
     motherFundGoal: 1200,
     npcDecisions: {},
@@ -66,6 +67,7 @@ export function sanitizeWorldFlags(raw: Partial<WorldFlags> | null | undefined):
     interrogationsCount: clampNum(raw.interrogationsCount, 0, 10000, 0),
     uvChecksCount: clampNum(raw.uvChecksCount, 0, 10000, 0),
     spoofedCallsBlocked: clampNum(raw.spoofedCallsBlocked, 0, 1000, 0),
+    doorKnocksSurvived: clampNum(raw.doorKnocksSurvived, 0, 1000, 0),
     motherFundPaid: clampNum(raw.motherFundPaid, 0, 10000, 0),
     motherFundGoal: clampNum(raw.motherFundGoal, 400, 10000, 1200),
     npcDecisions,
@@ -85,6 +87,7 @@ export interface WorldFlagsDelta {
   interrogationsCount?: number;
   uvChecksCount?: number;
   spoofedCallsBlocked?: number;
+  doorKnocksSurvived?: number;
   motherFundPaid?: number;
   npcDecision?: [string, string];
   deniedVoice?: string;
@@ -128,6 +131,12 @@ export function applyWorldFlagsDelta(current: WorldFlags, delta: WorldFlagsDelta
       0,
       1000,
       current.spoofedCallsBlocked
+    ),
+    doorKnocksSurvived: clampNum(
+      current.doorKnocksSurvived + (delta.doorKnocksSurvived ?? 0),
+      0,
+      1000,
+      current.doorKnocksSurvived
     ),
     motherFundPaid: clampNum(
       current.motherFundPaid + (delta.motherFundPaid ?? 0),

@@ -7,7 +7,7 @@ import biomeStormUrl from '../assets/biomes/biome_storm.webp?inline';
 import forestBgUrl from '../assets/kpp9_pixel_forest_bg.webp?inline';
 import menuBgUrl from '../assets/kpp9_pixel_menu_bg.webp?inline';
 import windowBgUrl from '../assets/kpp9_pixel_cam_bg.webp?inline';
-import { ANOMALIES, CORKBOARD, NIGHTS, computeShiftClockTime, getBiomeConfig } from '../engine/NightGenerator';
+import { CORKBOARD, NIGHTS, computeShiftClockTime, getBiomeConfig } from '../engine/NightGenerator';
 import { SAVE_SLOT_IDS, createDefaultCustomDifficulty } from '../engine/SaveManager';
 import type { GameSnapshot } from '../engine/GameState';
 import type {
@@ -16,6 +16,7 @@ import type {
   CrtMode,
   CustomDifficultyConfig,
   DifficultyMode,
+  EndingId,
   GameSettings,
   InterrogationTopic,
   KeybindAction,
@@ -26,11 +27,17 @@ import type {
   WeatherBiome,
   WorkspaceView
 } from '../engine/types';
+import { renderArchiveMarkup, type ArchiveTab } from './ArchiveModal';
 import { renderBarracksMarkup } from './BarracksView';
-import { renderCorkboardMarkup, type CorkboardTab } from './CorkboardModal';
+import {
+  renderCorkboardMarkup,
+  type CorkboardActFilter,
+  type CorkboardTab
+} from './CorkboardModal';
 import { renderGuardDeskMarkup, renderXRayWorkspaceMarkup } from './DeskRenderer';
 import { renderInterrogationMarkup } from './DialoguePanel';
 import { renderDossierMarkup } from './DossierModal';
+import { renderEndingViewMarkup } from './EndingView';
 import { renderJournalMarkup } from './JournalModal';
 import {
   renderExitConfirmMarkup,
@@ -79,6 +86,9 @@ export interface GameViewCallbacks {
   onToggleShop(open: boolean): void;
   onEnterBarracks(): void;
   onToggleCorkboard(open: boolean): void;
+  onToggleArchive(open: boolean): void;
+  onStartNewGamePlus(): void;
+  onOpenWriteOffEnding(): void;
   onPlayTape(tapeId: string, transcript: string): void;
   onPayMotherFund(): void;
   onToggleSlots(open: boolean): void;
@@ -88,7 +98,8 @@ export interface GameViewCallbacks {
     difficulty: DifficultyMode,
     custom: CustomDifficultyConfig,
     ironman: boolean,
-    includePrologue: boolean
+    includePrologue: boolean,
+    ngPlus: boolean
   ): void;
   onDeleteSlot(slotId: SaveSlotId): void;
   onExportSave(): string;
@@ -143,6 +154,7 @@ export class GameView {
   private dossierDialog!: HTMLDialogElement;
   private shopDialog!: HTMLDialogElement;
   private corkboardDialog!: HTMLDialogElement;
+  private archiveDialog!: HTMLDialogElement;
   private slotsDialog!: HTMLDialogElement;
   private settingsDialog!: HTMLDialogElement;
   private exitDialog!: HTMLDialogElement;
@@ -154,6 +166,7 @@ export class GameView {
   private lastSettingsKey: string | null = null;
   private lastSlotsKey: string | null = null;
   private lastCorkboardKey: string | null = null;
+  private lastArchiveKey: string | null = null;
   private lastInterrogateKey: string | null = null;
   private lastPeepholeKey: string | null = null;
   private subtitleTimer: number | null = null;
@@ -161,6 +174,9 @@ export class GameView {
   private settingsTab: SettingsTab = 'audio';
   private listeningKeybind: KeybindAction | null = null;
   private corkboardTab: CorkboardTab = 'board';
+  private corkboardActFilter: CorkboardActFilter = 'all';
+  private archiveTab: ArchiveTab = 'endings';
+  private selectedArchiveEndingId: EndingId | null = null;
   private selectedClueId: string | null = null;
   private activeTapeId: string | null = null;
   private newGameSlot: SaveSlotId | null = null;
@@ -168,6 +184,7 @@ export class GameView {
   private draftCustom: CustomDifficultyConfig = createDefaultCustomDifficulty();
   private draftIronman = false;
   private draftIncludePrologue = true;
+  private draftNgPlus = false;
   private confirmDeleteSlot: SaveSlotId | null = null;
   private slotsIoStatus: string | null = null;
   private currentSnapshot: GameSnapshot | null = null;
@@ -196,6 +213,7 @@ export class GameView {
               <span class="hud-pill hud-clock" id="hud-clock">23:00</span>
               <span class="hud-pill hud-car" id="hud-car">МАШИНА 1/5</span>
               <span class="hud-pill hud-credits" id="hud-credits">0 ₽</span>
+              <span class="hud-pill hud-ngplus" id="hud-ngplus" hidden>NG+</span>
               <span class="hud-pill hud-paranoia" id="hud-paranoia" hidden>ПАРАНОЙЯ</span>
             </div>
 
@@ -444,6 +462,7 @@ export class GameView {
         <dialog id="dossier-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="dossier-dialog-title"></dialog>
         <dialog id="shop-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="shop-dialog-title"></dialog>
         <dialog id="corkboard-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="corkboard-dialog-title"></dialog>
+        <dialog id="archive-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="archive-dialog-title"></dialog>
         <dialog id="slots-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="slots-dialog-title"></dialog>
         <dialog id="settings-dialog" class="kpp-dialog dossier-dialog" closedby="any" aria-labelledby="settings-dialog-title"></dialog>
         <dialog id="exit-dialog" class="kpp-dialog" closedby="any" aria-labelledby="exit-dialog-title"></dialog>
@@ -459,6 +478,7 @@ export class GameView {
     this.dossierDialog = this.root.querySelector('#dossier-dialog') as HTMLDialogElement;
     this.shopDialog = this.root.querySelector('#shop-dialog') as HTMLDialogElement;
     this.corkboardDialog = this.root.querySelector('#corkboard-dialog') as HTMLDialogElement;
+    this.archiveDialog = this.root.querySelector('#archive-dialog') as HTMLDialogElement;
     this.slotsDialog = this.root.querySelector('#slots-dialog') as HTMLDialogElement;
     this.settingsDialog = this.root.querySelector('#settings-dialog') as HTMLDialogElement;
     this.exitDialog = this.root.querySelector('#exit-dialog') as HTMLDialogElement;
@@ -472,6 +492,7 @@ export class GameView {
     attachLightDismissFallback(this.dossierDialog);
     attachLightDismissFallback(this.shopDialog);
     attachLightDismissFallback(this.corkboardDialog);
+    attachLightDismissFallback(this.archiveDialog);
     attachLightDismissFallback(this.slotsDialog);
     attachLightDismissFallback(this.settingsDialog);
     attachLightDismissFallback(this.exitDialog);
@@ -690,6 +711,13 @@ export class GameView {
           this.lastCorkboardKey = null;
           if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
         }
+      } else if (action === 'cork-act-filter') {
+        const act = btn.dataset.act as CorkboardActFilter | undefined;
+        if (act === 'all' || act === 'act1' || act === 'act2' || act === 'act3') {
+          this.corkboardActFilter = act;
+          this.lastCorkboardKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
       } else if (action === 'cork-select-clue') {
         const clueId = btn.dataset.clueId;
         if (clueId) {
@@ -713,6 +741,35 @@ export class GameView {
     this.corkboardDialog.addEventListener('close', () => {
       if (this.currentSnapshot?.corkboardOpen) {
         this.callbacks.onToggleCorkboard(false);
+      }
+    });
+
+    this.archiveDialog.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      if (action === 'close-archive') {
+        this.callbacks.onToggleArchive(false);
+      } else if (action === 'archive-tab') {
+        const tab = btn.dataset.tab as ArchiveTab | undefined;
+        if (tab === 'endings' || tab === 'achievements') {
+          this.archiveTab = tab;
+          this.lastArchiveKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
+      } else if (action === 'archive-select-ending') {
+        const endingId = btn.dataset.endingId as EndingId | undefined;
+        if (endingId) {
+          this.selectedArchiveEndingId = endingId;
+          this.lastArchiveKey = null;
+          if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+        }
+      }
+    });
+    this.archiveDialog.addEventListener('close', () => {
+      if (this.currentSnapshot?.archiveOpen) {
+        this.callbacks.onToggleArchive(false);
       }
     });
 
@@ -776,6 +833,7 @@ export class GameView {
         this.draftDifficulty = 'standard';
         this.draftCustom = createDefaultCustomDifficulty();
         this.draftIronman = false;
+        this.draftNgPlus = false;
         this.lastSlotsKey = null;
         if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
       } else if (action === 'slots-cancel-new') {
@@ -798,7 +856,8 @@ export class GameView {
           this.draftDifficulty,
           { ...this.draftCustom, ironman: this.draftIronman },
           this.draftIronman,
-          this.draftIncludePrologue
+          this.draftIncludePrologue,
+          this.draftNgPlus
         );
       } else if (action === 'slots-delete-ask' && slotId) {
         this.confirmDeleteSlot = slotId;
@@ -843,6 +902,11 @@ export class GameView {
         this.newGameSlot = null;
         this.callbacks.onToggleSlots(false);
         this.callbacks.onStartEndless();
+      } else if (action === 'open-archive') {
+        this.newGameSlot = null;
+        this.archiveTab = 'endings';
+        this.lastArchiveKey = null;
+        this.callbacks.onToggleArchive(true);
       } else if (action === 'open-dossier') {
         this.newGameSlot = null;
         this.callbacks.onToggleDossier(true);
@@ -878,6 +942,10 @@ export class GameView {
         this.draftIronman = input.checked;
       } else if (input.dataset.action === 'slots-toggle-prologue') {
         this.draftIncludePrologue = input.checked;
+        this.lastSlotsKey = null;
+        if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
+      } else if (input.dataset.action === 'slots-toggle-ngplus') {
+        this.draftNgPlus = input.checked;
         this.lastSlotsKey = null;
         if (this.currentSnapshot) this.syncDialogs(this.currentSnapshot);
       }
@@ -1093,6 +1161,14 @@ export class GameView {
         this.corkboardTab = 'board';
         this.lastCorkboardKey = null;
         this.callbacks.onToggleCorkboard(true);
+      } else if (action === 'open-archive') {
+        this.archiveTab = 'endings';
+        this.lastArchiveKey = null;
+        this.callbacks.onToggleArchive(true);
+      } else if (action === 'start-ng-plus') {
+        this.callbacks.onStartNewGamePlus();
+      } else if (action === 'open-writeoff-ending') {
+        this.callbacks.onOpenWriteOffEnding();
       } else if (action === 'pay-mother-fund') {
         this.callbacks.onPayMotherFund();
       } else if (action === 'use-clarity-pills') {
@@ -1233,6 +1309,7 @@ export class GameView {
     const hudClock = this.root.querySelector('#hud-clock') as HTMLElement;
     const hudCar = this.root.querySelector('#hud-car')!;
     const hudCredits = this.root.querySelector('#hud-credits')!;
+    const hudNgPlus = this.root.querySelector('#hud-ngplus') as HTMLElement;
     const hudParanoia = this.root.querySelector('#hud-paranoia') as HTMLElement;
     const hudLives = this.root.querySelector('#hud-lives')!;
     const btnDesk = this.root.querySelector('#btn-desk') as HTMLButtonElement;
@@ -1294,6 +1371,7 @@ export class GameView {
     hudClock.textContent = isClockGlitch ? '03:33' : `${boothClock}:${clockSec}`;
     hudClock.classList.toggle('is-glitch', isClockGlitch);
     hudCredits.textContent = `${snapshot.save.credits} ₽`;
+    hudNgPlus.hidden = !snapshot.ngPlus;
     hudParanoia.hidden = snapshot.difficulty !== 'paranoia';
 
     hudLives.innerHTML = Array.from({ length: snapshot.maxLives }, (_, i) => {
@@ -1691,6 +1769,7 @@ export class GameView {
   private renderOverlay(snapshot: GameSnapshot, overlay: HTMLElement): void {
     overlay.classList.toggle('is-title-screen', snapshot.screen === 'menu');
     overlay.classList.toggle('is-barracks-screen', snapshot.screen === 'barracks');
+    overlay.classList.toggle('is-ending-screen', snapshot.screen === 'victory');
 
     if (snapshot.screen === 'menu') {
       overlay.innerHTML = renderMainMenuMarkup(snapshot);
@@ -1770,7 +1849,9 @@ export class GameView {
               </button>
               ${
                 snapshot.ironman
-                  ? ''
+                  ? `<button type="button" class="btn-secondary" data-action="open-writeoff-ending">
+                      Акт о списании (Эпилог)
+                    </button>`
                   : `<button type="button" class="btn-secondary" data-action="reward-continue">
                       Продолжить с этой машины (Реклама)
                     </button>`
@@ -1854,56 +1935,7 @@ export class GameView {
     }
 
     if (snapshot.screen === 'victory') {
-      const nightAcc =
-        snapshot.nightStats.checked > 0
-          ? Math.round((snapshot.nightStats.correct / snapshot.nightStats.checked) * 100)
-          : 100;
-      const totalAcc =
-        snapshot.save.totalChecked > 0
-          ? Math.round((snapshot.save.totalCorrect / snapshot.save.totalChecked) * 100)
-          : 100;
-      const ending = snapshot.activeEnding;
-      overlay.innerHTML = `
-        <div class="paper-card overlay-card victory-card">
-          <div class="overlay-body">
-            <div class="paper-head">
-              <span>КПП-9</span>
-              <span>Итог кампании</span>
-            </div>
-            <div class="paper-stamp is-ok">${ending ? ending.badge : 'Периметр удержан'}</div>
-            <h1 class="overlay-title">${ending ? ending.title : `Все ${NIGHTS.length} ночей пройдены`}</h1>
-            <p class="menu-lead">
-              ${ending ? ending.description : 'Периметр КПП-9 удержан до финальной ночи.'}
-            </p>
-            <div class="stats-grid">
-              <div class="stat-box">
-                <span class="stat-label">Точность Ночи ${NIGHTS.length}</span>
-                <strong class="stat-value">${nightAcc}%</strong>
-              </div>
-              <div class="stat-box">
-                <span class="stat-label">Альманах</span>
-                <strong class="stat-value">${snapshot.save.discoveredAnomalies.length}/${ANOMALIES.length}</strong>
-              </div>
-              <div class="stat-box">
-                <span class="stat-label">Концовки</span>
-                <strong class="stat-value">${snapshot.save.unlockedEndings.length}/4</strong>
-              </div>
-            </div>
-            <p class="menu-stats">Общая точность: <strong>${totalAcc}%</strong>, раскрытие дела: <strong>${snapshot.investigationProgress}%</strong>, баланс: <strong>${snapshot.save.credits} ₽</strong></p>
-            <div class="overlay-actions">
-              <button type="button" class="btn-primary btn-large" data-action="start-endless">
-                Бесконечная смена
-              </button>
-              <button type="button" class="btn-secondary" data-action="open-shop">
-                Снабжение (${snapshot.save.credits} ₽)
-              </button>
-              <button type="button" class="btn-ghost" data-action="go-menu">
-                В главное меню
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
+      overlay.innerHTML = renderEndingViewMarkup(snapshot);
     }
   }
 
@@ -2036,6 +2068,7 @@ export class GameView {
       const corkKey = [
         completedNight,
         this.corkboardTab,
+        this.corkboardActFilter,
         this.selectedClueId ?? '-',
         this.activeTapeId ?? '-',
         snapshot.investigationProgress,
@@ -2049,6 +2082,7 @@ export class GameView {
           completedNight,
           worldFlags: snapshot.worldFlags,
           activeTab: this.corkboardTab,
+          actFilter: this.corkboardActFilter,
           selectedClueId: this.selectedClueId,
           activeTapeId: this.activeTapeId,
           investigationProgress: snapshot.investigationProgress
@@ -2064,6 +2098,39 @@ export class GameView {
       }
     }
 
+    if (snapshot.archiveOpen) {
+      const unlockedEndings = Array.from(
+        new Set<EndingId>([
+          ...snapshot.profile.meta.unlockedEndings,
+          ...snapshot.save.unlockedEndings
+        ])
+      );
+      const archiveKey = [
+        this.archiveTab,
+        this.selectedArchiveEndingId ?? '-',
+        unlockedEndings.join(','),
+        snapshot.unlockedAchievements.join(',')
+      ].join('|');
+
+      if (!this.archiveDialog.open || this.lastArchiveKey !== archiveKey) {
+        this.lastArchiveKey = archiveKey;
+        this.archiveDialog.innerHTML = renderArchiveMarkup({
+          activeTab: this.archiveTab,
+          selectedEndingId: this.selectedArchiveEndingId,
+          unlockedEndings,
+          unlockedAchievements: snapshot.unlockedAchievements
+        });
+      }
+      if (!this.archiveDialog.open) {
+        this.archiveDialog.showModal();
+      }
+    } else {
+      this.lastArchiveKey = null;
+      if (this.archiveDialog.open) {
+        this.archiveDialog.close();
+      }
+    }
+
     if (snapshot.slotsOpen && snapshot.screen === 'menu') {
       const slotMetaKey = (['slot_1', 'slot_2', 'slot_3'] as SaveSlotId[])
         .map((id) => {
@@ -2073,6 +2140,7 @@ export class GameView {
             s.occupied,
             s.difficulty,
             s.ironman,
+            s.ngPlus,
             s.playTimeSec,
             s.save.unlockedNight,
             s.save.credits,
@@ -2085,9 +2153,12 @@ export class GameView {
       const slotsKey = [
         snapshot.profile.activeSlotId,
         slotMetaKey,
+        snapshot.profile.meta.unlockedEndings.length,
+        snapshot.profile.meta.unlockedAchievements.length,
         this.newGameSlot ?? '-',
         this.draftDifficulty,
         this.draftIncludePrologue ? '1' : '0',
+        this.draftNgPlus ? '1' : '0',
         this.confirmDeleteSlot ?? '-',
         this.slotsIoStatus ?? '-'
       ].join('::');
@@ -2101,6 +2172,7 @@ export class GameView {
           draftCustom: this.draftCustom,
           draftIronman: this.draftIronman,
           draftIncludePrologue: this.draftIncludePrologue,
+          draftNgPlus: this.draftNgPlus,
           confirmDeleteSlot: this.confirmDeleteSlot,
           ioStatus: this.slotsIoStatus
         });

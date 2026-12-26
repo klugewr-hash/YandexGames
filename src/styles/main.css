@@ -4541,8 +4541,12 @@ dialog.dossier-dialog {
 }
 
 /* Corkboard, Volkov Tapes & 6-NPC Roster Modal */
+#corkboard-dialog {
+  max-width: min(760px, 95dvw);
+}
+
 .corkboard-card {
-  width: min(740px, 95dvw);
+  width: 100%;
 }
 
 .cork-scroll {
@@ -5201,6 +5205,567 @@ dialog.dossier-dialog {
     font-size: 0.5rem;
   }
 }
+
+/* ==========================================================================
+   Phase 6: 7 Endings Epilogue View, Archive Modal (7/12), NG+, Corkboard Acts
+   ========================================================================== */
+
+.hud-ngplus {
+  background: #3d2c0b;
+  color: #f8d57e;
+  border-color: #c89632;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.slot-badge.is-ngplus {
+  background: #3b2a0a;
+  color: #ffd97d;
+  border-color: #c99732;
+}
+
+.ngplus-check {
+  border-color: #b5892a;
+  background: rgba(181, 137, 42, 0.12);
+}
+
+/* Corkboard Act filter bar */
+.cork-act-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.cork-act-btn {
+  padding: 4px 9px;
+  border: 1px solid #8a7f67;
+  background: #e9e0ca;
+  color: #241f16;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cork-act-btn:hover {
+  background: #dfd2b5;
+}
+
+.cork-act-btn.is-active {
+  background: #232a27;
+  color: #f4d68c;
+  border-color: #232a27;
+}
+
+.cork-pin.is-expanded {
+  max-width: 152px;
+  padding: 5px 8px;
+  font-size: 0.66rem;
+}
+
+/* Ending Epilogue View (Victory Screen) */
+.screen-overlay.is-ending-screen {
+  padding: 10px 14px;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(30, 42, 37, 0.72), rgba(7, 10, 10, 0.94)),
+    var(--menu-bg) center / cover no-repeat;
+}
+
+.ending-view-card {
+  width: min(1040px, 96vw);
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.ending-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ending-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 420px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ending-art-banner {
+  margin: 0;
+  background: #0d1211;
+  border: 2px solid #2b322d;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.ending-art-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.ending-art-caption {
+  padding: 6px 10px;
+  background: #141a18;
+  color: #d6dfd8;
+  font-size: 0.7rem;
+  line-height: 1.3;
+  border-top: 1px solid #2d3a34;
+}
+
+.ending-narrative {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ending-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 1rem + 1.1vw, 1.75rem);
+  line-height: 1.12;
+  color: #171a16;
+  letter-spacing: 0.02em;
+}
+
+.ending-lead {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.44;
+  color: #20241d;
+}
+
+.ending-epilogue-line {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.46;
+  color: #32362d;
+}
+
+.ending-ach-toast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 10px;
+  background: #1a2c22;
+  border: 1px solid #4ca172;
+  color: #dbf7e5;
+  font-size: 0.74rem;
+}
+
+.ending-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.ending-stats-grid .stat-item {
+  padding: 6px 8px;
+  background: rgba(25, 31, 27, 0.08);
+  border: 1px solid #a89e86;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ending-stats-grid .stat-item span {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #544d3e;
+}
+
+.ending-stats-grid .stat-item strong {
+  font-size: 0.88rem;
+  color: #171a16;
+}
+
+.ending-fates-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ending-section-head {
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #4c4534;
+  border-bottom: 1px dashed #9c9178;
+  padding-bottom: 4px;
+}
+
+.ending-fates-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.npc-fate-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  background: #ede4cf;
+  border: 1px solid #9f947c;
+  border-left: 3px solid #6b6350;
+  align-items: start;
+}
+
+.npc-fate-card.is-good {
+  border-left-color: #2f7d4f;
+  background: #e6efe6;
+}
+
+.npc-fate-card.is-grim {
+  border-left-color: #9e2a2a;
+  background: #f0e2df;
+}
+
+.npc-fate-portrait {
+  width: 44px;
+  height: 44px;
+  display: block;
+  border: 1px solid #424840;
+  background: #171d1a;
+}
+
+.npc-fate-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.npc-fate-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.npc-fate-head strong {
+  font-size: 0.74rem;
+  color: #171a16;
+  line-height: 1.2;
+}
+
+.npc-fate-head span {
+  font-size: 0.62rem;
+  color: #5b5443;
+}
+
+.npc-fate-text {
+  margin: 0;
+  font-size: 0.69rem;
+  line-height: 1.36;
+  color: #2a2d25;
+}
+
+.ending-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* Archive Modal (Endings 7/7 + Achievements 12/12) */
+#archive-dialog {
+  max-width: min(920px, 95dvw);
+}
+
+.archive-card {
+  width: 100%;
+}
+
+.archive-scroll {
+  max-height: 64dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.archive-endings-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.archive-endings-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.archive-ending-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  border: 2px solid #968b72;
+  background: #e6ddc7;
+  color: #1c1f1a;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.archive-ending-tile.is-selected {
+  border-color: #1d2621;
+  background: #202924;
+  color: #f3ecd9;
+}
+
+.archive-ending-tile.is-locked .archive-tile-thumb {
+  filter: grayscale(1) brightness(0.28) blur(1px);
+}
+
+.archive-tile-thumb-wrap {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0d1211;
+  overflow: hidden;
+  border: 1px solid #353e38;
+}
+
+.archive-tile-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.archive-tile-num {
+  font-size: 0.56rem;
+  opacity: 0.78;
+  text-transform: uppercase;
+}
+
+.archive-tile-title {
+  font-size: 0.64rem;
+  line-height: 1.2;
+}
+
+.archive-detail-card {
+  display: grid;
+  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px;
+  background: #ebe2cc;
+  border: 2px solid #8c8168;
+}
+
+.archive-detail-card.is-locked .archive-detail-img {
+  filter: grayscale(1) brightness(0.22) contrast(1.1);
+}
+
+.archive-detail-media {
+  background: #0d1211;
+  border: 2px solid #2b322d;
+  overflow: hidden;
+  align-self: start;
+}
+
+.archive-detail-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.archive-detail-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.archive-detail-badge {
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5c4e32;
+}
+
+.archive-detail-title {
+  margin: 0;
+  font-size: 1.08rem;
+  color: #171a16;
+}
+
+.archive-detail-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #2f4236;
+}
+
+.archive-detail-text,
+.archive-detail-epilogue,
+.archive-detail-hint {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.44;
+  color: #282c24;
+}
+
+.archive-detail-hint-label {
+  margin: 4px 0 0;
+  font-size: 0.68rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #7c3525;
+}
+
+.archive-ach-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.archive-ach-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid #968b72;
+  background: #e9e0cb;
+}
+
+.archive-ach-card.is-unlocked {
+  border-color: #2f7d4f;
+  border-left-width: 4px;
+  background: #e4efe5;
+}
+
+.archive-ach-card.is-locked {
+  opacity: 0.74;
+}
+
+.archive-ach-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.archive-ach-code {
+  font-size: 0.62rem;
+  font-weight: 900;
+  padding: 1px 5px;
+  background: #232a26;
+  color: #f2dfb1;
+}
+
+.archive-ach-state {
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #5b5241;
+}
+
+.archive-ach-card.is-unlocked .archive-ach-state {
+  color: #1d663c;
+}
+
+.archive-ach-title {
+  font-size: 0.78rem;
+  color: #171a16;
+}
+
+.archive-ach-desc {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: #363930;
+}
+
+@media (max-width: 860px) {
+  .ending-hero-grid {
+    grid-template-columns: minmax(210px, 280px) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .ending-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ending-fates-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .archive-endings-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .archive-detail-card {
+    grid-template-columns: minmax(170px, 230px) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .archive-ach-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 460px) {
+  .screen-overlay.is-ending-screen {
+    padding: 4px 8px;
+  }
+
+  .ending-view-card {
+    max-height: 95dvh;
+  }
+
+  .ending-scroll {
+    padding: 8px 12px 10px;
+    gap: 8px;
+  }
+
+  .ending-title {
+    font-size: 1.05rem;
+  }
+
+  .ending-lead,
+  .ending-epilogue-line {
+    font-size: 0.7rem;
+    line-height: 1.32;
+  }
+
+  .archive-scroll {
+    max-height: 54dvh;
+  }
+
+  .cork-act-bar {
+    gap: 4px;
+    margin-bottom: 5px;
+  }
+
+  .cork-act-btn {
+    padding: 2px 6px;
+    font-size: 0.6rem;
+  }
+
+  .cork-pin.is-expanded {
+    max-width: 118px;
+    padding: 3px 5px;
+    font-size: 0.56rem;
+  }
+}
+
 
 
 

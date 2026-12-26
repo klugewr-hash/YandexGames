@@ -1,3 +1,4 @@
+import { ACHIEVEMENTS, ALL_ENDING_IDS } from '../engine/Achievements';
 import { ANOMALIES, NIGHTS, buildDailyShift, getTodayDateKey } from '../engine/NightGenerator';
 import { SAVE_SLOT_IDS, formatPlayTime } from '../engine/SaveManager';
 import type {
@@ -14,6 +15,7 @@ export interface SaveSlotsRenderState {
   draftCustom: CustomDifficultyConfig;
   draftIronman: boolean;
   draftIncludePrologue: boolean;
+  draftNgPlus?: boolean;
   confirmDeleteSlot: SaveSlotId | null;
   ioStatus: string | null;
 }
@@ -40,14 +42,18 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
     draftCustom,
     draftIronman,
     draftIncludePrologue,
+    draftNgPlus = false,
     confirmDeleteSlot,
     ioStatus
   } = state;
+
+  const ngPlusUnlocked = profile.meta.unlockedEndings.length > 0;
 
   if (newGameSlot) {
     const slotNum = newGameSlot === 'slot_1' ? 1 : newGameSlot === 'slot_2' ? 2 : 3;
     const isCustom = draftDifficulty === 'custom';
     const isOverwrite = profile.slots[newGameSlot].occupied;
+    const effectiveNgPlus = ngPlusUnlocked && draftNgPlus;
 
     return `
       <div class="paper-card modal-card slots-card">
@@ -133,10 +139,27 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
               : ''
           }
 
-          <label class="setting-check ironman-check">
-            <input type="checkbox" ${draftIncludePrologue ? 'checked' : ''} data-action="slots-toggle-prologue" />
-            <span><strong>Пролог «Приёмка смены» (13.11)</strong> — короткое знакомство с постом и Михалычем</span>
-          </label>
+          ${
+            ngPlusUnlocked
+              ? `
+            <label class="setting-check ironman-check ngplus-check">
+              <input type="checkbox" ${effectiveNgPlus ? 'checked' : ''} data-action="slots-toggle-ngplus" />
+              <span><strong>Новая игра+ (NG+)</strong> — перенос всех приборов, +200 ₽, CAM-00 с 1-й ночи, награда ×1.2, таймер ×0.88</span>
+            </label>
+          `
+              : ''
+          }
+
+          ${
+            !effectiveNgPlus
+              ? `
+            <label class="setting-check ironman-check">
+              <input type="checkbox" ${draftIncludePrologue ? 'checked' : ''} data-action="slots-toggle-prologue" />
+              <span><strong>Пролог «Приёмка смены» (13.11)</strong> — короткое знакомство с постом и Михалычем</span>
+            </label>
+          `
+              : ''
+          }
 
           <label class="setting-check ironman-check">
             <input type="checkbox" ${draftIronman ? 'checked' : ''} data-action="slots-toggle-ironman" />
@@ -145,7 +168,13 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
 
           <div class="overlay-actions slots-footer-actions">
             <button type="button" class="btn-primary btn-large" data-action="slots-confirm-new" data-slot="${newGameSlot}" autofocus>
-              ${draftIncludePrologue ? 'Начать с Пролога (13.11)' : 'Заступить на смену (Ночь 1)'}
+              ${
+                effectiveNgPlus
+                  ? 'Начать Новую игру+ (Ночь 1)'
+                  : draftIncludePrologue
+                    ? 'Начать с Пролога (13.11)'
+                    : 'Заступить на смену (Ночь 1)'
+              }
             </button>
             <button type="button" class="btn-ghost" data-action="slots-cancel-new">К слотам</button>
           </div>
@@ -168,6 +197,8 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
     activeSlot.save.discoveredAnomalies.length,
     profile.meta.discoveredAnomalies.length
   );
+  const endingsCount = profile.meta.unlockedEndings.length;
+  const achievementsCount = profile.meta.unlockedAchievements.length;
 
   const slotCards = SAVE_SLOT_IDS.map((slotId) => {
     const slot = profile.slots[slotId];
@@ -188,6 +219,7 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
             <strong class="slot-name">${slot.label}</strong>
             ${isActive ? `<span class="slot-badge is-current">АКТИВНЫЙ</span>` : ''}
             ${slot.occupied ? `<span class="slot-badge">${DIFFICULTY_LABELS[slot.difficulty]}</span>` : ''}
+            ${slot.ngPlus ? `<span class="slot-badge is-ngplus">NG+</span>` : ''}
             ${slot.ironman ? `<span class="slot-badge is-danger">ЖЕЛЕЗНАЯ</span>` : ''}
           </div>
           <span class="slot-time">${slot.occupied ? formatPlayTime(slot.playTimeSec) : 'Пусто'}</span>
@@ -276,6 +308,9 @@ export function renderSaveSlotsMarkup(state: SaveSlotsRenderState): string {
                 </button>`
               : ''
           }
+          <button type="button" class="btn-secondary slot-btn" data-action="open-archive">
+            Архив (${endingsCount}/${ALL_ENDING_IDS.length} · ${achievementsCount}/${ACHIEVEMENTS.length})
+          </button>
           <button type="button" class="btn-secondary slot-btn" data-action="open-dossier">
             Альманах (${discoveredCount}/${ANOMALIES.length})
           </button>

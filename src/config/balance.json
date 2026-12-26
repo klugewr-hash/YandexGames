@@ -70,5 +70,10 @@
   },
   "consumables": {
     "clarityPillsLucidityBoost": 25
+  },
+  "ngPlus": {
+    "startingBonusCredits": 200,
+    "rewardMultiplier": 1.2,
+    "patienceMultiplier": 0.88
   }
 }
